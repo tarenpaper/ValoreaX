@@ -167,21 +167,27 @@ def generate_clinical_research(config, evidence, question=""):
 
 
 # Extraction returns many quoted rows, far more output than a research summary, and takes
-# correspondingly longer to generate.
+# correspondingly longer to generate. It runs inside the drug-sync request, so the read
+# timeout must stay below the serverless function limit: a call the platform kills cannot
+# fall back, and its result is never cached, so every later visit would repeat it.
 FILING_OUTPUT_TOKENS = 32_768
-FILING_READ_TIMEOUT = 300
+FILING_READ_TIMEOUT = 120
+
+
+def _filing_timeout(config):
+    return int(config.get('GEMINI_FILING_TIMEOUT') or FILING_READ_TIMEOUT)
 
 
 def generate_filing_business(config, evidence):
     """Pipeline programmes, marketed products and patient populations from a 10-K."""
     return _generate(config, BUSINESS_PROMPT, BUSINESS_SCHEMA, validate_business, evidence, "",
-                     max_output_tokens=FILING_OUTPUT_TOKENS, read_timeout=FILING_READ_TIMEOUT)
+                     max_output_tokens=FILING_OUTPUT_TOKENS, read_timeout=_filing_timeout(config))
 
 
 def generate_filing_exclusivity(config, evidence):
     """Patent and exclusivity expiry rows from a 10-K."""
     return _generate(config, EXCLUSIVITY_PROMPT, EXCLUSIVITY_SCHEMA, validate_exclusivity, evidence, "",
-                     max_output_tokens=FILING_OUTPUT_TOKENS, read_timeout=FILING_READ_TIMEOUT)
+                     max_output_tokens=FILING_OUTPUT_TOKENS, read_timeout=_filing_timeout(config))
 
 
 def generate_backtest_explanation(config, evidence, question="", window=None, news_ids=None):

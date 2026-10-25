@@ -13,6 +13,7 @@ Two rules protect the user's work and their bill:
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -55,25 +56,44 @@ def _extract(cache, company, accession, report, config, warnings, product_names)
     from app.providers.gemini import generate_filing_business, generate_filing_exclusivity
 
     text = html_to_text(report.primary_html)
-
-    def cached(name, passages, label, generate):
-        evidence = as_evidence(passages, label)
+    jobs = {
+        "business": (BUSINESS_EXTRACTION_VERSION, generate_filing_business,
+                     as_evidence(select_business_passages(text, product_names, BUSINESS_BUDGET),
+                                 "10-K business excerpt")),
+        "exclusivity": (1, generate_filing_exclusivity,
+                        as_evidence(select_exclusivity_passages(text, EXCLUSIVITY_BUDGET),
+                                    "10-K exclusivity excerpt")),
+    }
+    results: dict[str, dict] = {}
+    missing = {}
+    for name, (version, generate, evidence) in jobs.items():
         if not evidence:
-            return {}
-        version = BUSINESS_EXTRACTION_VERSION if name == "business" else 1
+            results[name] = {}
+            continue
         key = f"{company.id}:{accession}:{name}:v{version}"
-        try:
-            payload, _ = cache.get_or_set("filing_extraction", key, EXTRACTION_TTL,
-                                          lambda: generate(config, evidence), provider="gemini")
-            return payload
-        except ProviderError as exc:
-            warnings.append(f"{name.capitalize()} extraction failed: {exc}")
-            return {}
+        hit = cache.get("filing_extraction", key)
+        if hit is not None:
+            results[name] = hit
+        else:
+            missing[name] = (key, generate, evidence)
 
-    business = cached("business", select_business_passages(text, product_names, BUSINESS_BUDGET),
-                      "10-K business excerpt", generate_filing_business)
-    exclusivity = cached("exclusivity", select_exclusivity_passages(text, EXCLUSIVITY_BUDGET),
-                         "10-K exclusivity excerpt", generate_filing_exclusivity)
+    # The two Gemini calls are independent HTTP requests, so they run side by side: the sync
+    # then takes as long as the slower one, not both, inside the request's time limit. The
+    # cache (a database session) is only touched on this thread.
+    if missing:
+        with ThreadPoolExecutor(max_workers=len(missing)) as pool:
+            futures = {name: pool.submit(generate, config, evidence)
+                       for name, (_, generate, evidence) in missing.items()}
+        for name, future in futures.items():
+            try:
+                results[name] = future.result()
+            except ProviderError as exc:
+                warnings.append(f"{name.capitalize()} extraction failed: {exc}")
+                results[name] = {}
+                continue
+            cache.set("filing_extraction", missing[name][0], results[name], EXTRACTION_TTL,
+                      provider="gemini")
+    business, exclusivity = results["business"], results["exclusivity"]
     return ({"pipeline": [], "marketed": [], "populations": [], "modalities": [], **business,
              "extraction_complete": "pipeline" in business},
             {"rows": [], "caveats": [], **exclusivity})

@@ -13,6 +13,7 @@ import ValuationOverview from "./ValuationOverview";
 import DrugValueChart from "./DrugValueChart";
 import GroupedNumberInput from "./GroupedNumberInput";
 import DcfDetails, { DcfAssumptionForm, DcfSensitivity } from "./DcfDetails";
+import { syncForValuation } from "./valuationSync";
 import "./valuation.css";
 
 /**
@@ -83,6 +84,7 @@ export default function ValuationPanel({
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncProblem, setSyncProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [section, setSection] = useState<"model" | "drugs" | "assumptions">("model");
   const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
@@ -117,6 +119,7 @@ export default function ValuationPanel({
     setResult(null);
     setDrugs([]);
     setError(null);
+    setSyncProblem(null);
     setOpen(null);
     setKind("all");
     setSection("model");
@@ -126,9 +129,10 @@ export default function ValuationPanel({
     setStatus("Reading the latest 10-K…");
     (async () => {
       try {
-        const sync = await api.syncDrugs(ticker);
+        const sync = await syncForValuation(ticker);
         if (!active) return;
         setWarnings(sync.warnings);
+        setSyncProblem(sync.problem);
         setStatus("Calculating valuation…");
         await value(null);
       } catch (e) {
@@ -223,6 +227,7 @@ export default function ValuationPanel({
       </header>
       <div className="min-w-0 space-y-5 p-5 sm:p-6">
         {error && <ErrorNote message={error} />}
+        {syncProblem && <p role="status" className="rounded-xl bg-caution/10 p-3 text-xs leading-relaxed text-caution">The latest 10-K could not be processed ({syncProblem}). The valuation uses the most recently stored drug models.</p>}
         {status && !result && <div className="rounded-2xl bg-surface-container-low p-6"><Spinner label={status} /></div>}
         {result && <>
           <ValuationOverview result={result} busy={busy} />

@@ -132,3 +132,16 @@ test('financial tables display full comma-separated dollars and shares', () => {
   assert.ok(html.includes('1,500,000,000 sh'));
   assert.ok(!html.includes('$1.5B'));
 });
+
+class FakeApiError extends Error {}
+const syncWith = syncDrugs => loadModule('../src/components/valuationSync.ts',
+  { '../api/client': { api: { syncDrugs }, ApiError: FakeApiError } }).syncForValuation;
+
+test('a failed drug sync is reported instead of blocking the valuation', async () => {
+  assert.deepEqual(await syncWith(async () => ({ warnings: ['Pipeline unavailable'] }))('LLY'),
+    { warnings: ['Pipeline unavailable'], problem: null });
+  for (const failure of [new FakeApiError('The request timed out.'), new TypeError('Failed to fetch')]) {
+    const result = await syncWith(async () => { throw failure; })('LLY');
+    assert.deepEqual(result, { warnings: [], problem: failure instanceof FakeApiError ? failure.message : String(failure) });
+  }
+});

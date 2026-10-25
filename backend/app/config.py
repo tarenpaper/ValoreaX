@@ -26,6 +26,9 @@ class Config:
 
     GEMINI_API_KEY: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     GEMINI_MODEL: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.6-flash"))
+    # Filing extraction runs inside the drug-sync request, so it must finish well inside the
+    # serverless function limit (vercel.json maxDuration). Lower it on plans with a shorter cap.
+    GEMINI_FILING_TIMEOUT: int = field(default_factory=lambda: _int("GEMINI_FILING_TIMEOUT", 120))
 
     # Database — default to a local SQLite file for frictionless local dev.
     SQLALCHEMY_DATABASE_URI: str = os.getenv("DATABASE_URL", "sqlite:///valorea.sqlite3")
@@ -111,6 +114,7 @@ class Config:
         mapping = {
             "GEMINI_API_KEY": self.GEMINI_API_KEY,
             "GEMINI_MODEL": self.GEMINI_MODEL,
+            "GEMINI_FILING_TIMEOUT": self.GEMINI_FILING_TIMEOUT,
             "SUPABASE_URL": self.SUPABASE_URL,
             "AUTO_CREATE_SCHEMA": self.AUTO_CREATE_SCHEMA,
             "SECRET_KEY": self.SECRET_KEY,

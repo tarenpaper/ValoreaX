@@ -17,6 +17,12 @@ SQLite is rejected on Vercel. Set `AUTO_CREATE_SCHEMA=false`, `FLASK_ENV=product
 frontend origin. Configure the provider keys and identifiers from `LIVE_DATA.md`,
 including `GEMINI_API_KEY` and `GEMINI_MODEL`, as server-only environment variables.
 
+The drug sync calls Gemini over the 10-K inside the request when a filing's extraction is
+not yet cached (a new 10-K, or a bumped `BUSINESS_EXTRACTION_VERSION`). The business and
+exclusivity calls run in parallel, each capped by `GEMINI_FILING_TIMEOUT` (default 120s),
+so the request ends inside `maxDuration` and falls back to marketed drugs if Gemini is slow.
+If your plan caps functions below 300s, set `GEMINI_FILING_TIMEOUT` well under that cap.
+
 Run `PGSSLMODE=require .venv/bin/alembic upgrade head` from `backend` with the
 production DATABASE_URL loaded before deploying schema-dependent code. Migrations
 are explicit, not run during concurrent function startup or preview builds.
