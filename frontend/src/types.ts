@@ -251,12 +251,19 @@ export type DcfValuation = DcfAvailable | {
   status: "unavailable"; reason: string; warnings: string[]; history: DcfHistory[]; method: string;
 };
 
+/** Revenue the drug models do not cover, valued at the company's own products' multiple. */
+export interface ComparablesValue {
+  revenue: number; multiple: number; value: number; basis: string;
+  comparables: Array<{ name: string; multiple: number }>;
+}
+
 export interface ValuationResponse {
+  comparables_value?: ComparablesValue | null;
   valuation_method: "drug_rnpv" | "dcf" | "unavailable";
   dcf: DcfValuation | null;
   price_to_value: number | null;
   coverage: {
-    status: "covered" | "pre_revenue" | "pre_commercial" | "incomplete" | "inconsistent" | "unknown";
+    status: "covered" | "pre_revenue" | "pre_commercial" | "gap_filled" | "incomplete" | "inconsistent" | "unknown";
     company_value_allowed: boolean;
     fiscal_year: number | null;
     reported_revenue: number | null;
@@ -264,6 +271,8 @@ export interface ValuationResponse {
     unmodeled_revenue: number | null;
     revenue_fraction: number | null;
     minimum_revenue_fraction: number;
+    minimum_drug_fraction?: number;
+    gap_fill?: ComparablesValue | null;
     omitted: Array<{ name: string; reason: string }>;
     note: string;
   };

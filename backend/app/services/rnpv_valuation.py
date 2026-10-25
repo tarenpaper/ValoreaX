@@ -37,7 +37,7 @@ from app.services.rnpv_benchmarks import (
     YEARS_TO_PEAK,
     development_cost_for,
 )
-from app.services.valuation_coverage import assess_coverage
+from app.services.valuation_coverage import assess_coverage, gap_fill_value
 
 
 def _value(metrics, concept):
@@ -88,10 +88,16 @@ def company_economics(metrics) -> tuple[Economics, dict]:
                  "subtracted.")})
 
 
-def overhead_per_year(metrics, assets: list[Asset], commercial_rate: float) -> float:
-    """Corporate overhead: selling and admin spending not already charged to a drug."""
+def overhead_per_year(metrics, assets: list[Asset], commercial_rate: float,
+                      comparable_revenue: float = 0.0) -> float:
+    """Corporate overhead: selling and admin spending not already charged to a drug.
+
+    `comparable_revenue` is revenue valued on comparables: its multiple is net of selling
+    costs, so those costs are not overhead either.
+    """
     sga = _value(metrics, "sga") or 0.0
-    allocated = sum(a.base_revenue for a in assets if a.kind == "marketed") * commercial_rate
+    marketed = sum(a.base_revenue for a in assets if a.kind == "marketed")
+    allocated = (marketed + comparable_revenue) * commercial_rate
     return max(0.0, sga - allocated)
 
 
@@ -255,7 +261,7 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
 
 SOTP_CACHE_TTL = 3600
 SOTP_CACHE_NS = "sotp_valuation"
-SOTP_MODEL_VERSION = 4
+SOTP_MODEL_VERSION = 5
 
 
 def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
@@ -334,13 +340,22 @@ def value_company(session, company, discount_rate: float | None = None,
         # businesses' costs are not overhead either, so none is charged.
         active_assets = [asset for asset, provenance in built
                          if not provenance["values"].get("retired_from_filing")]
-        overhead = (overhead_per_year(metrics, active_assets, economics.commercial_cost_rate)
+        gap = coverage["gap_fill"]
+        gap_revenue = gap["revenue"] if gap else 0.0
+        # Only gap revenue no current product already carries: an unvalued product's selling
+        # costs are credited through `active_assets` and must not be credited twice.
+        carried = sum(a.base_revenue for a in active_assets if a.kind in ("marketed", "royalty"))
+        comparable_revenue = (max(0.0, min(gap_revenue, coverage["reported_revenue"] - carried))
+                              if gap else 0.0)
+        overhead = (overhead_per_year(metrics, active_assets, economics.commercial_cost_rate,
+                                      comparable_revenue=comparable_revenue)
                     if coverage["company_value_allowed"] else None)
         continuing = (continuing_value(built, results, economics, discount_rate, start_year, horizon)
                       if include_continuing_value
                       else {"value": 0.0, "programmes": [], "note": "Switched off for this run."})
+        comparables_value = gap["value"] if gap else 0.0
         outcome = aggregate(results, overhead or 0.0, net_cash, shares, discount_rate,
-                            continuing_value=continuing["value"])
+                            continuing_value=continuing["value"] + comparables_value)
         if not coverage["company_value_allowed"]:
             outcome.equity_value = None
             outcome.value_per_share = None
@@ -381,14 +396,22 @@ def value_company(session, company, discount_rate: float | None = None,
                 # development costs and the abandonment floor at the scenario's discount rate.
                 scenario_built = [(asset, provenance) for asset, (_, provenance)
                                   in zip(scaled, built, strict=True)]
-                return continuing_value(scenario_built, scenario_results, economics, rate,
-                                        start_year, horizon)["value"]
+                value = (continuing_value(scenario_built, scenario_results, economics, rate,
+                                          start_year, horizon)["value"]
+                         if include_continuing_value else 0.0)
+                if gap:
+                    # Comparables move with the scenario: same sales shift, re-derived multiple.
+                    shift = (sum(a.base_revenue for a in scaled) /
+                             (sum(a.base_revenue for a in assets) or 1.0))
+                    value += gap_fill_value(scenario_built, scenario_results,
+                                            gap_revenue * shift) or 0.0
+                return value
 
             rates = [round(discount_rate + step, 4) for step in (-0.02, -0.01, 0, 0.01, 0.02)]
             grid = sensitivity(assets, economics, overhead, net_cash, shares, start_year,
                                [r for r in rates if r > 0], [0.8, 0.9, 1.0, 1.1, 1.2], horizon,
                                continuing_value_for=(scenario_continuing_value
-                                                     if include_continuing_value else None))
+                                                     if include_continuing_value or gap else None))
 
         return {
             "company": {"id": company.id, "ticker": company.ticker, "name": company.name},
@@ -396,6 +419,7 @@ def value_company(session, company, discount_rate: float | None = None,
             "discount_rate": discount_rate, "start_year": start_year, "horizon_years": horizon,
             "assets": outcome.assets, "unvalued": outcome.unvalued, "excluded": excluded,
             "asset_value": outcome.asset_value, "continuing_value": continuing,
+            "comparables_value": gap if gap and not using_dcf else None,
             "overhead_present_value": (outcome.overhead_present_value if overhead is not None and not using_dcf else None),
             "overhead_per_year": overhead if not using_dcf else None, "net_cash": net_cash, "equity_value": outcome.equity_value,
             "value_per_share": outcome.value_per_share, "shares_outstanding": shares,
@@ -411,7 +435,9 @@ def value_company(session, company, discount_rate: float | None = None,
                        "exclusivity ends. There is no terminal value. Pipeline drugs are weighted by "
                        "the published probability of reaching market for their phase. Programmes the "
                        "filing gives no patient population for are carried on a separate continuing "
-                       "value line, on a weaker analog."),
+                       "value line, on a weaker analog. Revenue the drugs do not cover (when they "
+                       "cover at least half) is valued on the company's own marketed products as "
+                       "comparables, on its own line."),
         }
 
     cached, _ = CacheService(session).get_or_set(SOTP_CACHE_NS, key, SOTP_CACHE_TTL, compute)

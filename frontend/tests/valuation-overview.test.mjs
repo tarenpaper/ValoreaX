@@ -42,6 +42,22 @@ test('missing company valuation is unavailable rather than a zero-dollar estimat
   assert.ok(!html.includes('Price is above'));
 });
 
+test('a coverage gap filled on comparables shows its own line in the equity bridge', () => {
+  const gap = { revenue: 645_000_000, multiple: 4.2, value: 2_709_000_000, basis: 'own_marketed_median',
+    comparables: [{ name: 'Main', multiple: 4.2 }] };
+  const html = render({ comparables_value: gap, coverage: {
+    status: 'gap_filled', company_value_allowed: true, fiscal_year: 2025,
+    reported_revenue: 12_000_000_000, modeled_revenue: 11_355_000_000, unmodeled_revenue: 645_000_000,
+    revenue_fraction: 0.946, minimum_revenue_fraction: 0.95, minimum_drug_fraction: 0.5,
+    gap_fill: gap, omitted: [], note: 'The remaining 5.4% is valued at 4.20× sales.',
+  } });
+  for (const text of ['Revenue valued on comparables', '$645M of sales at 4.20×', 'median of 1 own product',
+    '$2.71B', 'gap filled on comparables', 'Valued on comparables', 'Total equity value', '$60.00'])
+    assert.ok(html.includes(text), text);
+  for (const text of ['Company valuation unavailable', 'Incomplete business coverage'])
+    assert.ok(!html.includes(text), text);
+});
+
 test('incomplete business coverage explains missing value without a misleading equity bridge', () => {
   const html = render({ asset_value: 509_000_000, equity_value: null, value_per_share: null,
     price_to_sotp: null, overhead_present_value: null, coverage: {

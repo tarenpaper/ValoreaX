@@ -18,7 +18,8 @@ def coverage(revenue, entries, year=2025, status="reported", research=None, excl
         asset = Asset(name, options.get("kind", "marketed"),
                       base_revenue=options.get("override", reported or 0),
                       peak_sales=100, unvalued_reason=options.get("reason"))
-        built.append((asset, {"xbrl_member": options.get("member", name), "extracted": {
+        built.append((asset, {"xbrl_member": options.get("member", name),
+                              "values": {"years_reported": options.get("years", [])}, "extracted": {
             "base_revenue": reported, "fiscal_year": reported_year,
             "geography_basis": options.get("geography", "product_only")}}))
     results = [project_asset(asset, Economics(), 0.1, 2026) for asset, _ in built]
@@ -197,8 +198,88 @@ def test_overhead_credits_unvalued_current_products_but_not_retired_ones(app, cl
     charged = []
     real = rnpv_valuation.overhead_per_year
     monkeypatch.setattr(rnpv_valuation, "overhead_per_year",
-                        lambda m, assets, rate: charged.append([a.name for a in assets]) or real(m, assets, rate))
+                        lambda m, assets, rate, **kw: charged.append([a.name for a in assets]) or real(m, assets, rate, **kw))
     result = client.post("/api/v1/companies/VALX/valuation", json={}).get_json()
     assert result["coverage"]["status"] == "covered"
     assert charged == [["Main", "Minor"]]
     assert result["overhead_per_year"] is not None
+
+
+ESTABLISHED = [2023, 2024, 2025]
+
+
+def test_a_coverage_gap_is_filled_at_the_median_multiple_of_the_companys_own_products():
+    """The screenshot case: 94.6% covered, the rest valued on comparables, not withheld."""
+    result = coverage(100, [("Big", 60, 2025, {"years": ESTABLISHED}),
+                            ("Small", 32.6, 2025, {"years": ESTABLISHED}),
+                            ("New", 2, 2025, {"years": [2025]}),  # too new to be a comparable
+                            ("Unvalued", 3, 2025, {"reason": "Missing inputs"})])
+    assert result["status"] == "gap_filled"
+    assert result["company_value_allowed"]
+    gap = result["gap_fill"]
+    assert [c["name"] for c in gap["comparables"]] == ["Big", "Small"]
+    assert gap["revenue"] == pytest.approx(100 - 94.6)
+    multiples = sorted(c["multiple"] for c in gap["comparables"])
+    assert gap["multiple"] == pytest.approx(sum(multiples) / 2)
+    assert gap["value"] == pytest.approx(gap["revenue"] * gap["multiple"])
+    assert "comparables" in result["note"]
+
+
+@pytest.mark.parametrize("entries", [
+    [("Drug", 49, 2025, {"years": ESTABLISHED})],     # mostly not drugs: comparables would dominate
+    [("Drug", 90, 2025, {"years": [2024, 2025]})],     # no established product to compare with
+])
+def test_gap_is_not_filled_below_half_coverage_or_without_a_comparable(entries):
+    result = coverage(100, entries)
+    assert result["status"] == "incomplete"
+    assert not result["company_value_allowed"]
+    assert result["gap_fill"] is None
+
+
+@pytest.mark.parametrize("minor,credited", [
+    # Still on sale but unvalued: its selling costs are already credited as a product.
+    ({"unvalued_reason": "stub"}, 0.0),
+    # Retired: nothing carries that revenue, so the comparables line takes its selling costs.
+    ({"retired_from_filing": True}, 645e6),
+])
+def test_gap_filled_company_gets_a_sotp_value_through_the_api(app, client, monkeypatch, minor, credited):
+    from app.extensions import db
+    from app.models import Company, DrugAsset
+    from app.services import rnpv_valuation
+    from app.services.derivations import latest_annual_metrics
+
+    seen = []
+    real = rnpv_valuation.overhead_per_year
+    monkeypatch.setattr(rnpv_valuation, "overhead_per_year",
+                        lambda *a, **kw: seen.append(kw.get("comparable_revenue")) or real(*a, **kw))
+
+    assert client.post("/api/v1/companies", json={"ticker": "VALX"}).status_code == 201
+    with app.app_context():
+        company = db.session.query(Company).filter_by(ticker="VALX").one()
+        for row in list(company.drug_assets):
+            db.session.delete(row)
+        metrics = latest_annual_metrics(db.session, company.id)
+        metrics["revenue"].value = 12_000e6
+        year = metrics["revenue"].fiscal_year
+        for key, revenue, extra in [("main", 11_355e6, {}), ("minor", 645e6, minor)]:
+            db.session.add(DrugAsset(
+                company_id=company.id, key=key, name=key.title(), kind="marketed",
+                origin="sec_product_line", xbrl_member=f"valx:{key}Member", extracted=json.dumps({
+                    "base_revenue": revenue, "fiscal_year": year,
+                    "years_reported": [year - 2, year - 1, year], **extra})))
+        db.session.commit()
+    result = client.post("/api/v1/companies/VALX/valuation", json={"include_sensitivity": True}).get_json()
+    assert result["coverage"]["status"] == "gap_filled"
+    assert result["valuation_method"] == "drug_rnpv"
+    gap = result["comparables_value"]
+    main = result["assets"][0]
+    assert gap["revenue"] == pytest.approx(645e6)
+    assert gap["multiple"] == pytest.approx(main["rnpv"] / 11_355e6)
+    assert result["equity_value"] == pytest.approx(
+        result["asset_value"] + result["continuing_value"]["value"] + gap["value"]
+        - result["overhead_present_value"] + result["net_cash"])
+    # The gap's selling costs sit inside its multiple, so they are not overhead, once only.
+    assert seen == [pytest.approx(credited)]
+    grid = result["sensitivity"]
+    centre = grid["value_per_share"][grid["discount_rates"].index(result["discount_rate"])][2]
+    assert centre == pytest.approx(result["value_per_share"], abs=0.01)

@@ -35,6 +35,16 @@ valued marketed and royalty assets against consolidated revenue for the **same f
   this), and reported R&D above revenue. Their grant, service or milestone income is not a
   drug line and is not valued separately. Missing R&D does not qualify, and a large business
   that does not break revenue down by product (revenue above R&D) stays incomplete.
+- **Gap filled on comparables** (status `gap_filled`): when included drugs cover at least
+  **50%** but less than 95% of revenue, the uncovered revenue is valued at the median
+  value-to-sales multiple (rNPV ÷ base revenue) of the company's own established (3+ years),
+  valued, current marketed products, and the SOTP company value is produced. The result is
+  returned as `comparables_value` (`revenue`, `multiple`, `value`, `comparables`) and shown
+  on its own line, never folded into drug value. Because those multiples are net of selling
+  costs, gap revenue that no current product already carries is credited against SG&A
+  when computing overhead (an unvalued current product is credited once, as a product).
+  The sensitivity grid re-derives the multiple in each scenario. Below 50% coverage, or with
+  no established marketed product to compare against, coverage stays `incomplete`.
 
 If coverage fails, individual drug estimates remain available, but company equity, per-share
 value, price/SOTP, corporate overhead deductions and company sensitivity are unavailable.

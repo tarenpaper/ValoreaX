@@ -389,7 +389,7 @@ def test_sensitivity_matches_full_revaluation_with_and_without_continuing_value(
         assert grid["value_per_share"][2][2] == round(baseline["value_per_share"], 2)
         # Sensitivity varies drug sales while holding corporate overhead fixed.
         monkeypatch.setattr("app.services.rnpv_valuation.overhead_per_year",
-                            lambda *args, _b=baseline: _b["overhead_per_year"])
+                            lambda *args, _b=baseline, **kwargs: _b["overhead_per_year"])
         for row, col in ((0, 0), (4, 4)):
             multiplier = grid["revenue_multipliers"][col]
             for drug in drugs:
