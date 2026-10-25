@@ -9,6 +9,7 @@ import type {
 import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
 import { Badge, ErrorNote, Icon, Spinner } from "./ui";
 import ValuationOverview from "./ValuationOverview";
+import DrugValueChart from "./DrugValueChart";
 import GroupedNumberInput from "./GroupedNumberInput";
 import "./valuation.css";
 
@@ -83,6 +84,7 @@ export default function ValuationPanel({
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [section, setSection] = useState<"drugs" | "assumptions">("drugs");
+  const [breakdownView, setBreakdownView] = useState<"chart" | "list">("chart");
   const [kind, setKind] = useState("all");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestVersion = useRef(0);
@@ -114,6 +116,7 @@ export default function ValuationPanel({
     setOpen(null);
     setKind("all");
     setSection("drugs");
+    setBreakdownView("chart");
     setStatus("Reading the latest 10-K…");
     (async () => {
       try {
@@ -216,23 +219,31 @@ export default function ValuationPanel({
           </div>
           {section === "drugs" && <div className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div><h3 className="text-sm font-semibold">What drives the drug value</h3><p className="mt-1 text-xs text-on-surface-variant">Largest modeled values first. Open a drug to inspect or edit.</p></div>
+              <div><h3 className="text-sm font-semibold">What drives the drug value</h3><p className="mt-1 text-xs text-on-surface-variant">Explore each drug’s contribution to the modeled value.</p></div>
               <label className="flex items-center gap-2 text-xs text-on-surface-variant">Show
                 <select aria-label="Filter drug contributions" value={kind} onChange={event => setKind(event.target.value)} className="rounded-lg border border-outline-variant bg-surface px-2 py-2 text-on-surface focus-visible:outline-primary">
                   <option value="all">All drugs</option><option value="marketed">Marketed</option><option value="pipeline">Pipeline</option><option value="royalty">Royalties</option>
                 </select>
               </label>
             </div>
-            {visibleAssets.length > 0 ? <div className="valuation-asset-list" tabIndex={0} role="region" aria-label="Drug value contributions, scroll for more drugs">
+            <div className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
+              <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Pie chart</button>
+              <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> Drug list</button>
+            </div>
+            {visibleAssets.length > 0 && breakdownView === "chart" && <DrugValueChart key={`${ticker}-${kind}`} assets={visibleAssets} filtered={kind !== "all"} onInspect={asset => {
+              setOpen(asset.name);
+              setBreakdownView("list");
+            }} />}
+            {visibleAssets.length > 0 && breakdownView === "list" ? <div className="valuation-asset-list" tabIndex={0} role="region" aria-label="Drug value contributions, scroll for more drugs">
               {visibleAssets.map(asset => <AssetCard key={asset.provenance?.id ?? asset.name} asset={asset}
                 share={total > 0 ? (asset.rnpv ?? 0) / total : null} maxAsset={maxAsset}
                 drug={drugs.find(drug => drug.id === asset.provenance?.id) ?? null}
                 open={open === asset.name} busy={busy}
                 onToggle={() => setOpen(open === asset.name ? null : asset.name)} onEdit={edit} />)}
-            </div> : <div className="rounded-2xl border border-dashed border-outline-variant p-6 text-center text-sm text-on-surface-variant">
+            </div> : visibleAssets.length === 0 ? <div className="rounded-2xl border border-dashed border-outline-variant p-6 text-center text-sm text-on-surface-variant">
               {result.assets.length ? "No drugs in this category. Choose another filter." : "No drugs have enough inputs to be valued yet. Review the missing inputs below."}
-            </div>}
-            {sortedAssets.some(asset => (asset.rnpv ?? 0) < 0) && <p className="text-xs text-on-surface-variant">Bars compare absolute drug values. Negative values reduce the total.</p>}
+            </div> : null}
+            {breakdownView === "list" && sortedAssets.some(asset => (asset.rnpv ?? 0) < 0) && <p className="text-xs text-on-surface-variant">Bars compare absolute drug values. Negative values reduce the total.</p>}
             <Unvalued assets={result.unvalued} drugs={drugs} busy={busy} onEdit={edit} />
             {result.excluded.length > 0 && <details className="valuation-disclosure">
               <summary>{result.excluded.length} excluded drug{result.excluded.length === 1 ? "" : "s"}</summary>
