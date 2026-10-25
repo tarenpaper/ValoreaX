@@ -18,6 +18,7 @@ function loadModule(path, imports = {}) {
 }
 const format = loadModule('../src/format.ts');
 const Overview = loadModule('../src/components/ValuationOverview.tsx', { '../format': format }).default;
+const dcfComponents = loadModule('../src/components/DcfDetails.tsx', { '../format': format });
 const ui = loadModule('../src/components/ui.tsx');
 const FinancialTable = loadModule('../src/components/FinancialTable.tsx', { '../format': format, './ui': ui }).default;
 const baseline = {
@@ -39,6 +40,58 @@ test('missing company valuation is unavailable rather than a zero-dollar estimat
   assert.ok(html.includes('N/A'));
   assert.ok(!html.includes('$0.00'));
   assert.ok(!html.includes('Price is above'));
+});
+
+test('incomplete business coverage explains missing value without a misleading equity bridge', () => {
+  const html = render({ asset_value: 509_000_000, equity_value: null, value_per_share: null,
+    price_to_sotp: null, overhead_present_value: null, coverage: {
+      status: 'incomplete', company_value_allowed: false, fiscal_year: 2025,
+      reported_revenue: 44_328_000_000, modeled_revenue: 297_000_000,
+      unmodeled_revenue: 44_031_000_000, revenue_fraction: 297 / 44328,
+      minimum_revenue_fraction: 0.95, omitted: [],
+      note: 'The drug model does not cover the remaining businesses.',
+    } });
+  for (const text of ['Company valuation unavailable', 'Incomplete business coverage',
+    'FY2025', '$44.33B', '$297M', '0.7%', '95%', 'Included drug value', '$509M',
+    'Missing business value is unknown, not zero']) assert.ok(html.includes(text), text);
+  for (const text of ['Total equity value', 'How the total is built', '−$100M',
+    'Divided by', 'Price is above', '$0.00']) assert.ok(!html.includes(text), text);
+});
+
+const dcf = {
+  status: 'available', fiscal_year: 2025, forecast_years: 5, base_fcff: 100_000_000,
+  normalized_fcff_margin: .2, growth_rate: .05, terminal_growth_rate: .02, discount_rate: .1,
+  forecast_present_value: 500_000_000, terminal_present_value: 800_000_000,
+  enterprise_value: 1_300_000_000, terminal_value_share: 8 / 13,
+  history: [], warnings: ['Growth is an assumption.'],
+  years: Array.from({length: 5}, (_, i) => ({ period: i + 1, growth_rate: .05 - i * .0075,
+    fcff: 100_000_000 + i * 5_000_000, present_value: 95_000_000 - i * 5_000_000 })),
+  sensitivity: { discount_rates: [.02, .1], terminal_growth_rates: [.02, .03],
+    value_per_share: [[null, null], [150, 160]] },
+};
+
+test('DCF replaces the equity bridge without adding partial drug value or overhead', () => {
+  const html = render({ valuation_method: 'dcf', dcf, asset_value: 999_000_000,
+    overhead_present_value: null, continuing_value: { value: 888_000_000, note: 'Drug analog' },
+    equity_value: 1_500_000_000, value_per_share: 150, price_to_sotp: null, price_to_value: .5,
+    coverage: { company_value_allowed: false } });
+  for (const text of ['DCF value per share', 'Price to DCF', '0.50×', 'Five-year cash flows',
+    'Terminal value', '$800M', 'Total equity value']) assert.ok(html.includes(text), text);
+  for (const text of ['Corporate overhead', 'Drug analog', '$999M', '$888M',
+    'Company valuation unavailable', 'Price to SOTP']) assert.ok(!html.includes(text), text);
+});
+
+test('DCF projection, assumptions and sensitivity expose the forecast and invalid scenarios', () => {
+  const chart = renderToStaticMarkup(createElement(dcfComponents.default, { dcf }));
+  for (const text of ['Year 1', 'Year 5', 'FY2025', 'Terminal value contributes',
+    'Reported cash flows and adjustments', 'Growth is an assumption.']) assert.ok(chart.includes(text), text);
+  const grid = renderToStaticMarkup(createElement(dcfComponents.DcfSensitivity, { dcf }));
+  for (const text of ['WACC', 'terminal growth', '$150.00', '—']) assert.ok(grid.includes(text), text);
+  const inputs = renderToStaticMarkup(createElement(dcfComponents.DcfAssumptionForm, {
+    dcf, assumptions: {}, busy: false, onApply: async () => {},
+  }));
+  for (const text of ['DCF initial growth', 'DCF terminal growth', 'Apply assumptions',
+    'Reset to defaults', 'value="2"']) assert.ok(inputs.includes(text), text);
 });
 
 test('net debt is shown as a deduction and analog-based pipeline value is labeled', () => {

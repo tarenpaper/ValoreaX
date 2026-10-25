@@ -221,7 +221,52 @@ export interface WaccEstimate {
   fiscal_year: number | null; price_as_of: string | null;
 }
 
+export interface DcfAssumptions {
+  dcf_growth_rate?: number | null;
+  dcf_terminal_growth_rate?: number;
+}
+
+export interface DcfHistory {
+  fiscal_year: number; period_end: string; revenue: number;
+  operating_cash_flow: number; capex: number; interest: number;
+  interest_basis: string; interest_income: number; tax_rate: number;
+  tax_basis: string; fcff: number; fcff_margin: number;
+  sources: Record<string, { value: number | null; source: string; concept: string | null;
+    fiscal_year: number; period_end: string; accession_number: string | null }>;
+}
+
+export interface DcfAvailable {
+  status: "available"; reason: null; warnings: string[]; history: DcfHistory[]; method: string;
+  forecast_years: number; base_fcff: number; normalized_fcff_margin: number;
+  growth_rate: number; growth_basis: string; historical_revenue_growth: number | null;
+  terminal_growth_rate: number; discount_rate: number; fiscal_year: number;
+  net_cash: number; liquidity: number; total_debt: number; shares_outstanding: number;
+  years: Array<{ period: number; growth_rate: number; fcff: number; present_value: number }>;
+  forecast_present_value: number; terminal_value: number; terminal_present_value: number;
+  enterprise_value: number; terminal_value_share: number; equity_value: number; value_per_share: number;
+  sensitivity: { discount_rates: number[]; terminal_growth_rates: number[]; value_per_share: (number | null)[][] } | null;
+}
+
+export type DcfValuation = DcfAvailable | {
+  status: "unavailable"; reason: string; warnings: string[]; history: DcfHistory[]; method: string;
+};
+
 export interface ValuationResponse {
+  valuation_method: "drug_rnpv" | "dcf" | "unavailable";
+  dcf: DcfValuation | null;
+  price_to_value: number | null;
+  coverage: {
+    status: "covered" | "pre_revenue" | "pre_commercial" | "incomplete" | "inconsistent" | "unknown";
+    company_value_allowed: boolean;
+    fiscal_year: number | null;
+    reported_revenue: number | null;
+    modeled_revenue: number;
+    unmodeled_revenue: number | null;
+    revenue_fraction: number | null;
+    minimum_revenue_fraction: number;
+    omitted: Array<{ name: string; reason: string }>;
+    note: string;
+  };
   discount_rate_mode: "automatic" | "manual";
   wacc: WaccEstimate;
   current_price: number | null;
@@ -252,8 +297,8 @@ export interface ValuationResponse {
     haircut?: number;
     note?: string;
   };
-  overhead_present_value: number;
-  overhead_per_year: number;
+  overhead_present_value: number | null;
+  overhead_per_year: number | null;
   net_cash: number;
   equity_value: number | null;
   value_per_share: number | null;

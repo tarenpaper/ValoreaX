@@ -85,6 +85,18 @@ G = "srt:StatementGeographicalAxis"
 RFC = "RevenueFromContractWithCustomerExcludingAssessedTax"
 
 
+def test_non_drug_product_lines_are_not_pharmaceutical_assets():
+    names = {"co:Covid19TestingMember": "COVID-19 Testing",
+             "co:MedicalDevicesMember": "Medical Devices",
+             "co:NutritionalProductsMember": "Nutritional Products",
+             "co:VaccineMember": "COVID-19 Vaccine"}
+    facts = [(RFC, (i + 1) * 100e6, {P: member}, 2025) for i, member in enumerate(names)]
+    lines = parse_product_revenue(instance(facts), labels(names))
+    result = {line.label: line.classification for line in lines}
+    assert result == {"COVID-19 Testing": "non_drug", "Medical Devices": "non_drug",
+                      "Nutritional Products": "non_drug", "COVID-19 Vaccine": "product"}
+
+
 def by_label(lines):
     return {line.label: line for line in lines}
 

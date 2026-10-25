@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { ResearchResponse } from "../types";
+import type { DcfAssumptions, ResearchResponse } from "../types";
 import { ErrorNote, Icon, Spinner } from "./ui";
 
 /** Citation chips that scroll to their evidence record and expand every enclosing <details>. */
@@ -11,7 +11,7 @@ function EvidenceRefs({ ticker, ids }: { ticker: string; ids: string[] }) {
   }} key={id}>[{id}]</a>)}</span>;
 }
 
-export default function ResearchPanel({ ticker, revision = 0, discountRate = null, scope = "company" }: { ticker: string; revision?: number; discountRate?: number | null; scope?: "company" | "clinical" }) {
+export default function ResearchPanel({ ticker, revision = 0, discountRate = null, dcfAssumptions, scope = "company" }: { ticker: string; revision?: number; discountRate?: number | null; dcfAssumptions?: DcfAssumptions; scope?: "company" | "clinical" }) {
   const clinical = scope === "clinical";
   const citationKey = `${scope}-${ticker}`;
   const [question, setQuestion] = useState("");
@@ -35,11 +35,11 @@ export default function ResearchPanel({ ticker, revision = 0, discountRate = nul
     if (!asked) return;
     let active = true;
     setResult(null); setError(null);
-    api.research(ticker, submitted, scope, discountRate)
+    api.research(ticker, submitted, scope, discountRate, dcfAssumptions)
       .then(data => { if (active) setResult(data); })
       .catch(err => { if (active) setError(err instanceof Error ? err.message : "Research unavailable."); });
     return () => { active = false; };
-  }, [asked, ticker, attempt, submitted, revision, scope, discountRate]);
+  }, [asked, ticker, attempt, submitted, revision, scope, discountRate, dcfAssumptions]);
 
   function ask(event: React.FormEvent) {
     event.preventDefault();

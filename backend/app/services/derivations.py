@@ -22,6 +22,7 @@ from app.models import (
     NewsArticle,
 )
 from app.services.biotech_profile import build_profile, runway_quarters
+from app.services.signals import BASIS_DCF, BASIS_OWN_RANGE, BASIS_PEER
 
 
 def latest_annual_metrics(session, company_id: int) -> dict[str, FinancialMetric]:
@@ -329,13 +330,13 @@ def peer_valuation_multiples(session, company, cache=None, own=None) -> dict[str
                           else value_company(session, peer, include_sensitivity=False))
             except (TypeError, ValueError, KeyError, ZeroDivisionError):
                 continue
-            if result["price_to_sotp"]:
+            if result.get("coverage", {}).get("company_value_allowed", True) and result["price_to_sotp"]:
                 multiples[peer.ticker] = round(result["price_to_sotp"], 4)
         return multiples
 
     if cache is None:
         return compute()
-    key = f"{company.owner_id}:{date.today().isoformat()}"
+    key = f"coverage-v2:{company.owner_id}:{date.today().isoformat()}"
     payload, _ = cache.get_or_set("signal_peer_multiples", key, PEER_CACHE_TTL, compute)
     return payload
 
@@ -390,6 +391,15 @@ def derive_valuation_signal_inputs(session, company, cache=None,
             own = value_company(session, company, include_sensitivity=False)
         except (TypeError, ValueError, KeyError, ZeroDivisionError):
             return {}
+    if own.get("valuation_method") == "dcf":
+        multiple = own.get("price_to_value")
+        if not multiple or multiple <= 0:
+            return {}
+        return {"valuation_multiple": multiple, "valuation_reference": 1.0,
+                "valuation_basis": BASIS_DCF,
+                "valuation_basis_detail": "whole-company DCF, sensitive to growth and WACC assumptions"}
+    if not own.get("coverage", {}).get("company_value_allowed", True):
+        return {}
     multiple, value_per_share = own["price_to_sotp"], own["value_per_share"]
     if not multiple or not value_per_share:
         return {}
@@ -398,7 +408,7 @@ def derive_valuation_signal_inputs(session, company, cache=None,
     if len(multiples) >= PEER_SET_MIN:
         reference = _median(list(multiples.values()))
         return {"valuation_multiple": multiple, "valuation_reference": reference,
-                "valuation_basis": "peer_median",
+                "valuation_basis": BASIS_PEER,
                 "valuation_basis_detail": f"{len(multiples)} valued companies"}
 
     own_range = _own_range_reference(session, company.id, value_per_share, benchmark_symbol,
@@ -407,7 +417,7 @@ def derive_valuation_signal_inputs(session, company, cache=None,
         return {}
     reference, detail = own_range
     return {"valuation_multiple": multiple, "valuation_reference": reference,
-            "valuation_basis": "own_range", "valuation_basis_detail": detail}
+            "valuation_basis": BASIS_OWN_RANGE, "valuation_basis_detail": detail}
 
 
 def derive_structural_signal_inputs(session, company, valuation=None) -> dict:
@@ -420,6 +430,8 @@ def derive_structural_signal_inputs(session, company, valuation=None) -> dict:
             result = value_company(session, company, include_sensitivity=False)
         except (TypeError, ValueError, KeyError, ZeroDivisionError):
             return {}
+    if result.get("valuation_method") == "dcf" or not result.get("coverage", {}).get("company_value_allowed", True):
+        return {}
     valued = [a for a in result["assets"] if a["rnpv"]]
     total = result["asset_value"]
     if not valued or not total:

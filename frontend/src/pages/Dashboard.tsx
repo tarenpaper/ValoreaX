@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type { CompanySummary, Meta, Metric } from "../types";
+import type { CompanySummary, DcfAssumptions, Meta, Metric } from "../types";
 import ResearchPanel from "../components/ResearchPanel";
 import ClinicalMLPanel from "../components/ClinicalMLPanel";
 import CompanyHeader from "../components/CompanyHeader";
@@ -20,6 +20,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
   // Bumped whenever the drug models change, so Plutus re-reads the same valuation the
   // user is looking at rather than a stale one.
   const [valuationDiscountRate, setValuationDiscountRate] = useState<number | null>(null);
+  const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
   const [valuationRevision, setValuationRevision] = useState(0);
 
   const load = useCallback(async (t: string) => {
@@ -83,11 +84,11 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
       {header}
       <div className="grid items-start gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
-          <ValuationPanel ticker={ticker} className="min-h-[440px]" onChange={rate => { setValuationDiscountRate(rate); setValuationRevision(value => value + 1); }} />
+          <ValuationPanel ticker={ticker} className="min-h-[440px]" onChange={(rate, assumptions) => { setValuationDiscountRate(rate); setDcfAssumptions(assumptions); setValuationRevision(value => value + 1); }} />
           <FinancialTable metrics={metrics} />
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-5">
-          <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} />
+          <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} dcfAssumptions={dcfAssumptions} />
           <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
           <CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[300px]" />
           <SignalPanel ticker={ticker} />

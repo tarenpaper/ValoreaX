@@ -6,7 +6,7 @@ from threading import RLock
 from flask import Blueprint, current_app, g, jsonify, request
 
 from app.api.errors import ApiError
-from app.api.schemas import DiscountRateSchema
+from app.api.schemas import ValuationAssumptionsSchema
 from app.api.v1.helpers import cache_service, get_company_or_404
 from app.extensions import db
 from app.models.common import utcnow
@@ -34,9 +34,9 @@ def research(identifier):
         raise ApiError('Keep your research question under 1,000 characters.', status=422)
     question = question.strip()
     # `unknown = EXCLUDE` lets the whole body through; question and scope are ignored here.
-    rate = DiscountRateSchema().load(body)["discount_rate"]
+    assumptions = ValuationAssumptionsSchema().load(body)
     evidence = (clinical_evidence_for(db.session, company) if scope == 'clinical'
-                else evidence_for(db.session, company, discount_rate=rate))
+                else evidence_for(db.session, company, **assumptions))
     generate = generate_clinical_research if scope == 'clinical' else generate_research
     model = current_app.config['GEMINI_MODEL']
     digest = hashlib.sha256(json.dumps(

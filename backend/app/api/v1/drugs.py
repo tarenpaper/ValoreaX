@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, jsonify
 from marshmallow import EXCLUDE, Schema, fields, validate
 
 from app.api.errors import ApiError
-from app.api.schemas import DiscountRateSchema
+from app.api.schemas import ValuationAssumptionsSchema
 from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import DrugAsset
@@ -45,7 +45,7 @@ class AssetPatchSchema(Schema):
     reset_overrides = fields.Boolean(load_default=False)
 
 
-class ValuationSchema(DiscountRateSchema):
+class ValuationSchema(ValuationAssumptionsSchema):
     """The shared rate, plus the projection controls only this endpoint takes."""
 
     horizon_years = fields.Integer(load_default=HORIZON_YEARS, validate=validate.Range(min=1, max=40))
@@ -129,4 +129,6 @@ def valuation(identifier):
     return jsonify(value_company(
         db.session, company, discount_rate=args["discount_rate"],
         horizon=args["horizon_years"], include_sensitivity=args["include_sensitivity"],
-        include_continuing_value=args["include_continuing_value"]))
+        include_continuing_value=args["include_continuing_value"],
+        dcf_growth_rate=args["dcf_growth_rate"],
+        dcf_terminal_growth_rate=args["dcf_terminal_growth_rate"]))

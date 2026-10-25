@@ -19,7 +19,13 @@ Contributions sum to a score in [-100, +100].
 
 The confidence floor comes first: a high score on thin data is a WATCHLIST, not a call.
 
-## Components (engine `v4`)
+## Components (engine `v5`)
+
+Version 5 adds a distinct `dcf_value` valuation basis for companies using the consolidated
+cash-flow fallback. Price/DCF is compared with 1× modeled value, with growth/WACC dependence
+stated in the explanation. DCF multiples never enter the drug-rNPV peer set. Incomplete drug
+models cannot supply concentration or patent-cliff inputs. Existing drug-rNPV comparisons
+continue to use the peer median or the company's own price range.
 
 | Component | Weight | Fed by |
 | --- | --- | --- |

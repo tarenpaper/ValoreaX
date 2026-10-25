@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type {
   DrugAsset,
+  DcfAssumptions,
   Provenance,
   ValuationResponse,
   ValuedAsset,
@@ -11,12 +12,12 @@ import { Badge, ErrorNote, Icon, Spinner } from "./ui";
 import ValuationOverview from "./ValuationOverview";
 import DrugValueChart from "./DrugValueChart";
 import GroupedNumberInput from "./GroupedNumberInput";
+import DcfDetails, { DcfAssumptionForm, DcfSensitivity } from "./DcfDetails";
 import "./valuation.css";
 
 /**
- * Sum-of-the-parts valuation: every drug is its own mini-company model (rNPV), and the
- * drugs aggregate into one company value. There is no terminal value — a drug's revenue
- * ends when its exclusivity does.
+ * Drug rNPV with a whole-company DCF fallback when drug coverage cannot support an
+ * equity estimate. DCF cash flows and terminal value are kept separate from drug values.
  *
  * The panel builds itself: it syncs the drug models from the latest 10-K on load, so the
  * user never enters data. Everything the filing supplied stays editable, and an edit is
@@ -70,7 +71,7 @@ export default function ValuationPanel({
   ticker: string;
   className?: string;
   /** Fires when the models change, so research can re-read the same valuation. */
-  onChange?: (discountRate: number) => void;
+  onChange?: (discountRate: number, dcfAssumptions: DcfAssumptions) => void;
 }) {
   const [result, setResult] = useState<ValuationResponse | null>(null);
   const [drugs, setDrugs] = useState<DrugAsset[]>([]);
@@ -83,7 +84,9 @@ export default function ValuationPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [section, setSection] = useState<"drugs" | "assumptions">("drugs");
+  const [section, setSection] = useState<"model" | "drugs" | "assumptions">("model");
+  const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
+  const dcfOptionsRef = useRef<DcfAssumptions>({});
   const [breakdownView, setBreakdownView] = useState<"chart" | "list">("chart");
   const [kind, setKind] = useState("all");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,14 +95,15 @@ export default function ValuationPanel({
   const value = useCallback(
     async (rate: number | null, includeSensitivity = false) => {
       const version = ++requestVersion.current;
+      const dcfOptions = { ...dcfOptionsRef.current };
       const [valuation, listing] = await Promise.all([
-        api.valuation(ticker, { discount_rate: rate, include_sensitivity: includeSensitivity }),
+        api.valuation(ticker, { discount_rate: rate, include_sensitivity: includeSensitivity, ...dcfOptions }),
         api.drugs(ticker),
       ]);
       if (version !== requestVersion.current) return;
       setAutomatic(rate === null);
       setDiscountRate(valuation.discount_rate);
-      if (!includeSensitivity) onChangeRef.current?.(valuation.discount_rate);
+      if (!includeSensitivity) onChangeRef.current?.(valuation.discount_rate, dcfOptions);
       setResult(valuation);
       setDrugs(listing.drugs);
     },
@@ -115,7 +119,9 @@ export default function ValuationPanel({
     setError(null);
     setOpen(null);
     setKind("all");
-    setSection("drugs");
+    setSection("model");
+    setDcfAssumptions({});
+    dcfOptionsRef.current = {};
     setBreakdownView("chart");
     setStatus("Reading the latest 10-K…");
     (async () => {
@@ -123,7 +129,7 @@ export default function ValuationPanel({
         const sync = await api.syncDrugs(ticker);
         if (!active) return;
         setWarnings(sync.warnings);
-        setStatus("Valuing each drug…");
+        setStatus("Calculating valuation…");
         await value(null);
       } catch (e) {
         if (active) setError(e instanceof ApiError ? e.message : String(e));
@@ -180,6 +186,7 @@ export default function ValuationPanel({
   };
 
   const total = result?.asset_value ?? 0;
+  const dcf = result?.valuation_method === "dcf" && result.dcf?.status === "available" ? result.dcf : null;
   const sortedAssets = [...(result?.assets ?? [])].sort((a, b) => (b.rnpv ?? 0) - (a.rnpv ?? 0));
   const visibleAssets = sortedAssets.filter(asset => kind === "all" || asset.kind === kind);
   const maxAsset = Math.max(1, ...sortedAssets.map(asset => Math.abs(asset.rnpv ?? 0)));
@@ -192,16 +199,26 @@ export default function ValuationPanel({
     finally { setBusy(false); }
   }
 
+  async function applyDcf(assumptions: DcfAssumptions) {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    dcfOptionsRef.current = assumptions;
+    setDcfAssumptions(assumptions);
+    setBusy(true); setError(null);
+    try { await value(automatic ? null : discountRate); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+
   return (
-    <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Sum-of-the-parts valuation">
+    <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Company valuation">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-6 sm:px-6">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">Sum-of-the-parts valuation</h2>
-          <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">Each drug’s future cash flows, brought together.</p>
+          <h2 className="text-lg font-semibold tracking-tight">{dcf ? "Discounted cash-flow valuation" : "Sum-of-the-parts valuation"}</h2>
+          <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "The whole operating business, valued from its reported cash flows." : "Each drug’s future cash flows, brought together."}</p>
         </div>
         <span role="status" aria-live="polite" className="flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant">
           <Icon name={busy || status ? "sync" : "functions"} size="xs" />
-          {busy ? "Updating…" : status ? "Building model…" : "Risk-adjusted model"}
+          {busy ? "Updating…" : status ? "Building model…" : dcf ? "Whole-company DCF" : "Risk-adjusted model"}
         </span>
       </header>
       <div className="min-w-0 space-y-5 p-5 sm:p-6">
@@ -214,10 +231,13 @@ export default function ValuationPanel({
             <span className="flex items-center gap-1 whitespace-nowrap text-primary">Edit rate <Icon name="arrow_forward" size="xs" /></span>
           </button>
           <div className="valuation-view-switch" role="group" aria-label="Valuation view">
-            <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug breakdown <span>{result.assets.length}</span></button>
+            <button type="button" aria-pressed={section === "model"} onClick={() => setSection("model")}>{dcf ? "Cash-flow projection" : "Drug breakdown"} {!dcf && <span>{result.assets.length}</span>}</button>
+            {dcf && <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug references <span>{result.assets.length}</span></button>}
             <button type="button" aria-pressed={section === "assumptions"} onClick={() => setSection("assumptions")}>Assumptions & scenarios</button>
           </div>
-          {section === "drugs" && <div className="space-y-4">
+          {section === "model" && dcf && <DcfDetails dcf={dcf} />}
+          {(section === "drugs" || (section === "model" && !dcf)) && <div className="space-y-4">
+            {dcf && <p className="rounded-xl bg-surface-container-low p-3 text-xs text-on-surface-variant">These partial drug estimates are reference information. They are not added to the DCF or used to infer company concentration.</p>}
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div><h3 className="text-sm font-semibold">What drives the drug value</h3><p className="mt-1 text-xs text-on-surface-variant">Explore each drug’s contribution to the modeled value.</p></div>
               <label className="flex items-center gap-2 text-xs text-on-surface-variant">Show
@@ -255,6 +275,7 @@ export default function ValuationPanel({
             </details>}
           </div>}
           {section === "assumptions" && <div className="space-y-5">
+            {result.dcf && <DcfAssumptionForm key={ticker} dcf={result.dcf} assumptions={dcfAssumptions} busy={busy || !!status} onApply={applyDcf} />}
             <div className="valuation-assumptions rounded-2xl border border-outline-variant p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div><h3 className="text-sm font-semibold">Discounting future cash flows</h3><p className="mt-1 max-w-lg text-xs leading-relaxed text-on-surface-variant">Use the company’s estimated weighted average cost of capital (WACC), or explore your own rate.</p></div>
@@ -281,21 +302,21 @@ export default function ValuationPanel({
               {result.wacc.warnings.length > 0 && <ul className="mt-4 space-y-2 border-t border-outline-variant pt-3 text-xs leading-relaxed text-caution">{result.wacc.warnings.map((note, i) => <li key={i}>{note}</li>)}</ul>}
             </div>
             <div className="rounded-2xl border border-outline-variant p-4 sm:p-5">
-              <div className="mb-4"><h3 className="text-sm font-semibold">Explore different outcomes</h3><p className="mt-1 text-xs leading-relaxed text-on-surface-variant">See how value per share changes when discount rates and drug sales change together.</p></div>
-              {!result.sensitivity ? <button type="button" disabled={busy || !!status} className="valuation-primary-button" onClick={async () => {
+              <div className="mb-4"><h3 className="text-sm font-semibold">Explore different outcomes</h3><p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "See how value per share changes with WACC and terminal growth." : "See how value per share changes when discount rates and drug sales change together."}</p></div>
+              {!result.sensitivity && !dcf?.sensitivity ? <button type="button" disabled={busy || !!status || result.equity_value == null} className="valuation-primary-button" onClick={async () => {
                 setBusy(true); setError(null);
                 try { await value(automatic ? null : discountRate, true); }
                 catch (e) { setError(e instanceof Error ? e.message : String(e)); }
                 finally { setBusy(false); }
-              }}><Icon name="grid_on" size="xs" />{busy ? "Calculating…" : "Calculate sensitivity"}</button> : <Sensitivity grid={result.sensitivity} rate={discountRate} />}
+              }}><Icon name="grid_on" size="xs" />{busy ? "Calculating…" : "Calculate sensitivity"}</button> : dcf ? <DcfSensitivity dcf={dcf} /> : result.sensitivity && <Sensitivity grid={result.sensitivity} rate={discountRate} />}
             </div>
-            <details className="valuation-disclosure"><summary>Valuation methodology</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">{result.method} Clinical risk sits in each drug’s probability, so the discount rate must not also carry a clinical risk premium.</p></details>
+            <details className="valuation-disclosure"><summary>Valuation methodology</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">{result.method} {!dcf && "Clinical risk sits in each drug’s probability, so the discount rate must not also carry a clinical risk premium."}</p></details>
           </div>}
           {(result.note || warnings.length > 0) && <details className="valuation-disclosure">
             <summary>Data coverage & model notes <span className="text-caution">({warnings.length + (result.note ? 1 : 0)})</span></summary>
             <div className="mt-3 space-y-2 text-xs leading-relaxed text-on-surface-variant">{result.note && <p>{result.note}</p>}{warnings.map(warning => <p key={warning} className="text-caution">{warning}</p>)}</div>
           </details>}
-          <p className="border-t border-outline-variant pt-4 text-[11px] leading-relaxed text-on-surface-variant">Model estimates depend on disclosed data and assumptions. Drug cash flows end with exclusivity; no terminal value is added.</p>
+          <p className="border-t border-outline-variant pt-4 text-[11px] leading-relaxed text-on-surface-variant">Model estimates depend on disclosed data and assumptions. {dcf ? "DCF includes a terminal value and is sensitive to long-term growth and reinvestment." : "Drug cash flows end with exclusivity; no terminal value is added to drug rNPV."}</p>
         </>}
       </div>
     </section>

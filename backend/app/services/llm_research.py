@@ -57,7 +57,7 @@ def _signal_evidence(session, company):
                     'It is a calculation to examine, not a recommendation or a verified forecast.'}
 
 
-def _valuation_evidence(session, company, discount_rate=None):
+def _valuation_evidence(session, company, discount_rate=None, **dcf_assumptions):
     """The sum-of-the-parts valuation, per drug, for the model to scrutinise.
 
     Concentration matters here: a company whose value sits in one drug with a near-term
@@ -67,13 +67,16 @@ def _valuation_evidence(session, company, discount_rate=None):
     from app.services.rnpv_valuation import value_company
 
     try:
-        result = value_company(session, company, discount_rate=discount_rate, include_sensitivity=False)
+        result = value_company(session, company, discount_rate=discount_rate, include_sensitivity=False, **dcf_assumptions)
     except (TypeError, ValueError, KeyError, ZeroDivisionError):
         return None
-    if not result['assets'] and not result['unvalued']:
+    if not result['assets'] and not result['unvalued'] and not result.get('coverage'):
         return None
 
     total = result['asset_value'] or 0.0
+    # A drug's share only describes concentration when the drugs make up the company value.
+    # Under a DCF headline or incomplete coverage they are a partial reference set.
+    concentration = result.get('valuation_method') == 'drug_rnpv'
 
     def summarize(entry):
         provenance = entry.get('provenance') or {}
@@ -81,7 +84,7 @@ def _valuation_evidence(session, company, discount_rate=None):
                 'probability_of_reaching_market': entry['probability'],
                 'rnpv': None if entry['rnpv'] is None else round(entry['rnpv'], 2),
                 'share_of_drug_value': (round(entry['rnpv'] / total, 4)
-                                        if entry['rnpv'] and total else None),
+                                        if concentration and entry['rnpv'] and total else None),
                 'peak_revenue': entry['peak_revenue'], 'exclusivity_ends': entry['loe_year'],
                 'indication': provenance.get('indication'), 'phase': provenance.get('phase'),
                 'peak_sales_basis': provenance.get('values', {}).get('warning'),
@@ -89,9 +92,13 @@ def _valuation_evidence(session, company, discount_rate=None):
 
     return {
         'method': result['method'],
+        'coverage': result.get('coverage'),
+        'valuation_method': result.get('valuation_method'),
+        'dcf': result.get('dcf'),
         'value_per_share': (None if result['value_per_share'] is None
                             else round(result['value_per_share'], 4)),
         'equity_value': result['equity_value'], 'drug_value': result['asset_value'],
+        'drug_values_are_partial_reference': not concentration,
         'net_cash': result['net_cash'],
         'corporate_overhead_present_value': result['overhead_present_value'],
         'discount_rate': result['discount_rate'],
@@ -105,7 +112,7 @@ def _valuation_evidence(session, company, discount_rate=None):
     }
 
 
-def evidence_for(session, company, discount_rate=None):
+def evidence_for(session, company, discount_rate=None, **dcf_assumptions):
     evidence = []
 
     def add(label, data):
@@ -134,9 +141,10 @@ def evidence_for(session, company, discount_rate=None):
     signal = _signal_evidence(session, company)
     if signal:
         add('Deterministic signal score', signal)
-    valuation = _valuation_evidence(session, company, discount_rate)
+    valuation = _valuation_evidence(session, company, discount_rate, **dcf_assumptions)
     if valuation:
-        add('Sum-of-the-parts drug valuation', valuation)
+        add('Whole-company DCF valuation' if valuation.get('valuation_method') == 'dcf'
+            else 'Sum-of-the-parts drug valuation', valuation)
     return evidence
 
 

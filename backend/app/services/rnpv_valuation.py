@@ -14,13 +14,16 @@ import hashlib
 import json
 import math
 from dataclasses import asdict
+from datetime import date
 
 from sqlalchemy import select
 
-from app.models import MarketPrice
+from app.models import Filing, MarketPrice
 from app.services.cache_service import CacheService
-from app.services.derivations import latest_annual_metrics
+from app.services.dcf import supplement_interest, value_dcf
+from app.services.derivations import annual_metrics_by_year, latest_annual_metrics
 from app.services.drug_assets import CONTINUING_VALUE_ELIGIBLE, ESTABLISHED_YEARS
+from app.services.product_revenue import non_drug_reason
 from app.services.rnpv import Asset, Economics, aggregate, project_asset, sensitivity
 from app.services.rnpv_benchmarks import (
     CONTINUING_VALUE_HAIRCUT,
@@ -34,6 +37,7 @@ from app.services.rnpv_benchmarks import (
     YEARS_TO_PEAK,
     development_cost_for,
 )
+from app.services.valuation_coverage import assess_coverage
 
 
 def _value(metrics, concept):
@@ -106,6 +110,10 @@ def build_asset(row, start_year: int) -> tuple[Asset, dict]:
         reason = None
     if values.get("retired_from_filing"):
         reason = "This asset is absent from the latest successfully processed filing."
+    # Protect existing database rows immediately, before the next SEC re-sync. Projection
+    # overrides cannot turn a diagnostic test or a medical device into a drug.
+    if non_drug := non_drug_reason(row.name, row.xbrl_member):
+        reason = non_drug
     launch_year = values.get("launch_year") or start_year
     loe_year = values.get("loe_year")
     assumed_loe = False
@@ -190,12 +198,14 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
     # products is $0.5B, because Casgevy and Journavx have barely started selling.
     marketed = [asset.base_revenue for asset, provenance in built
                 if asset.kind == "marketed" and asset.base_revenue > 0
+                and not asset.unvalued_reason
                 and len(provenance["values"].get("years_reported") or []) >= ESTABLISHED_YEARS]
     analog = _median(marketed)
     eligible = [(asset, provenance) for (asset, provenance), result in zip(built, results, strict=True)
                 if result.rnpv is None
                 and (provenance["values"].get("unvalued_code") in CONTINUING_VALUE_ELIGIBLE)
                 and provenance["values"].get("probability") is not None
+                and not non_drug_reason(asset.name, provenance.get("xbrl_member"))
                 # A programme the latest filing no longer names is not undisclosed, it is
                 # gone. Its stored code would otherwise still make it eligible.
                 and not provenance["values"].get("retired_from_filing")]
@@ -245,12 +255,20 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
 
 SOTP_CACHE_TTL = 3600
 SOTP_CACHE_NS = "sotp_valuation"
+SOTP_MODEL_VERSION = 4
 
 
 def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
-                    include_sensitivity, include_continuing_value) -> str:
+                    include_sensitivity, include_continuing_value, history, raw_id,
+                    dcf_growth_rate, dcf_terminal_growth_rate) -> str:
     """Hash of every input that changes the projection, fits in cache_entries.key."""
     payload = {
+        "model_version": SOTP_MODEL_VERSION,
+        "as_of": date.today().isoformat(),
+        "dcf": [dcf_growth_rate, dcf_terminal_growth_rate, raw_id, company.industry],
+        "history": [[year, [[c, m.value, m.status, str(m.period_start), str(m.period_end),
+                             m.unit, m.form, m.xbrl_concept, m.source, m.accession_number]
+                            for c, m in sorted(rows.items())]] for year, rows in sorted(history.items())],
         "id": company.id,
         "start_year": start_year,
         "horizon": horizon,
@@ -258,10 +276,11 @@ def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
         "sensitivity": include_sensitivity,
         "continuing": include_continuing_value,
         "assets": [
-            [row.id, bool(row.included), row.extracted or "", row.overrides or ""]
+            [row.id, bool(row.included), row.name, row.kind, row.xbrl_member,
+             row.phase, row.modality, row.extracted or "", row.overrides or ""]
             for row in sorted(company.drug_assets, key=lambda r: r.id or 0)
         ],
-        "metrics": [[c, m.value, m.fiscal_year] for c, m in sorted(metrics.items())],
+        "metrics": [[c, m.value, m.fiscal_year, m.status] for c, m in sorted(metrics.items())],
         "price": [quote.date.isoformat(), quote.close] if quote else None,
     }
     return hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()
@@ -270,12 +289,16 @@ def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
 def value_company(session, company, discount_rate: float | None = None,
                   start_year: int | None = None, horizon: int = HORIZON_YEARS,
                   include_sensitivity: bool = False,
-                  include_continuing_value: bool = True) -> dict:
+                  include_continuing_value: bool = True,
+                  dcf_growth_rate: float | None = None,
+                  dcf_terminal_growth_rate: float = 0.02) -> dict:
     """Sum-of-the-parts rNPV for one company, with its inputs and their provenance."""
-    from datetime import date
-
     start_year = start_year or date.today().year
     metrics = latest_annual_metrics(session, company.id)
+    history = annual_metrics_by_year(session, company.id, latest_n=3)
+    raw_id = session.execute(select(Filing.raw_response_id).where(
+        Filing.company_id == company.id, Filing.raw_response_id.is_not(None)
+    ).order_by(Filing.fiscal_year.desc(), Filing.id.desc()).limit(1)).scalar_one_or_none()
     quote = session.execute(select(MarketPrice).where(
         MarketPrice.company_id == company.id, MarketPrice.date <= date.today()
     ).order_by(MarketPrice.date.desc()).limit(1)).scalar_one_or_none()
@@ -285,19 +308,18 @@ def value_company(session, company, discount_rate: float | None = None,
     discount_rate = wacc["rate"] if discount_rate is None else discount_rate
     key = _sotp_cache_key(
         company, metrics, quote, discount_rate, start_year, horizon,
-        include_sensitivity, include_continuing_value,
+        include_sensitivity, include_continuing_value, history, raw_id,
+        dcf_growth_rate, dcf_terminal_growth_rate,
     )
 
     def compute() -> dict:
         rows = [row for row in company.drug_assets if row.included]
-        excluded = [row.name for row in company.drug_assets if not row.included]
+        excluded_rows = [row for row in company.drug_assets if not row.included]
+        excluded = [row.name for row in excluded_rows]
 
         built = [build_asset(row, start_year) for row in rows]
         assets = [asset for asset, _ in built]
-        active_assets = [asset for asset, provenance in built
-                         if not provenance["values"].get("retired_from_filing")]
         economics, economics_detail = company_economics(metrics)
-        overhead = overhead_per_year(metrics, active_assets, economics.commercial_cost_rate)
 
         liquidity = _value(metrics, "liquidity") or _value(metrics, "cash") or 0.0
         net_cash = liquidity - (_value(metrics, "total_debt") or 0.0)
@@ -305,11 +327,24 @@ def value_company(session, company, discount_rate: float | None = None,
 
         results = [project_asset(asset, economics, discount_rate, start_year, horizon)
                    for asset in assets]
+        coverage = assess_coverage(metrics, built, results, [row.kind for row in excluded_rows])
+        # Selling costs of every current product, valued or not, belong to that product rather
+        # than to corporate overhead: an unvalued drug contributes neither its revenue nor its
+        # selling cost. Retired products no longer sell. When coverage fails, the omitted
+        # businesses' costs are not overhead either, so none is charged.
+        active_assets = [asset for asset, provenance in built
+                         if not provenance["values"].get("retired_from_filing")]
+        overhead = (overhead_per_year(metrics, active_assets, economics.commercial_cost_rate)
+                    if coverage["company_value_allowed"] else None)
         continuing = (continuing_value(built, results, economics, discount_rate, start_year, horizon)
                       if include_continuing_value
                       else {"value": 0.0, "programmes": [], "note": "Switched off for this run."})
-        outcome = aggregate(results, overhead, net_cash, shares, discount_rate,
+        outcome = aggregate(results, overhead or 0.0, net_cash, shares, discount_rate,
                             continuing_value=continuing["value"])
+        if not coverage["company_value_allowed"]:
+            outcome.equity_value = None
+            outcome.value_per_share = None
+            outcome.note = " ".join(filter(None, (outcome.note, coverage["note"])))
 
         # Match by position, not name: the same drug appears once per indication, and
         # `aggregate` keeps valued and unvalued drugs in their original order.
@@ -320,13 +355,27 @@ def value_company(session, company, discount_rate: float | None = None,
         for entry, position in zip(outcome.unvalued, unvalued_positions, strict=True):
             entry["provenance"] = built[position][1]
 
+        dcf = None
+        if outcome.value_per_share is None:
+            dcf = value_dcf(supplement_interest(session, history, raw_id, company.id), discount_rate,
+                            growth_rate=dcf_growth_rate, terminal_growth_rate=dcf_terminal_growth_rate,
+                            include_sensitivity=include_sensitivity, industry=company.industry)
+        using_dcf = dcf is not None and dcf["status"] == "available"
+        valuation_method = "dcf" if using_dcf else "drug_rnpv" if outcome.equity_value is not None else "unavailable"
+        if using_dcf:
+            outcome.equity_value, outcome.value_per_share = dcf["equity_value"], dcf["value_per_share"]
+            net_cash, shares = dcf["net_cash"], dcf["shares_outstanding"]
+            outcome.note = "Drug rNPV cannot support a company estimate. The headline uses a separate whole-company DCF; drug values are not added."
+        elif dcf is not None:
+            outcome.note = " ".join(filter(None, (outcome.note, f"DCF unavailable: {dcf['reason']}")))
+
         current_price = quote.close if quote and math.isfinite(quote.close) and quote.close > 0 else None
         price_to_sotp = (current_price / outcome.value_per_share
                          if current_price is not None and outcome.value_per_share is not None
                          and math.isfinite(outcome.value_per_share) and outcome.value_per_share > 0 else None)
 
         grid = None
-        if include_sensitivity and outcome.equity_value is not None:
+        if include_sensitivity and outcome.equity_value is not None and not using_dcf:
             def scenario_continuing_value(scaled, scenario_results, rate):
                 # Use the scenario's marketed revenue to derive its analog, then re-project
                 # development costs and the abandonment floor at the scenario's discount rate.
@@ -343,19 +392,22 @@ def value_company(session, company, discount_rate: float | None = None,
 
         return {
             "company": {"id": company.id, "ticker": company.ticker, "name": company.name},
+            "valuation_method": valuation_method, "dcf": dcf,
             "discount_rate": discount_rate, "start_year": start_year, "horizon_years": horizon,
             "assets": outcome.assets, "unvalued": outcome.unvalued, "excluded": excluded,
             "asset_value": outcome.asset_value, "continuing_value": continuing,
-            "overhead_present_value": outcome.overhead_present_value,
-            "overhead_per_year": overhead, "net_cash": net_cash, "equity_value": outcome.equity_value,
+            "overhead_present_value": (outcome.overhead_present_value if overhead is not None and not using_dcf else None),
+            "overhead_per_year": overhead if not using_dcf else None, "net_cash": net_cash, "equity_value": outcome.equity_value,
             "value_per_share": outcome.value_per_share, "shares_outstanding": shares,
             "current_price": current_price,
             "price_as_of": quote.date.isoformat() if quote else None,
             "price_source": quote.source if quote else None,
-            "price_to_sotp": price_to_sotp,
+            "price_to_sotp": price_to_sotp if not using_dcf else None,
+            "price_to_value": price_to_sotp,
+            "coverage": coverage,
             "note": outcome.note, "economics": {**economics_detail, **economics.__dict__},
             "sensitivity": grid,
-            "method": ("Each drug is valued on its own: sales ramp to peak, hold, then erode when "
+            "method": dcf["method"] if using_dcf else ("Each drug is valued on its own: sales ramp to peak, hold, then erode when "
                        "exclusivity ends. There is no terminal value. Pipeline drugs are weighted by "
                        "the published probability of reaching market for their phase. Programmes the "
                        "filing gives no patient population for are carried on a separate continuing "

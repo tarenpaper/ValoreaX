@@ -269,6 +269,9 @@ def _valued_company(db, ticker, base_revenue, close, owner="owner-1"):
     db.session.add(FinancialMetric(
         company_id=company.id, concept="shares_outstanding", value=100e6, unit="shares",
         fiscal_year=2025, source="mock", status="reported"))
+    db.session.add(FinancialMetric(
+        company_id=company.id, concept="revenue", value=base_revenue, unit="USD",
+        fiscal_year=2025, source="mock", status="reported"))
     for offset in range(40):
         db.session.add(MarketPrice(company_id=company.id,
                                    date=date.today() - timedelta(days=offset),
@@ -332,6 +335,9 @@ def _priced_company(db, ticker, base_revenue, closes, benchmark=None, symbol="XL
     ))
     db.session.add(FinancialMetric(
         company_id=company.id, concept="shares_outstanding", value=100e6, unit="shares",
+        fiscal_year=2025, source="mock", status="reported"))
+    db.session.add(FinancialMetric(
+        company_id=company.id, concept="revenue", value=base_revenue, unit="USD",
         fiscal_year=2025, source="mock", status="reported"))
     start = date.today() - timedelta(days=len(closes) - 1)
     for offset, close in enumerate(closes):

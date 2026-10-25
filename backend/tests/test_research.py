@@ -178,12 +178,15 @@ def add_marketed_drug(app, ticker='VALX', **values):
 
     from app.extensions import db as _db
     from app.models import Company, DrugAsset
+    from app.services.derivations import latest_annual_metrics
     with app.app_context():
         company = _db.session.query(Company).filter_by(ticker=ticker).one()
+        revenue = latest_annual_metrics(_db.session, company.id)['revenue']
         _db.session.add(DrugAsset(
             company_id=company.id, key='valexor', name='Valexor', kind='marketed',
             origin='sec_product_line', indication='Cystic fibrosis', modality='small_molecule',
-            extracted=_json.dumps({'base_revenue': 800e6, 'loe_year': 2034,
+            extracted=_json.dumps({'base_revenue': revenue.value, 'fiscal_year': revenue.fiscal_year,
+                                   'loe_year': 2034,
                                    'growth_rate': 0.05, **values})))
         _db.session.commit()
 
@@ -212,11 +215,12 @@ def test_evidence_includes_signal_and_the_drug_valuation(app, client, monkeypatc
     assert drug['name'] == 'Valexor' and drug['exclusivity_ends'] == 2034
     # Concentration travels with each drug: one asset here means all of the value.
     assert drug['share_of_drug_value'] == 1.0
+    assert valuation['drug_values_are_partial_reference'] is False
     assert drug['probability_of_reaching_market'] == 1.0
     assert valuation['equity_value'] is not None
 
 
-def test_valuation_evidence_is_absent_when_no_drug_is_modelled(app, client, monkeypatch):
+def test_valuation_evidence_explains_missing_coverage_when_no_drug_is_modelled(app, client, monkeypatch):
     client.post('/api/v1/companies', json={'ticker': 'VALX'})
     app.config['GEMINI_API_KEY'] = 'test'
     seen = []
@@ -224,7 +228,10 @@ def test_valuation_evidence_is_absent_when_no_drug_is_modelled(app, client, monk
                         lambda config, evidence, question='': seen.append(evidence) or output())
 
     assert client.post('/api/v1/companies/VALX/research', json={}).status_code == 200
-    assert not any(r['label'] == 'Sum-of-the-parts drug valuation' for r in seen[0])
+    valuation = next(r['data'] for r in seen[0] if r['label'] == 'Sum-of-the-parts drug valuation')
+    assert valuation['coverage']['company_value_allowed'] is False
+    assert valuation['coverage']['modeled_revenue'] == 0
+    assert valuation['equity_value'] is None
 
 
 def test_unvalued_programmes_reach_the_model_with_their_reason(app, client, monkeypatch):
@@ -273,3 +280,28 @@ def test_research_uses_selected_rate_and_separate_cache(app, client, monkeypatch
     assert len(seen) == 2
     for rate in (0, -.1, .51, 'bad'):
         assert client.post('/api/v1/companies/VALX/research', json={'discount_rate': rate}).status_code == 422
+
+
+@pytest.mark.parametrize("method,shared", [("drug_rnpv", True), ("dcf", False), ("unavailable", False)])
+def test_drug_shares_are_concentration_only_when_drugs_form_the_company_value(monkeypatch, method, shared):
+    """Under a DCF headline or incomplete coverage the drugs are a partial reference set."""
+    from types import SimpleNamespace
+
+    from app.services.llm_research import _valuation_evidence
+
+    def drug(name, rnpv):
+        return {"name": name, "kind": "marketed", "probability": 1.0, "rnpv": rnpv,
+                "peak_revenue": rnpv, "loe_year": 2034, "provenance": {}}
+
+    result = {"assets": [drug("A", 300.0), drug("B", 100.0)], "unvalued": [], "asset_value": 400.0,
+              "valuation_method": method, "coverage": {"company_value_allowed": method == "drug_rnpv"},
+              "dcf": None, "method": "m", "value_per_share": None, "equity_value": None,
+              "net_cash": 0.0, "overhead_present_value": None, "discount_rate": 0.08, "wacc": {},
+              "discount_rate_mode": "automatic", "note": None}
+    monkeypatch.setattr("app.services.rnpv_valuation.value_company", lambda *a, **k: result)
+    evidence = _valuation_evidence(None, SimpleNamespace())
+    shares = [d["share_of_drug_value"] for d in evidence["drugs"]]
+    assert shares == ([0.75, 0.25] if shared else [None, None])
+    assert evidence["drug_values_are_partial_reference"] is not shared
+    # The drug values themselves stay inspectable either way.
+    assert [d["rnpv"] for d in evidence["drugs"]] == [300.0, 100.0]

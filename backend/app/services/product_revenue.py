@@ -53,6 +53,14 @@ TOTAL_MEMBERS = frozenset({
 _AGGREGATE_PATTERN = re.compile(r"\bexcluding\b|\bexcl\b|\btotal\b", re.I)
 _ROYALTY_PATTERN = re.compile(r"royalt|collaborat|licens|alliance|partner|milestone", re.I)
 _OTHER_PATTERN = re.compile(r"\bother\b|other(?=[A-Z])|grant|service|manufactur|contract|stand.?ready", re.I)
+# A standalone product revenue line is not necessarily a pharmaceutical asset. These
+# explicit business descriptions cannot use a drug patent/clinical-risk model. Unknown
+# brand names remain products; revenue reconciliation supplies a separate coverage gate.
+_NON_DRUG_PATTERN = re.compile(
+    r"\b(?:testing|test kits?|diagnostic tests?|diagnostic systems?|medical devices?|"
+    r"nutritional?(?: products?)?|infant formula|pacemakers?|stents?|glucose monitors?)\b", re.I)
+
+
 # A member is treated as a total when it equals the sum of the other products within this
 # relative tolerance (filers round to millions).
 _SUM_TOLERANCE = 0.005
@@ -71,7 +79,7 @@ class ProductYear:
 class ProductLine:
     member: str               # XBRL QName, e.g. "lly:MounjaroMember"
     label: str
-    classification: str       # product | royalty_collaboration | aggregate | other
+    classification: str       # product | royalty_collaboration | aggregate | non_drug | other
     reason: str
     years: dict[int, ProductYear] = field(default_factory=dict)
     children: list[str] = field(default_factory=list)
@@ -95,6 +103,13 @@ def _humanize(member: str) -> str:
     """Readable fallback when a member has no label: `CardiometabolicHealthMember` → `Cardiometabolic Health`."""
     local = member.split(":", 1)[-1].removesuffix("Member")
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", local).strip() or member
+
+
+def non_drug_reason(label: str, member: str | None = None) -> str | None:
+    text = f"{label} {_humanize(member) if member else ''}"
+    if _NON_DRUG_PATTERN.search(text):
+        return "Diagnostic, device or nutrition revenue requires an operating-business model, not drug rNPV."
+    return None
 
 
 def _annual_product_contexts(root: ET.Element) -> dict[str, tuple[dict[str, str], int]]:
@@ -261,6 +276,8 @@ def _classify(member: str, label: str, roles: dict[str, str], parent_of: list[st
         return "aggregate", f"Equals the sum of {', '.join(sum_match[:3])}; treated as a total."
     if _AGGREGATE_PATTERN.search(label):
         return "aggregate", "Labelled as a total or an exclusion subtotal, not a single drug."
+    if reason := non_drug_reason(label, member):
+        return "non_drug", reason
     haystack = " ".join([member, label, roles.get("documentation", "")])
     if _ROYALTY_PATTERN.search(haystack):
         return "royalty_collaboration", "Described as royalty, licence or collaboration revenue."

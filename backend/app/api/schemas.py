@@ -30,6 +30,14 @@ class DiscountRateSchema(_Base):
                                  validate=validate.Range(min=0.01, max=0.5))
 
 
+class ValuationAssumptionsSchema(DiscountRateSchema):
+    """Shared DCF scenario inputs, also passed to research to keep its evidence aligned."""
+    dcf_growth_rate = fields.Float(load_default=None, allow_none=True,
+                                  validate=validate.Range(min=-0.5, max=0.5))
+    dcf_terminal_growth_rate = fields.Float(load_default=0.02,
+                                           validate=validate.Range(min=-0.02, max=0.04))
+
+
 class IngestRequestSchema(_Base):
     ticker = fields.String(required=True, validate=validate.Length(min=1, max=16))
 

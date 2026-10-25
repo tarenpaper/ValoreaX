@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass
 
 from app.services.drug_aliases import expand_aliases, strip_biologic_suffix
+from app.services.product_revenue import non_drug_reason
 from app.services.rnpv_benchmarks import (
     MAX_TRAILING_GROWTH,
     MIN_TRAILING_GROWTH,
@@ -39,7 +40,7 @@ ESTABLISHED_YEARS = 3
 # Stamped into every asset. Filings do not change, so a sync normally skips once an
 # accession is stored — but when the *shape* of what we extract changes, already-stored
 # assets are stale in a way the accession cannot express. Bump this and they rebuild.
-ASSET_BUILD_VERSION = 5
+ASSET_BUILD_VERSION = 6
 
 # Why a programme carries no value. The code decides whether a continuing value may stand
 # in for it later; the text is what the user reads.
@@ -155,7 +156,8 @@ def analog_rate(product_lines: list, marketed: list[dict], populations: list[dic
     launch year earns a fraction of what it eventually will, and would understate the rate.
     """
     established = [line for line in product_lines
-                   if line.classification == "product" and len(line.years) >= ESTABLISHED_YEARS]
+                   if line.classification == "product" and len(line.years) >= ESTABLISHED_YEARS
+                   and not non_drug_reason(line.label, line.member)]
     if not established:
         return AnalogRate(None, reason=(
             f"No product has {ESTABLISHED_YEARS} years of reported revenue, so the company has "
@@ -252,13 +254,15 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
     populations = business.get("populations") or []
     modalities = business.get("modalities") or []
     rate = analog_rate(product_lines, marketed_items, populations)
-    products = [line for line in product_lines if line.classification == "product"]
+    products = [line for line in product_lines if line.classification == "product"
+                and not non_drug_reason(line.label, line.member)]
     largest = max((line.latest().value for line in products), default=None)
 
     assets: list[dict] = []
     marketed_index: list[tuple[set[str], str | None]] = []
     for line in products + [line for line in product_lines
-                            if line.classification == "royalty_collaboration"]:
+                            if line.classification == "royalty_collaboration"
+                            and not non_drug_reason(line.label, line.member)]:
         latest = line.latest()
         filing_match = next((m for m in marketed_items
                              if _alias_set(m["name"]) & _alias_set(line.label)), None)
@@ -303,6 +307,8 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
             q for q in (primary.get("quote"), program.get("quote")) if q)) or None
 
     for program in programs.values():
+        if non_drug_reason(program["name"]):
+            continue
         aliases = _alias_set(program["name"], program.get("aliases"))
         modality, modality_quote = _modality_for(program["name"], program.get("aliases"), modalities)
         duplicate = next((ind for names, ind in marketed_index

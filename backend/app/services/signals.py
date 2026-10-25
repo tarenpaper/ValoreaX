@@ -17,6 +17,8 @@ rNPV deliberately excludes terminal value, platform value and unvalued pipeline,
 price ÷ SOTP sits above 1× for almost every company; an absolute threshold would call
 the whole market overvalued. The component scores the deviation from a reference
 multiple and always names which reference it used.
+The whole-company DCF fallback has a separate basis against 1x modeled value; its
+terminal value makes it unsuitable for comparison with terminal-free drug multiples.
 
 This is an educational research signal, not investment advice.
 """
@@ -26,7 +28,7 @@ from dataclasses import asdict, dataclass, field
 
 from app.models.common import SignalType
 
-ENGINE_VERSION = "v4"
+ENGINE_VERSION = "v5"
 
 # Component weights (absolute max contribution of each). They sum to 100.
 W_VALUATION = 25.0
@@ -73,6 +75,7 @@ _HIGH_IMPACT_EVENTS = {"pdufa", "adcomm", "phase_readout", "approval", "crl"}
 BASIS_MANUAL = "manual_upside"
 BASIS_PEER = "peer_median"
 BASIS_OWN_RANGE = "own_range"
+BASIS_DCF = "dcf_value"
 
 
 def _clamp(x: float, lo: float, hi: float) -> float:
@@ -87,9 +90,9 @@ def _mean(values: list[float]) -> float:
 class SignalInputs:
     # --- Valuation: an explicit upside wins; otherwise a multiple vs its reference ---
     valuation_upside: float | None = None        # fraction (0.30 = +30% vs. price), manual
-    valuation_multiple: float | None = None      # price ÷ sum-of-the-parts value per share
+    valuation_multiple: float | None = None      # price ÷ selected model value per share
     valuation_reference: float | None = None     # the multiple this one is judged against
-    valuation_basis: str | None = None           # peer_median | own_range
+    valuation_basis: str | None = None           # peer_median | own_range | dcf_value
     valuation_basis_detail: str | None = None    # e.g. "3 peers", "62 daily closes"
 
     catalyst_outcome: str | None = None          # pending/positive/negative/mixed/withdrawn
@@ -172,14 +175,16 @@ def _valuation_component(inputs: SignalInputs) -> SignalComponent | None:
     stance = "above" if premium >= 0 else "below"
     detail = f", {inputs.valuation_basis_detail}" if inputs.valuation_basis_detail else ""
     where = ("the peer median" if inputs.valuation_basis == BASIS_PEER
-             else "its own trailing median")
+             else "the DCF estimate" if inputs.valuation_basis == BASIS_DCF else "its own trailing median")
     tail = ("" if inputs.valuation_basis == BASIS_PEER else
+            " DCF depends on the assumed growth, cash conversion and WACC." if inputs.valuation_basis == BASIS_DCF else
             " Sum-of-the-parts value is near-constant between 10-Ks, so this reads as price"
             " mean reversion.")
+    method = "DCF" if inputs.valuation_basis == BASIS_DCF else "sum-of-the-parts"
     return SignalComponent(
         name="valuation", input_value=round(multiple, 3), weight=W_VALUATION,
         contribution=round(contribution, 2), basis=inputs.valuation_basis,
-        explanation=(f"Trades at {multiple:.2f}× sum-of-the-parts value, {abs(premium):.0%} "
+        explanation=(f"Trades at {multiple:.2f}× {method} value, {abs(premium):.0%} "
                      f"{stance} {where} of {reference:.2f}×{detail} → "
                      f"{contribution:+.1f}.{tail}"),
     )

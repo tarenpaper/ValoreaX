@@ -19,6 +19,7 @@ const FACTOR_LABEL: Record<string, string> = {
 const BASIS_LABEL: Record<string, string> = {
   peer_median: "vs peers",
   own_range: "vs own range",
+  dcf_value: "vs DCF",
   manual_upside: "manual",
 };
 

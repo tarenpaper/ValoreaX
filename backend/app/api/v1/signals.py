@@ -28,6 +28,7 @@ from app.services.derivations import (
 )
 from app.services.evaluation import METHODOLOGY, evaluate_company
 from app.services.rnpv_valuation import value_company
+from app.services.signals import BASIS_DCF
 
 bp = Blueprint("signals", __name__)
 
@@ -79,9 +80,9 @@ def run_signal(identifier: str):
                 valuation=own_valuation, price_history=price_history)
             if valuation:
                 kwargs.update(valuation)
+                model = "dcf" if valuation["valuation_basis"] == BASIS_DCF else "sum_of_the_parts"
                 derived_from["valuation"] = (
-                    f"sum_of_the_parts ({valuation['valuation_basis']}: "
-                    f"{valuation['valuation_basis_detail']})")
+                    f"{model} ({valuation['valuation_basis']}: {valuation['valuation_basis_detail']})")
 
         # Patent-cliff exposure and concentration come from the same valuation.
         structural = derive_structural_signal_inputs(

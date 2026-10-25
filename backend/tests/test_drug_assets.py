@@ -122,6 +122,15 @@ def program(name, indication, phase="phase_3", **extra):
             "phase": phase, "milestone": extra.pop("milestone", None), "quote": "q", **extra}
 
 
+def test_non_drug_revenue_cannot_set_drug_analogs_or_build_drug_assets():
+    testing = line("COVID-19 Testing", {2023: 1500e6, 2024: 800e6, 2025: 297e6})
+    evidence = {"marketed": [{"name": testing.label, "indication": "COVID"}],
+                "populations": [population("COVID", 1000)],
+                "pipeline": [program("Diagnostic test kit", "COVID")]}
+    assert analog_rate([testing], evidence["marketed"], evidence["populations"]).rate is None
+    assert build_assets([testing], evidence, 2026) == []
+
+
 def test_marketed_and_royalty_lines_become_assets_with_growth():
     assets = build_assets([TRIKAFTA, line("Other revenues", {2025: 31e6}, "royalty_collaboration")],
                           business([]), 2026)

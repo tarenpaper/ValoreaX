@@ -52,22 +52,23 @@ Each metric includes `value`, `unit`, `fiscal_year`, `period_end`, `source`,
 
 ## Drugs and valuation
 
-Each drug is modelled on its own and the drugs aggregate into one company value — there is no
-terminal value. See [VALUATION.md](VALUATION.md) for the method.
+Eligible companies use per-drug rNPV without terminal value. When that cannot support a
+company estimate, a consolidated cash-flow DCF is attempted. See [VALUATION.md](VALUATION.md).
 
 | Method | Path                          | Description                                              |
 | ------ | ----------------------------- | -------------------------------------------------------- |
 | GET    | `/companies/{id}/drugs`       | Drugs with extracted values, overrides, and product lines.|
 | POST   | `/companies/{id}/drugs/sync`  | Rebuild the models from the latest 10-K.                  |
 | PATCH  | `/drugs/{id}`                 | Set overrides, include/exclude, or reset to the filing.   |
-| POST   | `/companies/{id}/valuation`   | Run the sum-of-the-parts rNPV. Sensitivity is opt-in.     |
+| POST   | `/companies/{id}/valuation`   | Run drug rNPV or whole-company DCF fallback. Sensitivity is opt-in. |
 
 The sync is automatic and idempotent: it skips work until the company files a new 10-K, so it
 is safe to call on every page load. `{"force": true}` rebuilds anyway.
 
 **Valuation request:**
 ```json
-{ "discount_rate": null, "horizon_years": 25, "include_sensitivity": false }
+{ "discount_rate": null, "horizon_years": 25, "include_sensitivity": false,
+  "dcf_growth_rate": null, "dcf_terminal_growth_rate": 0.02 }
 ```
 
 Pass `"include_sensitivity": true` when the 5×5 discount × sales grid is needed.
@@ -78,8 +79,20 @@ It re-projects every drug (25 extra runs) and is off by default.
 `overhead_present_value`, `net_cash`, `equity_value`, `value_per_share`), the `economics` used
 with their sources, and `sensitivity` (`null` unless requested).
 
-With no valued drug, `equity_value` is `null` and `note` explains why — never a fabricated
-number.
+`valuation_method` is `drug_rnpv`, `dcf`, or `unavailable`. In DCF mode the headline
+`equity_value`, `value_per_share`, `net_cash`, and `price_to_value` come from the whole-company
+DCF. `price_to_sotp` and drug sensitivity remain null. Drug `assets`/`asset_value` remain
+reference information and must not be added to DCF. `coverage` still describes the drug model.
+
+The `dcf` object contains eligibility/rejection reasons, historical cash-flow reconciliation,
+normalized FCFF, assumptions, five projected annual periods, forecast and terminal PV,
+enterprise/equity value and warnings. With sensitivity requested, `dcf.sensitivity` varies
+WACC and terminal growth; cells with WACC ≤ growth are null. DCF always uses five periods;
+`horizon_years` applies only to drug rNPV. Initial growth defaults to revenue CAGR capped
+at ±10%; an override may range from −50% to +50%. Terminal growth defaults to 2% and accepts
+−2% to +4%. `/research` accepts the same growth/rate options to cite the selected scenario.
+
+If neither model is supported, `equity_value` stays null and `note` explains both failures.
 
 **Override request** (`PATCH /drugs/{id}`):
 ```json

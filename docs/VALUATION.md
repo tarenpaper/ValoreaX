@@ -1,14 +1,102 @@
-# Valuation — sum-of-the-parts rNPV
+# Valuation — drug rNPV with whole-company DCF fallback
 
 A biotech's value sits in a handful of discrete drugs, each with a launch ramp, a peak, and a
 cliff when exclusivity ends. A single company growth rate and a perpetual terminal value
 describe none of that, so this platform values **each drug as its own mini-company** — a
 risk-adjusted NPV — and aggregates the drugs into one company value.
 
-**There is no terminal value.** A drug's revenue ends when its patents do.
+**Drug rNPV has no terminal value.** The separate operating-business DCF below does.
 
 Everything is built automatically from the company's own SEC filings. Nothing needs entering,
 and every value can be overridden or a drug excluded.
+
+## Applicability and business coverage
+
+This is a **drug model**, not a general valuation engine for every healthcare company.
+Abbott's diagnostics, devices and nutrition businesses cannot be valued as drugs with
+patent erosion. Explicit testing, device and nutrition product lines are classified as
+`non_drug` and excluded from drug assembly and analogs. The same check applies to legacy
+stored assets at valuation time, so a re-sync is not needed to stop valuing them as drugs.
+Unrecognized brand names are not positively verified as pharmaceuticals by this label check.
+
+Before producing a company value, `services/valuation_coverage.py` reconciles included,
+valued marketed and royalty assets against consolidated revenue for the **same fiscal year**:
+
+- At least **95%** of reported revenue must be represented. This is an explicit model
+  coverage policy, not an accounting materiality rule or proof of a complete future pipeline.
+- Coverage uses original extracted revenue, never user revenue overrides or projected sales.
+  Retired, unvalued, excluded, stale-year and unverified geographic totals do not count.
+- Duplicate revenue members or totals above 100.5% fail reconciliation. The 0.5% tolerance
+  accommodates filing rounding; the returned fraction is not clamped to hide excess coverage.
+- Missing consolidated revenue is unknown, not zero. Explicit zero-revenue companies can
+  retain pipeline valuations; positive marketed sales against zero revenue fail reconciliation.
+- **Pre-commercial** companies (status `pre_commercial`) are also eligible: positive revenue,
+  no marketed or royalty line at all (excluded rows count, so excluding a drug cannot unlock
+  this), and reported R&D above revenue. Their grant, service or milestone income is not a
+  drug line and is not valued separately. Missing R&D does not qualify, and a large business
+  that does not break revenue down by product (revenue above R&D) stays incomplete.
+
+If coverage fails, individual drug estimates remain available, but company equity, per-share
+value, price/SOTP, corporate overhead deductions and company sensitivity are unavailable.
+In particular, SG&A belonging to missing operating businesses is **not** treated as residual
+corporate overhead. Valuation and structural-concentration signals receive no inputs from
+this partial model; Plutus receives the coverage explanation with its evidence.
+
+The API's `coverage` object and the valuation overview show the fiscal year, reported and
+covered revenue, the unmodeled difference, omitted lines and the reason for withholding a
+company estimate. Model-versioned cache keys invalidate results calculated before this guard.
+
+A diversified business uses the consolidated DCF fallback below when its financials support
+it. The two models are alternatives: drug values are never added to consolidated DCF.
+
+## Whole-company DCF fallback
+
+When drug rNPV cannot produce a per-share estimate, `services/dcf.py` attempts a DCF of the
+entire operating business. This handles diversified businesses such as Abbott without
+requiring every device or nutrition product to be modeled as a drug.
+
+1. Read up to three annual US-GAAP periods. Compute FCFF as operating cash flow − reported
+   capex + after-tax interest paid − after-tax investment interest income. Cash interest
+   excluding capitalized interest is preferred; reported expense is an explicitly labeled
+   proxy. CFO already includes SG&A, R&D, cash taxes and working-capital changes, so these
+   are not deducted again. The standard CFO-to-FCFF relationship is described by
+   [CFA Institute](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation).
+2. Apply the median available annual FCFF/revenue margin to latest revenue. Each year's
+   interest adjustment uses its effective tax rate when between 0% and 35%; otherwise the
+   assumption is 21% with positive pretax income, or 0% without it. One-year baselines and
+   missing investment-income adjustments are explicitly flagged.
+3. Project five annual periods from that normalized base. Initial growth defaults to
+   historical revenue CAGR, capped at ±10%, and fades linearly to 2% terminal growth by year
+   five. Both growth assumptions are editable. This assumes historical cash conversion and
+   reinvestment intensity remain representative; it is not a detailed operating forecast.
+4. Discount each projected FCFF at the selected WACC. Terminal value is year-five FCFF ×
+   (1 + terminal growth) / (WACC − terminal growth), discounted five periods. WACC must
+   exceed terminal growth. Stable growth is highly influential, as discussed by
+   [Damodaran](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/stablegrowthrate.htm).
+5. Add reported liquidity, subtract book debt and divide by reported shares. Display a
+   distinct **Price to DCF** multiple; do not combine this with a terminal-free SOTP multiple.
+
+Eligibility requires positive latest and normalized FCFF; matching annual revenue, CFO and
+capex; usable interest, liquidity, debt and shares; consistent currencies; and a latest
+annual period no more than 550 days old. Missing capex or interest is not zero. Cash-burning
+companies need an explicit turnaround forecast and remain unavailable here. This model
+does not support banks/insurers or IFRS cash-flow classification.
+
+Cash is treated as non-operating liquidity and debt uses book value. Preferred equity and
+noncontrolling claims are not separately modeled. Historical one-offs, acquisitions,
+stock compensation, dilution and future changes in reinvestment remain limitations. The UI
+shows terminal-value dependence and warns above 70%; sensitivity varies WACC and terminal
+growth, with invalid cells unavailable.
+
+SEC normalization now includes `InterestExpenseNonoperating`, `InterestPaidNet` and
+`InvestmentIncomeInterest`. Existing accounts recover missing interest fields in memory
+from their own stored raw filing snapshot, without another provider call or database write.
+A normal company re-ingest persists the new fields. DCF cache keys include historical metrics,
+the raw snapshot, model version, date and scenario assumptions.
+
+Plutus receives the active model and scenario. Signal engine v5 uses price/DCF against 1×
+as a separate basis, never against terminal-free drug multiples. Drug concentration and
+patent-cliff scores remain suppressed when the drug model lacks coverage.
 
 ## Where each number comes from
 
@@ -35,7 +123,7 @@ handles what real filings actually do:
 - **no double counting** — a therapeutic-area parent that contains its own products (Lilly's
   Cardiometabolic Health contains Mounjaro) is dropped, using the definition linkbase's
   domain-member arcs;
-- classification of each line as `product`, `royalty_collaboration`, `aggregate` or `other`,
+- classification of each line as `product`, `royalty_collaboration`, `aggregate`, `non_drug` or `other`,
   with a stated reason. Aggregates ("Product revenues, net", "Excluding Comirnaty and Paxlovid")
   and the registrant's own subsidiaries are not drugs.
 
@@ -216,17 +304,18 @@ Both are account-scoped through the company and carry row-level security on Post
 | GET    | `/companies/{id}/drugs`         | Drugs with extracted values, overrides, and product lines. |
 | POST   | `/companies/{id}/drugs/sync`    | Rebuild from the latest 10-K. Skips until a new one appears; `{"force": true}` overrides. |
 | PATCH  | `/drugs/{id}`                   | Set overrides, `included`, or `reset_overrides`.        |
-| POST   | `/companies/{id}/valuation`     | Run the sum-of-the-parts rNPV.                          |
+| POST   | `/companies/{id}/valuation`     | Run drug rNPV or whole-company DCF fallback.             |
 
 ```json
-{ "discount_rate": null, "horizon_years": 25, "include_sensitivity": false }
+{ "discount_rate": null, "horizon_years": 25, "include_sensitivity": false,
+  "dcf_growth_rate": null, "dcf_terminal_growth_rate": 0.02 }
 ```
 
 Pass `"include_sensitivity": true` for the 5×5 discount × sales grid. It re-projects
 every drug, so it is off by default. Unchanged inputs reuse the last hour's stored
 projection.
 
-In the valuation panel, select **Load sensitivity analysis** to request the grid.
+In the valuation panel, select **Calculate sensitivity** to request the grid.
 Changing valuation inputs clears it; load it again to analyze the updated assumptions.
 
 The response carries the waterfall, each drug's yearly model and provenance, the unvalued
@@ -237,8 +326,8 @@ drug's sales (each cell is re-projected, since costs do not scale with revenue).
 ## What this does not model
 
 Per-drug NOLs, litigation or settlements changing an LOE date, platform or replenishment value
-beyond the modelled drugs, quarterly product revenue, market-implied pipeline value, and any
-feedback from the valuation into the signal score.
+beyond the modelled drugs, quarterly product revenue, or market-implied pipeline value.
+The DCF fallback models consolidated cash generation rather than individual programme outcomes.
 
 Not investment advice. The benchmarks are published averages, the peak-sales analog is an
 estimate, and neither is a filing fact.
@@ -262,7 +351,7 @@ Apply migration `0004_drug_assets` with `alembic upgrade head` from `backend` ag
 intended database before deploying this version. It adds product revenue and drug asset
 storage and enables PostgreSQL row-level security. Existing companies build their drug
 models on the next valuation sync. Deploy the matching frontend and backend together:
-the valuation request/response replaces the previous company-wide DCF contract.
+the response now distinguishes drug rNPV, whole-company DCF, and unavailable valuations.
 
 ## Automatic company WACC
 

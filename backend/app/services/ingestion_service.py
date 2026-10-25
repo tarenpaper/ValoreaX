@@ -19,7 +19,7 @@ from app.providers import get_sec_provider
 from app.providers.base import CompanyProfile
 
 from .cache_service import CacheService
-from .normalization import NormalizationResult, normalize_company_facts
+from .normalization import NORMALIZATION_VERSION, NormalizationResult, normalize_company_facts
 
 
 @dataclass
@@ -146,7 +146,7 @@ def ingest_company(session, ticker: str, cache: CacheService, config,
     # Bump when normalized concepts change so unchanged SEC payloads can be upgraded.
     normalized = CacheService(session)
     normalization_key = str(company.id)
-    normalization_version = {"raw_id": raw.id, "version": 2}
+    normalization_version = {"raw_id": raw.id, "version": NORMALIZATION_VERSION}
     current_normalization = normalized.get("normalization_version", normalization_key)
     if was_cached and persisted_raw_ids == {raw.id} and current_normalization == normalization_version:
         metric_count, filing_count = _existing_counts(session, company.id)
