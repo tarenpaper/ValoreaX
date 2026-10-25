@@ -40,7 +40,7 @@ ESTABLISHED_YEARS = 3
 # Stamped into every asset. Filings do not change, so a sync normally skips once an
 # accession is stored — but when the *shape* of what we extract changes, already-stored
 # assets are stale in a way the accession cannot express. Bump this and they rebuild.
-ASSET_BUILD_VERSION = 6
+ASSET_BUILD_VERSION = 7
 
 # Why a programme carries no value. The code decides whether a continuing value may stand
 # in for it later; the text is what the user reads.

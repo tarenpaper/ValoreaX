@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import combinations
 
 # Reused so product revenue and company-level metrics agree on what "annual" means.
 from app.services.normalization import _ANNUAL_MAX_DAYS, _ANNUAL_MIN_DAYS
@@ -64,6 +65,10 @@ _NON_DRUG_PATTERN = re.compile(
 # A member is treated as a total when it equals the sum of the other products within this
 # relative tolerance (filers round to millions).
 _SUM_TOLERANCE = 0.005
+# Overlap reconciliation against the filing's own consolidated revenue. The match must be
+# tight (the lines are rounded, not estimated) and unique; the search is bounded.
+_RECONCILE_TOLERANCE = 0.001
+_MAX_DETAIL_CANDIDATES = 16
 
 
 @dataclass
@@ -164,6 +169,89 @@ def _revenue_facts(root: ET.Element, contexts: dict) -> Facts:
         segment = tuple(sorted((axis, member) for axis, member in others.items() if axis in SEGMENT_AXES))
         facts[(dims[PRODUCT_AXIS], year)][local][segment][others.get(GEOGRAPHY_AXIS)] = value
     return facts
+
+
+def _company_revenue(root: ET.Element) -> dict[int, float]:
+    """Fiscal year → consolidated revenue: annual revenue facts carrying no dimension at all.
+
+    The broadest of the revenue tags wins, since a narrower one (contract revenue only) can
+    sit below lines that legitimately include royalties.
+    """
+    annual: dict[str, int] = {}
+    for context in root.iter(f"{{{XBRLI}}}context"):
+        if context.find(f".//{{{XBRLDI}}}explicitMember") is not None:
+            continue
+        start = context.find(f".//{{{XBRLI}}}startDate")
+        end = context.find(f".//{{{XBRLI}}}endDate")
+        try:
+            first, last = date.fromisoformat(start.text.strip()), date.fromisoformat(end.text.strip())
+        except (AttributeError, ValueError):
+            continue
+        if _ANNUAL_MIN_DAYS <= (last - first).days <= _ANNUAL_MAX_DAYS:
+            annual[context.get("id")] = last.year
+    totals: dict[int, float] = {}
+    for element in root:
+        if not element.tag.startswith("{"):
+            continue
+        uri, local = element.tag[1:].split("}", 1)
+        year = annual.get(element.get("contextRef"))
+        if local not in REVENUE_TAGS or "fasb.org/us-gaap" not in uri or year is None:
+            continue
+        try:
+            value = float((element.text or "").strip())
+        except ValueError:
+            continue
+        totals[year] = max(totals.get(year, value), value)
+    return totals
+
+
+def _has_breakdown(by_tag: dict | None) -> bool:
+    """Whether a member-year is itself broken down by segment or geography."""
+    return any(segment != () or any(geography is not None for geography in by_geography)
+               for by_segment in (by_tag or {}).values()
+               for segment, by_geography in by_segment.items())
+
+
+def _reconcile_overlaps(lines: dict, facts: Facts, totals: dict[int, float], year: int) -> None:
+    """Reclassify detail views that double count other lines, when the filing proves it.
+
+    Filers often report the same revenue twice on the product axis: by franchise and by
+    product (Alnylam's TTR = AMVUTTRA + ONPATTRO), or a line beside its own breakout
+    (Biogen's OCREVUS royalty inside its anti-CD20 revenue). The definition linkbase places
+    both as flat siblings. When the counted lines overshoot consolidated revenue, the lines
+    with no segment or geography breakdown of their own (detail views; the primary
+    disaggregation carries one) are searched for the one set whose removal reconciles.
+    Nothing changes unless exactly one set fits.
+
+    It only acts when the valued lines (products and royalties) alone overshoot. An overlap
+    with an unvalued "other" bucket (Vertex reports CASGEVY inside "Other product revenue"
+    as well as on its own) leaves the drugs intact: dropping them would lose real launches
+    to fix a line the valuation never counts.
+    """
+    total = totals.get(year)
+    if not total or total <= 0:
+        return
+    counted = {member: line for member, line in lines.items()
+               if line.classification != "aggregate" and year in line.years}
+    tolerance = _RECONCILE_TOLERANCE * total
+    valued = sum(line.years[year].value for line in counted.values()
+                 if line.classification in ("product", "royalty_collaboration"))
+    if valued - total <= tolerance:
+        return
+    excess = sum(line.years[year].value for line in counted.values()) - total
+    candidates = [member for member in counted if not _has_breakdown(facts.get((member, year)))]
+    if len(candidates) > _MAX_DETAIL_CANDIDATES:
+        return
+    fits = [combo for size in range(1, len(candidates) + 1)
+            for combo in combinations(candidates, size)
+            if abs(sum(counted[m].years[year].value for m in combo) - excess) <= tolerance]
+    if len(fits) != 1:
+        return
+    for member in fits[0]:
+        lines[member].classification = "aggregate"
+        lines[member].reason = (
+            f"Overlaps other reported lines: the product lines reconcile to FY{year} revenue of "
+            f"${total / 1e6:,.1f}M only without it, so it is treated as a subtotal or breakout.")
 
 
 def _resolve(by_segment: dict[tuple, dict[str | None, float]]) -> tuple[float, float | None, str]:
@@ -336,5 +424,8 @@ def parse_product_revenue(instance_xml: str, label_xml: str | None = None,
                 line.classification, line.reason = _classify(
                     member, line.label, labels.get(member, {}), [],
                     [products[o].label for o in others], company_tokens)
+
+    if latest_year is not None:
+        _reconcile_overlaps(lines, facts, _company_revenue(root), latest_year)
 
     return sorted(lines.values(), key=lambda line: -(line.latest().value if line.latest() else 0))

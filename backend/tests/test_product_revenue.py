@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+
 from app.services.product_revenue import company_name_tokens, parse_product_revenue
 
 # --- Fixture builders -----------------------------------------------------------
@@ -225,3 +227,90 @@ def test_company_name_tokens_ignore_generic_words():
     assert company_name_tokens("Pfizer Inc.") == {"pfizer"}
     assert company_name_tokens("Vertex Pharmaceuticals Incorporated") == {"vertex", "incorporated"}
     assert company_name_tokens(None) == set()
+
+
+# --- Overlapping detail views, reconciled against consolidated revenue -------------
+def _world(member, value, year=2025):
+    """A product line that the filing also breaks down by geography (primary disaggregation)."""
+    return [("Revenues", value * 0.6, {P: member, G: "country:US"}, year),
+            ("Revenues", value * 0.4, {P: member, G: "us-gaap:NonUsMember"}, year)]
+
+
+def _overlap_lines(facts, names, total=None):
+    if total is not None:
+        facts = [*facts, ("Revenues", total, {}, 2025)]
+    return by_label(parse_product_revenue(instance(facts), labels(names), definitions([])))
+
+
+def test_franchise_subtotals_beside_their_products_are_reclassified():
+    """Alnylam FY2025: TTR = AMVUTTRA + ONPATTRO and Rare = GIVLAARI + OXLUMO, flat siblings."""
+    facts = [*_world("co:AmvuttraMember", 2_313.8e6), *_world("co:OnpattroMember", 172.8e6),
+             *_world("co:GivlaariMember", 308.5e6), *_world("co:OxlumoMember", 191.4e6),
+             ("Revenues", 2_486.6e6, {P: "co:TTRMember"}, 2025),
+             ("Revenues", 499.9e6, {P: "co:RareMember"}, 2025),
+             ("Revenues", 174.0e6, {P: "us-gaap:RoyaltyMember"}, 2025),
+             ("Revenues", 553.4e6, {P: "co:CollaborationsMember"}, 2025)]
+    names = {"co:AmvuttraMember": "AMVUTTRA", "co:OnpattroMember": "ONPATTRO",
+             "co:GivlaariMember": "GIVLAARI", "co:OxlumoMember": "OXLUMO", "co:TTRMember": "TTR",
+             "co:RareMember": "Rare", "us-gaap:RoyaltyMember": "Royalty revenue",
+             "co:CollaborationsMember": "Net revenues from collaborations"}
+    lines = _overlap_lines(facts, names, total=3_714.0e6)
+    for name in ("TTR", "Rare"):
+        assert lines[name].classification == "aggregate", name
+        assert "reconcile to FY2025 revenue" in lines[name].reason
+    for name in ("AMVUTTRA", "ONPATTRO", "GIVLAARI", "OXLUMO"):
+        assert lines[name].classification == "product", name
+    assert lines["Royalty revenue"].classification == "royalty_collaboration"
+    counted = sum(line.latest().value for line in lines.values() if line.classification != "aggregate")
+    assert counted == pytest.approx(3_714.0e6, rel=1e-3)
+
+
+def test_breakouts_reported_beside_the_line_that_contains_them_are_reclassified():
+    """Biogen FY2025: the OCREVUS royalty sits inside anti-CD20 revenue, and 'royalty' plus
+    'contract manufacturing and other' inside one combined line."""
+    facts = [*_world("co:TysabriMember", 1_665.4e6), *_world("co:SpinrazaMember", 1_546.8e6),
+             *_world("co:AntiCD20Member", 1_860.6e6), *_world("co:CMRoyaltyAndOtherMember", 732.9e6),
+             ("Revenues", 177.7e6, {P: "co:AlzheimersCollaborationMember"}, 2025),
+             ("Revenues", 1_414.9e6, {P: "co:RoyaltyOcrevusMember"}, 2025),
+             ("Revenues", 679.4e6, {P: "co:ContractManufacturingAndOtherMember"}, 2025),
+             ("Revenues", 53.5e6, {P: "us-gaap:RoyaltyMember"}, 2025)]
+    names = {"co:TysabriMember": "TYSABRI", "co:SpinrazaMember": "SPINRAZA",
+             "co:AntiCD20Member": "Revenue from anti-CD20 therapeutic programs",
+             "co:CMRoyaltyAndOtherMember": "Contract manufacturing, royalty and other revenue",
+             "co:AlzheimersCollaborationMember": "Alzheimer's collaboration revenue",
+             "co:RoyaltyOcrevusMember": "Royalty revenue on sales of OCREVUS",
+             "co:ContractManufacturingAndOtherMember": "Contract manufacturing and other revenue",
+             "us-gaap:RoyaltyMember": "Royalty and other revenue"}
+    lines = _overlap_lines(facts, names, total=5_983.4e6)
+    reclassified = {name for name, line in lines.items() if "reconcile to FY2025" in line.reason}
+    assert reclassified == {"Royalty revenue on sales of OCREVUS",
+                            "Contract manufacturing and other revenue", "Royalty and other revenue"}
+    assert lines["Revenue from anti-CD20 therapeutic programs"].classification == "product"
+    assert lines["Alzheimer's collaboration revenue"].classification == "royalty_collaboration"
+
+
+def test_drugs_overlapping_only_an_unvalued_other_bucket_are_left_intact():
+    """Vertex FY2025 reports CASGEVY and JOURNAVX on their own and inside 'Other product
+    revenue'. The valued lines never double count, so the launches must not be dropped."""
+    facts = [("Revenues", 10_312.7e6, {P: "co:TrikaftaMember"}, 2025),
+             ("Revenues", 820.1e6, {P: "us-gaap:ManufacturedProductOtherMember"}, 2025),
+             ("Revenues", 115.8e6, {P: "co:CasgevyMember"}, 2025),
+             ("Revenues", 59.6e6, {P: "co:JournavxMember"}, 2025)]
+    names = {"co:TrikaftaMember": "TRIKAFTA", "us-gaap:ManufacturedProductOtherMember": "Other",
+             "co:CasgevyMember": "CASGEVY", "co:JournavxMember": "JOURNAVX"}
+    lines = _overlap_lines(facts, names, total=11_132.8e6)
+    assert {lines[n].classification for n in ("TRIKAFTA", "CASGEVY", "JOURNAVX")} == {"product"}
+    assert lines["Other"].classification == "other"
+
+
+@pytest.mark.parametrize("total", [
+    None,          # no consolidated revenue fact: nothing to reconcile against
+    1_000.0e6,     # A or B alone would close the gap: ambiguous, so nothing is guessed
+])
+def test_overlap_reconciliation_needs_a_total_and_a_unique_answer(total):
+    facts = [*_world("co:MainMember", 1_000.0e6),
+             ("Revenues", 300.0e6, {P: "co:AMember"}, 2025),
+             ("Revenues", 300.0e6, {P: "co:BMember"}, 2025)]
+    names = {"co:MainMember": "Main", "co:AMember": "Alpha", "co:BMember": "Beta"}
+    lines = _overlap_lines(facts, names, total=None if total is None else total + 300.0e6)
+    assert {line.classification for line in lines.values()} == {"product"}

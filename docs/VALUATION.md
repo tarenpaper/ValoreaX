@@ -133,6 +133,14 @@ handles what real filings actually do:
 - **no double counting** — a therapeutic-area parent that contains its own products (Lilly's
   Cardiometabolic Health contains Mounjaro) is dropped, using the definition linkbase's
   domain-member arcs;
+- **overlapping detail views** — when the linkbase lists a subtotal or breakout as a flat
+  sibling (Alnylam's TTR = AMVUTTRA + ONPATTRO; Biogen's OCREVUS royalty inside its anti-CD20
+  revenue), the lines are reconciled against the filing's undimensioned consolidated revenue.
+  This runs only when the valued lines (products and royalties) alone exceed it by more than
+  0.1%. Lines with no segment or geography breakdown of their own are the candidates, and
+  the one set whose removal reconciles to within 0.1% becomes `aggregate`. If no set fits, or
+  more than one does, nothing changes and coverage reports the overlap. An overlap only with
+  an unvalued `other` bucket (Vertex's CASGEVY inside "Other product revenue") never drops a drug;
 - classification of each line as `product`, `royalty_collaboration`, `aggregate`, `non_drug` or `other`,
   with a stated reason. Aggregates ("Product revenues, net", "Excluding Comirnaty and Paxlovid")
   and the registrant's own subsidiaries are not drugs.
