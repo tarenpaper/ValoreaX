@@ -14,7 +14,7 @@ const OUTCOME_STYLE: Record<string, string> = {
 };
 
 const DOT: Record<string, string> = {
-  positive: "bg-primary shadow-[0_0_4px_rgba(56,225,198,0.8)]",
+  positive: "bg-primary",
   negative: "bg-error",
   mixed: "bg-caution",
   withdrawn: "bg-outline-variant",
@@ -41,6 +41,7 @@ export default function CatalystTimeline({
     setLoading(true);
     try {
       setItems((await api.listCatalysts(t)).catalysts);
+      setError(null);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -66,8 +67,13 @@ export default function CatalystTimeline({
   }
 
   async function setOutcome(c: Catalyst, outcome: string) {
-    await api.updateCatalyst(c.id, { outcome });
-    await refresh(ticker);
+    try {
+      setError(null);
+      await api.updateCatalyst(c.id, { outcome });
+      await refresh(ticker);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
   }
 
   const sorted = [...items].sort((a, b) =>
@@ -76,17 +82,19 @@ export default function CatalystTimeline({
 
   return (
     <TerminalPanel
-      title="CLINICAL CATALYSTS"
+      title="Clinical catalysts"
       className={className}
       bodyClassName="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 relative"
       action={
         <button
+          type="button"
           onClick={ingest}
           disabled={!canIngest || ingesting}
           title={canIngest ? `Fetch trials (${catalystProvider})` : "Set CATALYST_PROVIDER to enable"}
-          className="text-on-surface-variant hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Icon name={ingesting ? "progress_activity" : "download"} size="sm" className={ingesting ? "animate-spin" : ""} />
+          {ingesting ? "Fetching…" : "Fetch trials"}
         </button>
       }
     >
@@ -95,7 +103,7 @@ export default function CatalystTimeline({
         <Spinner label="Loading catalysts…" />
       ) : sorted.length === 0 ? (
         <p className="grid h-full place-items-center text-center font-data-sm text-data-sm text-on-surface-variant">
-          {canIngest ? "No catalysts yet — use ↓ to fetch trials." : "No catalysts. Enable a provider to fetch."}
+          {canIngest ? "No catalysts yet. Fetch trials to build the timeline." : "No catalysts. Enable a provider to fetch."}
         </p>
       ) : (
         <div className="relative">
@@ -108,10 +116,10 @@ export default function CatalystTimeline({
               return (
                 <div key={c.id} className="flex items-start gap-4">
                   <div className="w-12 pt-0.5 text-right">
-                    <span className="block font-data-sm text-[10px] text-on-surface-variant">
+                    <span className="block text-[11px] text-on-surface-variant">
                       {dated ?? "TBD"}
                     </span>
-                    <span className="font-data-sm text-[8px] text-outline">{resolved ? "ACT" : "EST"}</span>
+                    <span className="text-[10px] text-on-surface-variant">{resolved ? "Actual" : "Est."}</span>
                   </div>
                   <div className={`mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full border border-surface ${DOT[c.outcome]}`} />
                   <div
@@ -120,13 +128,14 @@ export default function CatalystTimeline({
                     }`}
                   >
                     <div className="mb-1 flex items-start justify-between gap-2">
-                      <span className={`font-data-tabular text-[11px] ${highlight ? "text-primary" : "text-on-surface"}`}>
+                      <span className={`text-xs font-semibold ${highlight ? "text-primary" : "text-on-surface"}`}>
                         {c.drug_program}
                       </span>
                       <select
+                        aria-label={`Outcome for ${c.drug_program}`}
                         value={c.outcome}
                         onChange={(e) => setOutcome(c, e.target.value)}
-                        className={`rounded-sm border px-1 py-[1px] font-data-sm text-[8px] uppercase outline-none ${OUTCOME_STYLE[c.outcome]}`}
+                        className={`max-w-[120px] rounded border px-1.5 py-1 text-xs capitalize focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${OUTCOME_STYLE[c.outcome]}`}
                       >
                         {OUTCOMES.map((o) => (
                           <option key={o} value={o} className="bg-surface text-on-surface">
@@ -135,19 +144,19 @@ export default function CatalystTimeline({
                         ))}
                       </select>
                     </div>
-                    <div className="mb-1 font-body-main text-[11px] text-on-surface-variant">
+                    <div className="mb-1 text-xs leading-relaxed text-on-surface-variant">
                       {c.event_type.replace(/_/g, " ")}
-                      {c.trial_phase ? ` · ${c.trial_phase}` : ""}
-                      {c.indication ? ` — ${c.indication}` : ""}
+                      {c.trial_phase ? `, ${c.trial_phase}` : ""}
+                      {c.indication ? `: ${c.indication}` : ""}
                     </div>
                     {c.source_url && (
                       <a
                         href={c.source_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-block rounded-sm border border-outline-variant bg-surface-container px-1 font-data-tabular text-[8px] text-on-surface-variant hover:text-primary"
+                        className="inline-block rounded border border-outline-variant bg-surface-container px-1.5 py-0.5 text-xs text-on-surface-variant hover:text-primary"
                       >
-                        {c.external_id ?? "source"} ↗
+                        {c.external_id ?? "Source record"}
                       </a>
                     )}
                   </div>

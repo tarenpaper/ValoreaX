@@ -14,18 +14,18 @@ export default function ValuationOverview({ result, busy }: { result: ValuationR
   return <div className="space-y-4">
     <div className="valuation-summary">
       <div className="valuation-estimate">
-        <p className="valuation-eyebrow">MODELED VALUE / SHARE</p>
+        <p className="valuation-eyebrow">Modeled value per share</p>
         <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-primary">{formatPrice(result.value_per_share)}</p>
         <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : "Sum of the parts, after overhead and net cash."}</p>
       </div>
       <div className="valuation-market">
-        <div><p className="valuation-eyebrow">LATEST CLOSE</p><p className="mt-2 font-mono text-xl font-medium">{formatPrice(result.current_price)}</p><p className="mt-1 text-[11px] text-on-surface-variant">{result.current_price == null ? "Price unavailable" : result.price_as_of ?? "Date unavailable"}{result.price_source === "mock" && " · Sample data"}</p></div>
-        <div className="valuation-multiple"><p className="valuation-eyebrow">PRICE / SOTP</p><p className="mt-2 font-mono text-xl font-medium">{result.price_to_sotp == null ? "N/A" : `${result.price_to_sotp.toFixed(2)}×`}</p><p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">{result.price_to_sotp == null ? "Requires a price and positive modeled value." : "Current price relative to modeled value."}</p></div>
+        <div><p className="valuation-eyebrow">Latest close</p><p className="mt-2 font-mono text-xl font-medium">{formatPrice(result.current_price)}</p><p className="mt-1 text-[11px] text-on-surface-variant">{result.current_price == null ? "Price unavailable" : result.price_as_of ?? "Date unavailable"}{result.price_source === "mock" && " (Sample data)"}</p></div>
+        <div className="valuation-multiple"><p className="valuation-eyebrow">Price to SOTP</p><p className="mt-2 font-mono text-xl font-medium">{result.price_to_sotp == null ? "N/A" : `${result.price_to_sotp.toFixed(2)}×`}</p><p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">{result.price_to_sotp == null ? "Requires a price and positive modeled value." : "Current price relative to modeled value."}</p></div>
       </div>
     </div>
     {result.price_to_sotp != null && <p className="text-xs leading-relaxed text-on-surface-variant">{result.price_to_sotp < 1 ? "Price is below the modeled value" : result.price_to_sotp > 1 ? "Price is above the modeled value" : "Price matches the modeled value"}. A 1.00× multiple means price equals the sum-of-the-parts estimate.{busy && " Updating the estimate…"}</p>}
     <div className="valuation-bridge">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-semibold">How the total is built</h3><span className="text-[11px] text-on-surface-variant">Company value · USD</span></div>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-semibold">How the total is built</h3><span className="text-[11px] text-on-surface-variant">Company value (USD)</span></div>
       <dl className="space-y-3">{parts.map(part => <div key={part.label} className="valuation-bridge-row">
         <dt><span className="block text-xs font-medium">{part.label}</span><span className="mt-1 block text-[10px] text-on-surface-variant">{part.note}</span></dt>
         <dd className="valuation-bridge-bar" aria-hidden="true"><span className={part.amount != null && part.amount < 0 ? "bg-caution" : part.label === "Additional pipeline estimate" ? "bg-secondary" : "bg-primary"} style={{ width: `${Math.abs(part.amount ?? 0) / scale * 100}%` }} /></dd>

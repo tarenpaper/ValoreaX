@@ -92,6 +92,8 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
       ),
     [view, impactFilter, clinicalOnly],
   );
+  const latestArticleAt = view?.articles.reduce<string | null>((latest, article) =>
+    article.published_at && (!latest || article.published_at > latest) ? article.published_at : latest, null) ?? null;
 
   if (!ticker) {
     return (
@@ -106,7 +108,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
   }
 
   return (
-    <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(210px,0.65fr)]">
+    <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(230px,0.65fr)]">
       {/* Column 1 — Intelligence Stream */}
       <section className="relative min-h-0 min-w-0">
         <TerminalPanel
@@ -115,25 +117,21 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
           title={
             <span className="flex items-center gap-2">
               <Icon name="rss_feed" size="xs" className="text-primary" />
-              Intelligence Stream · {ticker}
+              News stream: {ticker}
             </span>
           }
           action={
             <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1 font-data-sm text-data-sm text-on-surface-variant">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-                </span>
-                Live
-              </span>
+              {latestArticleAt && <span className="hidden text-xs text-on-surface-variant sm:inline">Latest {fmtTime(latestArticleAt)}</span>}
               <button
+                type="button"
                 onClick={ingest}
                 disabled={!canIngest || ingesting}
                 title={canIngest ? `Fetch news (${meta?.news_provider})` : "Set NEWS_PROVIDER to enable"}
-                className="text-on-surface-variant hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:opacity-40"
               >
                 <Icon name={ingesting ? "progress_activity" : "download"} size="sm" className={ingesting ? "animate-spin" : ""} />
+                {ingesting ? "Fetching…" : "Refresh"}
               </button>
             </div>
           }
@@ -146,7 +144,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
               {view && view.summary.total > 0
                 ? "No articles match the impact filter."
                 : canIngest
-                  ? "No news yet — use ↓ to fetch the stream."
+                  ? "No news yet. Fetch the latest articles to build the stream."
                   : "Enable a news provider to fetch the stream."}
             </p>
           ) : (
@@ -166,7 +164,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
       </section>
 
       {/* Column 3 — Intelligence & Filters */}
-      <section className="flex min-w-0 flex-col gap-5 lg:col-span-2 xl:col-span-1">
+      <section className="flex min-w-0 flex-col gap-5 lg:col-span-2 2xl:col-span-1">
         <TerminalPanel title="Intelligence & Filters" className="shrink-0" bodyClassName="divide-y divide-outline-variant px-5 pb-3">
         <TrendingTopicsPanel topics={view?.trending_topics ?? []} />
         <SectorSentimentPanel sectors={view?.sector_sentiment ?? []} />
@@ -188,13 +186,13 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
 function NewsCard({ a }: { a: NewsArticle }) {
   const s = SENTIMENT[a.sentiment.label] ?? SENTIMENT.neutral;
   return (
-    <article className="group relative border border-outline-variant bg-surface p-3 pl-4 transition-colors hover:bg-surface-container">
+    <article className="group relative border-b border-outline-variant bg-surface p-4 pl-5 transition-colors hover:bg-surface-container">
       <div className={`absolute bottom-0 left-0 top-0 w-1 ${s.bar} opacity-40`} />
       <div className="mb-1 flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-data-sm text-data-sm text-on-surface-variant">{fmtTime(a.published_at)}</span>
+          <span className="text-xs text-on-surface-variant">{fmtTime(a.published_at)}</span>
           {a.source && (
-            <span className="rounded-sm border border-outline-variant bg-surface-container-high px-1.5 py-0.5 font-data-sm text-data-sm text-secondary">
+            <span className="rounded border border-outline-variant bg-surface-container-high px-1.5 py-0.5 text-xs text-secondary">
               {a.source}
             </span>
           )}
@@ -202,14 +200,14 @@ function NewsCard({ a }: { a: NewsArticle }) {
         <div className="flex items-center gap-1">
           {a.is_clinical && (
             <span
-              className="flex items-center gap-0.5 rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-label-caps text-[9px] uppercase text-primary"
+              className="flex items-center gap-0.5 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary"
               title={`Clinical relevance ${(a.clinical_relevance * 100).toFixed(0)}% (heuristic)`}
             >
               <Icon name="science" className="text-[10px]" size="xs" />
               Clinical
             </span>
           )}
-          <span className={`rounded-sm border px-1.5 py-0.5 font-label-caps text-[9px] uppercase ${IMPACT_STYLE[a.impact] ?? IMPACT_STYLE.medium}`}>
+          <span className={`rounded border px-1.5 py-0.5 text-xs capitalize ${IMPACT_STYLE[a.impact] ?? IMPACT_STYLE.medium}`}>
             {a.impact}
           </span>
         </div>
@@ -223,18 +221,18 @@ function NewsCard({ a }: { a: NewsArticle }) {
           a.headline
         )}
       </h3>
-      {a.summary && <p className="mb-2 line-clamp-2 text-[12px] leading-relaxed text-on-surface-variant">{a.summary}</p>}
+      {a.summary && <p className="mb-2 line-clamp-2 text-sm leading-relaxed text-on-surface-variant">{a.summary}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className={`flex items-center gap-1 rounded-sm border border-outline-variant bg-surface-container px-2 py-0.5 font-data-sm text-data-sm ${s.text}`}
+          className={`flex items-center gap-1 rounded border border-outline-variant bg-surface-container px-2 py-0.5 text-xs ${s.text}`}
           title={`${a.sentiment.method === "heuristic" ? "Heuristic (not verified)" : "Provider"} · score ${a.sentiment.score}`}
         >
           <Icon name={s.icon} className="text-[12px]" size="xs" />
           {s.word}
-          {a.sentiment.method === "heuristic" && <span className="opacity-60">· heuristic</span>}
+          {a.sentiment.method === "heuristic" && <span className="opacity-60">(heuristic)</span>}
         </span>
         {a.tags.slice(0, 3).map((t) => (
-          <span key={t} className="font-data-sm text-data-sm text-on-surface-variant">
+          <span key={t} className="text-xs text-on-surface-variant">
             #{t}
           </span>
         ))}
@@ -280,7 +278,7 @@ function ReactionChart({ view, loading }: { view: NewsView | null; loading: bool
         <Spinner label="Loading…" />
       ) : series.length < 2 ? (
         <p className="grid h-full place-items-center text-center font-data-sm text-data-sm text-on-surface-variant">
-          No price history — sync prices for this company to plot the reaction chart.
+          No price history. Sync prices for this company to plot the reaction chart.
         </p>
       ) : (
         <ChartSvg key={view?.company.ticker} series={series} markers={markers} />
@@ -359,11 +357,11 @@ function CatalystMatrix({ rows }: { rows: CatalystMatrixRow[] }) {
     >
       {rows.length === 0 ? (
         <p className="p-4 text-center font-data-sm text-data-sm text-on-surface-variant">
-          No catalysts to correlate — ingest trials for this company first.
+          No catalysts to correlate. Ingest trials for this company first.
         </p>
       ) : (
-        <table className="w-full text-left">
-          <thead className="sticky top-0 border-b border-outline-variant bg-surface font-label-caps text-label-caps uppercase text-on-surface-variant">
+        <table className="w-full min-w-[520px] text-left">
+          <thead className="sticky top-0 border-b border-outline-variant bg-surface text-xs text-on-surface-variant">
             <tr>
               <th className="px-3 py-1.5 font-medium">Pipeline Asset</th>
               <th className="px-3 py-1.5 font-medium">Indication</th>
@@ -394,7 +392,7 @@ function CatalystMatrix({ rows }: { rows: CatalystMatrixRow[] }) {
                     </div>
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <span className="rounded-sm border border-outline-variant bg-surface-variant px-1.5 py-0.5 text-[10px] uppercase text-on-surface-variant">
+                    <span className="rounded border border-outline-variant bg-surface-variant px-1.5 py-0.5 text-xs text-on-surface-variant">
                       {r.confidence}
                     </span>
                   </td>
@@ -503,8 +501,8 @@ function FiltersPanel({
         </span>
       }
     >
-      <label className="flex cursor-pointer items-center justify-between rounded-sm border border-outline-variant bg-surface px-2 py-1.5">
-        <span className="flex items-center gap-1.5 font-data-sm text-data-sm text-on-surface">
+      <label className="flex cursor-pointer items-center justify-between rounded-lg border border-outline-variant bg-surface px-3 py-2">
+        <span className="flex items-center gap-1.5 text-xs text-on-surface">
           <Icon name="science" size="xs" className="text-primary" />
           Clinical only
           {summary && <span className="text-on-surface-variant">({summary.clinical})</span>}
@@ -513,12 +511,12 @@ function FiltersPanel({
           type="checkbox"
           checked={clinicalOnly}
           onChange={onClinicalToggle}
-          className="h-3 w-3 rounded-sm border-outline-variant bg-surface text-primary focus:ring-0"
+          className="h-4 w-4 rounded border-outline-variant bg-surface text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         />
       </label>
 
       <div>
-        <div className="mb-2 font-label-caps text-label-caps uppercase text-on-surface-variant">Impact</div>
+        <div className="mb-2 text-xs font-medium text-on-surface-variant">Impact</div>
         <div className="space-y-1.5">
           {IMPACTS.map((i) => (
             <label key={i} className="flex cursor-pointer items-center gap-2">
@@ -526,18 +524,16 @@ function FiltersPanel({
                 type="checkbox"
                 checked={impactFilter.has(i)}
                 onChange={() => onToggle(i)}
-                className="h-3 w-3 rounded-sm border-outline-variant bg-surface text-primary focus:ring-0"
+                className="h-4 w-4 rounded border-outline-variant bg-surface text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
-              <span className="font-data-sm text-data-sm capitalize text-on-surface">{i}</span>
+              <span className="text-xs capitalize text-on-surface">{i}</span>
             </label>
           ))}
         </div>
       </div>
       {summary && (
-        <div className="border-t border-outline-variant pt-2 font-data-sm text-data-sm text-on-surface-variant">
-          {summary.total} articles ·{" "}
-          <span className="text-primary">{summary.bullish} bull</span> /{" "}
-          <span className="text-error">{summary.bearish} bear</span> / {summary.neutral} neut
+        <div className="border-t border-outline-variant pt-2 text-xs text-on-surface-variant">
+          {summary.total} articles: <span className="text-primary">{summary.bullish} bullish</span>, <span className="text-error">{summary.bearish} bearish</span>, {summary.neutral} neutral
         </div>
       )}
     </InsightsSection>

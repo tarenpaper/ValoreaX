@@ -193,9 +193,8 @@ export default function ValuationPanel({
     <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Sum-of-the-parts valuation">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-6 sm:px-6">
         <div className="min-w-0">
-          <p className="valuation-eyebrow">VALUATION WORKSPACE</p>
-          <h2 className="mt-1 text-lg font-semibold tracking-tight">Sum-of-the-parts valuation</h2>
-          <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">Each drug's future cash flows, brought together.</p>
+          <h2 className="text-lg font-semibold tracking-tight">Sum-of-the-parts valuation</h2>
+          <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">Each drug’s future cash flows, brought together.</p>
         </div>
         <span role="status" aria-live="polite" className="flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant">
           <Icon name={busy || status ? "sync" : "functions"} size="xs" />
@@ -207,9 +206,9 @@ export default function ValuationPanel({
         {status && !result && <div className="rounded-2xl bg-surface-container-low p-6"><Spinner label={status} /></div>}
         {result && <>
           <ValuationOverview result={result} busy={busy} />
-          <button type="button" onClick={() => setSection("assumptions")} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low px-4 py-3 text-left text-xs hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-            <span className="flex items-center gap-2"><Icon name="tune" size="xs" /><span>Discount rate <strong className="font-mono text-on-surface">{formatPct(discountRate, 2)}</strong> · {automatic ? result.wacc.status === "fallback" ? "Automatic · fallback" : "Automatic WACC" : "Manual override"}</span></span>
-            <span className="flex items-center gap-1 text-primary">Review assumptions <Icon name="arrow_forward" size="xs" /></span>
+          <button type="button" onClick={() => setSection("assumptions")} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low px-4 py-3 text-left text-xs hover:bg-surface-container active:bg-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            <span className="flex items-center gap-2"><Icon name="tune" size="xs" /><span>Discount rate <strong className="font-mono text-on-surface">{formatPct(discountRate, 2)}</strong> ({automatic ? result.wacc.status === "fallback" ? "fallback rate" : "automatic WACC" : "manual override"})</span></span>
+            <span className="flex items-center gap-1 whitespace-nowrap text-primary">Edit rate <Icon name="arrow_forward" size="xs" /></span>
           </button>
           <div className="valuation-view-switch" role="group" aria-label="Valuation view">
             <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug breakdown <span>{result.assets.length}</span></button>
@@ -279,7 +278,7 @@ export default function ValuationPanel({
                 finally { setBusy(false); }
               }}><Icon name="grid_on" size="xs" />{busy ? "Calculating…" : "Calculate sensitivity"}</button> : <Sensitivity grid={result.sensitivity} rate={discountRate} />}
             </div>
-            <details className="valuation-disclosure"><summary>Valuation methodology</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">{result.method} Clinical risk sits in each drug's probability, so the discount rate must not also carry a clinical risk premium.</p></details>
+            <details className="valuation-disclosure"><summary>Valuation methodology</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">{result.method} Clinical risk sits in each drug’s probability, so the discount rate must not also carry a clinical risk premium.</p></details>
           </div>}
           {(result.note || warnings.length > 0) && <details className="valuation-disclosure">
             <summary>Data coverage & model notes <span className="text-caution">({warnings.length + (result.note ? 1 : 0)})</span></summary>
@@ -377,7 +376,7 @@ function Drawer({
           key={label}
           className="border-l-2 border-outline-variant pl-2 text-xs italic text-on-surface-variant"
         >
-          <span className="not-italic uppercase tracking-wide">{label}: </span>“
+          <span className="not-italic font-medium">{label}: </span>“
           {quote}”
         </blockquote>
       ))}
@@ -482,12 +481,12 @@ function Sensitivity({
 
   return (
     <div>
-      <span className="mb-1 block font-label-caps text-label-caps uppercase text-on-surface-variant">
+      <span className="mb-1 block text-xs font-medium text-on-surface-variant">
         Value per share (USD)
       </span>
       <p className="mb-3 text-xs leading-relaxed text-on-surface-variant">Columns scale drug sales; rows change the discount rate. The outlined cell is the closest rate to your current model with unchanged sales.</p>
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Valuation sensitivity table">
-        <table className="w-full min-w-[320px] border-collapse font-mono text-xs">
+        <table className="w-full min-w-[320px] border-collapse text-xs">
           <thead>
             <tr className="text-on-surface-variant">
               <th scope="col" className="bg-surface-container p-2 text-left font-sans text-[11px] font-normal">Rate / sales</th>

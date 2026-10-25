@@ -49,7 +49,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
           <Icon name="query_stats" className="text-4xl text-outline" size="base" />
           <p className="font-body-main text-lg text-on-surface">Select or load a company to begin.</p>
           <p className="font-data-sm text-data-sm">
-            Search a ticker in the sidebar — any US filer loads live from SEC EDGAR.
+            Search a ticker in the sidebar. US filers load live from SEC EDGAR.
           </p>
         </div>
       </div>
@@ -57,14 +57,23 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
   }
 
   const header = summary
-    ? <CompanyHeader summary={summary} />
+    ? <CompanyHeader summary={summary} compact={focus !== "dashboard"} />
     : loading
       ? <Spinner label={`Loading ${ticker}…`} />
       : error
         ? <ErrorNote message={error} />
         : null;
 
-  if (focus === "clinical") return <div className="space-y-7">{header}<ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} /><ResearchPanel key={`clinical-${ticker}-${clinicalRevision}`} ticker={ticker} scope="clinical" /><CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} /></div>;
+  if (focus === "clinical") return <div className="space-y-7">
+    {header}
+    <div className="grid items-start gap-6 xl:grid-cols-12">
+      <div className="min-w-0 xl:col-span-7"><ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} /></div>
+      <div className="min-w-0 space-y-6 xl:col-span-5">
+        <ResearchPanel key={`clinical-${ticker}-${clinicalRevision}`} ticker={ticker} scope="clinical" />
+        <CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[440px]" />
+      </div>
+    </div>
+  </div>;
   if (focus === "financials") return <div className="space-y-7">{header}<ValuationPanel ticker={ticker} /><FinancialTable metrics={metrics} /></div>;
 
   const analystProvider = meta?.analyst_provider ?? null;
@@ -72,13 +81,13 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
   return (
     <div className="space-y-7">
       {header}
-      <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} />
       <div className="grid items-start gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <ValuationPanel ticker={ticker} className="min-h-[440px]" onChange={rate => { setValuationDiscountRate(rate); setValuationRevision(value => value + 1); }} />
           <FinancialTable metrics={metrics} />
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-5">
+          <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} />
           <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
           <CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[300px]" />
           <SignalPanel ticker={ticker} />

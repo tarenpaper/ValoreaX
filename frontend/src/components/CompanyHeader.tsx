@@ -1,5 +1,5 @@
 import type { BiotechProfile, CompanySummary, Metric } from "../types";
-import { conceptLabel, formatFigure, formatCompactUSD, statusColor } from "../format";
+import { conceptLabel, formatFigure, formatCompactUSD } from "../format";
 
 // Fallback headline when no biotech profile is available.
 const TILES: Array<{ concept: string; label: string }> = [
@@ -29,9 +29,9 @@ const SIGNED_FIGURES = new Set(["dilution_yoy"]);
 
 function sourceLabel(src: string | undefined): string {
   if (src === "sec_edgar") return "SEC";
-  if (src === "derived") return "DERIVED";
-  if (src === "mock") return "SAMPLE";
-  return (src ?? "—").toUpperCase();
+  if (src === "derived") return "Calculated";
+  if (src === "mock") return "Sample";
+  return src ?? "Unknown source";
 }
 
 type TileProps = {
@@ -47,26 +47,24 @@ type TileProps = {
 function Tile({ label, value, status, source, confidence, note, inputs = [] }: TileProps) {
   const missing = value === null || status === "missing";
   const notMeaningful = status === "not_meaningful";
-  const chip = notMeaningful ? "NOT APPLICABLE" : missing ? "MISSING" : `${status === "estimated" ? "ESTIMATED" : sourceLabel(source)} · ${(confidence * 100).toFixed(0)}%`;
-  const chipClass = notMeaningful
-    ? statusColor("missing")
-    : missing
-      ? "border-error/30 bg-error/10 text-error"
-      : statusColor(status);
+  const sourceText = notMeaningful ? "Not applicable" : missing ? "Missing" : status === "estimated" ? "Estimated" : sourceLabel(source);
+  const sourceClass = missing || status === "inconsistent" ? "text-error" : notMeaningful ? "text-on-surface-variant" : status === "estimated" ? "text-caution" : status === "derived" ? "text-secondary" : "text-primary";
   return (
-    <div className="flex min-h-[138px] min-w-0 flex-col rounded-2xl bg-surface px-5 py-4 shadow-sm">
-      <div className="mb-1 font-label-caps text-label-caps uppercase text-on-surface-variant">{label}</div>
-      <div className="overflow-x-auto whitespace-nowrap font-data-tabular text-[19px] text-on-surface">
-        {notMeaningful ? <span className="text-on-surface-variant">N/A</span> : value === null ? <span className="text-on-surface-variant opacity-50">—</span> : value}
+    <div className="flex min-h-[112px] min-w-0 flex-col rounded-2xl border border-outline-variant/60 bg-surface px-4 py-3">
+      <div className="text-xs font-medium leading-snug text-on-surface-variant">{label}</div>
+      <div className="mt-2 min-w-0 break-words font-mono text-lg font-medium tabular-nums leading-tight text-on-surface">
+        {notMeaningful ? <span className="text-on-surface-variant">N/A</span> : value === null ? <span className="text-on-surface-variant">No data</span> : value}
       </div>
-      {(note || inputs.length > 0) && <details className="mt-3 text-xs leading-relaxed text-on-surface-variant">
-        <summary className="cursor-pointer text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{missing || notMeaningful ? "Why this value?" : "Calculation & sources"}<span className="sr-only"> for {label}</span></summary>
-        {note && <p className="mt-2">{note}</p>}
-        {inputs.length > 0 && <p className="mt-2">Inputs: {inputs.map(conceptLabel).join(", ")}.</p>}
-        {!missing && !notMeaningful && <p className="mt-2">Confidence describes the source data, not the likelihood of a future outcome.</p>}
-      </details>}
-      <div className="mt-1 flex">
-        <span className={`rounded-full px-2 py-1 font-data-sm text-[9px] ${chipClass}`}>{chip}</span>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-3 text-[11px] leading-4">
+        <span className={sourceClass}>{sourceText}{!missing && !notMeaningful && ` ${Math.round(confidence * 100)}%`}</span>
+        {(note || inputs.length > 0) && <details className="min-w-0 text-on-surface-variant">
+          <summary className="cursor-pointer rounded text-primary hover:underline active:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{missing || notMeaningful ? "Why?" : "Sources"}<span className="sr-only"> for {label}</span></summary>
+          <div className="mt-2 space-y-1 text-xs leading-relaxed text-on-surface-variant">
+            {note && <p>{note}</p>}
+            {inputs.length > 0 && <p>Inputs: {inputs.map(conceptLabel).join(", ")}.</p>}
+            {!missing && !notMeaningful && <p>Confidence describes the source data, not the likelihood of a future outcome.</p>}
+          </div>
+        </details>}
       </div>
     </div>
   );
@@ -117,7 +115,7 @@ function MetricTiles({ metrics }: { metrics: Record<string, Metric> }) {
   );
 }
 
-export default function CompanyHeader({ summary }: { summary: CompanySummary }) {
+export default function CompanyHeader({ summary, compact = false }: { summary: CompanySummary; compact?: boolean }) {
   const c = summary.company;
   const km = summary.key_metrics;
   const profile = summary.biotech_profile;
@@ -125,40 +123,46 @@ export default function CompanyHeader({ summary }: { summary: CompanySummary }) 
   const isLive = c.source === "sec_edgar";
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-surface p-7 shadow-sm">
-        <div className="flex items-center gap-5">
-          <div className="hidden h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-surface-container font-editorial text-3xl sm:flex">{c.ticker.slice(0, 2)}</div>
-          <div><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs font-semibold">{c.exchange ? `${c.exchange.toUpperCase()}: ` : ""}{c.ticker}</span><span className="rounded-full bg-surface-container px-3 py-1 text-[10px] font-semibold uppercase tracking-wide">{c.sector || "Healthcare"}</span><span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-semibold text-primary">{isLive ? "SEC sourced" : "Sample company"}</span></div>
-          <h2 className="mt-2 font-editorial text-3xl tracking-tight lg:text-4xl">{c.name}</h2><p className="mt-1 text-xs text-on-surface-variant">{c.industry || "Company research and intelligence"}{c.cik ? ` · CIK ${c.cik}` : ""}</p></div>
+    <section className={compact ? "space-y-2" : "space-y-4"}>
+      <div className={`rounded-3xl border border-outline-variant/60 bg-surface px-5 sm:px-6 ${compact ? "py-4" : "py-5"}`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
+              <span className="font-mono font-semibold text-on-surface">{c.exchange ? `${c.exchange.toUpperCase()}:` : ""} {c.ticker}</span>
+              <span>{c.sector || "Sector unavailable"}</span>
+              <span className={isLive ? "text-primary" : "text-caution"}>{isLive ? "SEC sourced" : "Sample company"}</span>
+            </div>
+            <h2 className={`mt-2 min-w-0 break-words font-editorial leading-tight text-on-surface ${compact ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"}`}>{c.name}</h2>
+            <p className="mt-1 text-xs text-on-surface-variant">{c.industry || "Company research and intelligence"}{c.cik && <span className="ml-2">CIK {c.cik}</span>}</p>
+          </div>
+          <div className="shrink-0 text-left sm:text-right">
+            <p className="text-sm font-semibold text-on-surface">{summary.latest_fiscal_year ? `FY ${summary.latest_fiscal_year}` : "Financial snapshot"}</p>
+            <p className="mt-1 text-xs text-on-surface-variant">{filingDate ? `Period ending ${filingDate}` : profile ? "Annual filing data" : "No filings available"}</p>
+          </div>
         </div>
-        <div className="rounded-2xl bg-surface-container-low px-5 py-3"><p className="font-mono text-sm font-medium">{summary.latest_fiscal_year ? `FY ${summary.latest_fiscal_year}` : "Financial snapshot"}</p><p className="mt-1 text-xs text-on-surface-variant">{filingDate ? `Period ending ${filingDate}` : "No filings available"}</p></div>
+        {profile && <div className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-outline-variant/70 text-sm ${compact ? "mt-3 pt-2" : "mt-4 pt-3"}`}>
+          <span className="font-semibold text-on-surface">{profile.stage_label}</span>
+          <span className="text-on-surface-variant">{profile.stage_reason}</span>
+        </div>}
       </div>
 
-      {profile && (
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 rounded-2xl border border-outline-variant bg-surface-container-low px-4 py-3">
-          <span className="rounded-full bg-secondary-container/30 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-secondary">{profile.stage_label}</span>
-          <p className="text-sm text-on-surface-variant">{profile.stage_reason}</p>
-          <p className="w-full text-xs text-on-surface-variant">{profile.fiscal_year ? `FY ${profile.fiscal_year} · ` : ""}Six headline figures selected for this company’s stage.</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      {!compact && <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         {profile ? <ProfileTiles profile={profile} /> : <MetricTiles metrics={km} />}
-      </div>
+      </div>}
 
-      {profile && Object.keys(profile.figures).some(key => !profile.headline.includes(key)) && <details className="rounded-2xl border border-outline-variant bg-surface-container-low p-4">
-        <summary className="cursor-pointer text-sm font-medium text-primary">More cash-flow and financing figures</summary>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {!compact && profile && Object.keys(profile.figures).some(key => !profile.headline.includes(key)) && <details className="rounded-2xl border border-outline-variant/70 bg-surface-container-low px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">More cash-flow and financing figures</summary>
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <ProfileTiles profile={profile} keys={Object.keys(profile.figures).filter(key => !profile.headline.includes(key))} />
         </div>
       </details>}
 
       {summary.data_quality_warnings.length > 0 && (
-        <div className="border-t border-outline-variant px-4 py-2">
-          <ul className="flex flex-wrap gap-x-4 font-data-sm text-data-sm text-caution">
+        <div className="border-t border-outline-variant px-1 py-2">
+          <p className="mb-1 text-xs font-medium text-on-surface-variant">Data notes</p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-caution">
             {summary.data_quality_warnings.map((w, i) => (
-              <li key={i}>⚠ {w}</li>
+              <li key={i}>{w.replace(/^([a-z_]+):/, (_, key: string) => `${conceptLabel(key)}:`)}</li>
             ))}
           </ul>
         </div>

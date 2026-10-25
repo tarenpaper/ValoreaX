@@ -147,8 +147,6 @@ body {
 .app-sidebar { width: 256px; }
 .app-header { left: 256px; }
 .app-main { margin-left: 256px; }
-.research-room { background: radial-gradient(ellipse at top right, #e4f5ff 0%, transparent 45%), white; border-radius: 28px; box-shadow: 0 6px 30px #1d4ed808; }
-.agent-orb { background: radial-gradient(circle at 70% 25%, #79e0ff, #316bf3 48%, #17378f); box-shadow: 0 4px 20px #38bdf835; }
 button, a, input, select { transition: background-color .15s, color .15s, box-shadow .15s; }
 button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 @media (max-width: 900px) {
@@ -165,7 +163,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
  .app-main { margin-left: 0; padding-top: 20px !important; }
 }
 
-.dark .research-room { background: radial-gradient(ellipse at top right, #1D3650 0%, transparent 48%), rgb(var(--color-surface)); }
 .dark ::-webkit-scrollbar-thumb { background: #3D4C5D; }
 .dark button:focus-visible, .dark a:focus-visible { outline-color: #8DB5FF; }
 
