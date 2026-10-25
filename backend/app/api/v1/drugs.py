@@ -56,12 +56,15 @@ class ValuationSchema(DiscountRateSchema):
 
 
 def _asset_to_dict(row):
+    extracted = json.loads(row.extracted) if row.extracted else {}
+    overrides = json.loads(row.overrides) if row.overrides else {}
     return {
         "id": row.id, "key": row.key, "name": row.name, "kind": row.kind, "origin": row.origin,
-        "indication": row.indication, "phase": row.phase, "modality": row.modality,
+        "indication": row.indication, "phase": row.phase,
+        "modality": overrides.get("modality") or extracted.get("modality") or row.modality,
         "included": row.included, "xbrl_member": row.xbrl_member,
-        "extracted": json.loads(row.extracted) if row.extracted else {},
-        "overrides": json.loads(row.overrides) if row.overrides else {},
+        "extracted": extracted,
+        "overrides": overrides,
     }
 
 

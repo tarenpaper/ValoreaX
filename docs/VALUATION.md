@@ -43,7 +43,9 @@ handles what real filings actually do:
 
 These exist only in the 10-K's prose, so Plutus (Gemini) extracts them under a strict contract.
 A deterministic locator cuts the relevant section, splits it into cited chunks, and bounds the
-size; two calls per filing are made, cached per accession — roughly once a year per company.
+size. It reserves passage space for products reported in XBRL, so their indications and drug
+types are not lost among repeated pipeline descriptions. Two calls per filing are cached per
+accession and extraction version.
 
 Every extracted item must carry a **verbatim quote**, and the validator drops anything that
 fails rather than repairing it:
@@ -51,6 +53,11 @@ fails rather than repairing it:
 - the quote must appear in the cited chunk, whitespace-normalized;
 - the numbers, names and phase text must appear inside the quote;
 - enums must hold (phase, territory, geography).
+
+A pipeline phase comes from the cited quote, never from the model's phase field alone.
+Explicitly quoted small-molecule or biologic descriptions can select that drug's erosion
+curve; vaccines, cell therapies, gene therapies and ambiguous descriptions retain the
+conservative default. The quote and source label travel with the valuation model.
 
 Deterministic post-processing then runs in Python, not the model: the effective LOE per
 territory is the **latest** protection listed (Mounjaro US 2036, not the 2027 data-protection
@@ -77,7 +84,8 @@ The same molecule in a *different indication* remains a separate asset — Trode
 Phase 3 indications at Gilead, and those are four programmes, not one duplicated.
 
 Without a Gemini key, marketed drugs are still modelled from XBRL; the pipeline and exclusivity
-dates are reported as unavailable rather than guessed.
+dates are reported as unavailable rather than guessed. If a key is added later, the same filing
+is reprocessed for missing business extraction.
 
 ### Peak sales for pipeline drugs — `services/drug_assets.py`
 
@@ -115,8 +123,8 @@ The only inputs from outside the filings, collected in one module, labelled, and
 - exclusivity for a pipeline drug the filing gives no expiry for: assumed to run 12 years from
   launch. Without it a programme would plateau to the end of the horizon, which is the
   perpetual-value assumption this model exists to avoid.
-- post-exclusivity erosion, small molecule vs biologic. SEC cannot tell modality, so the small
-  molecule (faster erosion, lower value) is the default.
+- post-exclusivity erosion, small molecule vs biologic. A cited filing description can select
+  the curve; otherwise the small molecule (faster erosion, lower value) is the default.
 
 ## The engine — `services/rnpv.py`
 

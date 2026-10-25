@@ -71,8 +71,11 @@ BUSINESS_SCHEMA = {'type': 'object', 'properties': {
                        ['name', 'evidence_id', 'quote']),
     'populations': _items({'indication': _STRING, 'patients': {'type': 'number'},
                            'geography': {'type': 'string', 'enum': list(GEOGRAPHIES)}, **_CITED},
-                          ['indication', 'patients', 'geography', 'evidence_id', 'quote'])},
-    'required': ['pipeline', 'marketed', 'populations']}
+                          ['indication', 'patients', 'geography', 'evidence_id', 'quote']),
+    'modalities': _items({'product': _STRING,
+                          'modality': {'type': 'string', 'enum': ['biologic', 'small_molecule']}, **_CITED},
+                         ['product', 'modality', 'evidence_id', 'quote'])},
+    'required': ['pipeline', 'marketed', 'populations', 'modalities']}
 
 EXCLUSIVITY_SCHEMA = {'type': 'object', 'properties': {
     'rows': _items({'product': _STRING, 'protection': {'type': 'string', 'enum': list(PROTECTIONS)},

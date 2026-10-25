@@ -341,6 +341,8 @@ function Drawer({
   const values = (provenance?.values ?? {}) as Record<string, unknown>;
   const quotes = [
     ["Exclusivity", values.loe_quote],
+    ["Drug type", values.modality_quote],
+    ["Indication", values.indication_quote],
     ["Patient population", values.population_quote],
     ["Pipeline programme", values.pipeline_quote],
   ].filter(([, quote]) => typeof quote === "string" && quote) as [
@@ -362,6 +364,9 @@ function Drawer({
             {provenance.indication}
           </span>
         )}
+        {drug?.modality && <Badge className="text-on-surface border-outline-variant bg-surface-container">
+          {drug.modality === "small_molecule" ? "Small molecule" : drug.modality === "biologic" ? "Biologic" : drug.modality}
+        </Badge>}
         {Object.entries(provenance?.sources ?? {}).map(([field, source]) => (
           <Badge
             key={field}

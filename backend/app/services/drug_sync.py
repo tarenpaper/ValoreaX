@@ -21,18 +21,18 @@ from app.models import DrugAsset, ProductRevenue
 from app.providers.base import ProviderError
 from app.services.drug_assets import ASSET_BUILD_VERSION, build_assets
 from app.services.llm_filing import (
-    _BUSINESS_SIGNALS,
     BUSINESS_BUDGET,
     EXCLUSIVITY_BUDGET,
     as_evidence,
     effective_loe,
     html_to_text,
+    select_business_passages,
     select_exclusivity_passages,
-    select_passages,
 )
 from app.services.product_revenue import parse_product_revenue
 
 EXTRACTION_TTL = 60 * 60 * 24 * 365  # a filing's text never changes
+BUSINESS_EXTRACTION_VERSION = 2
 
 
 @dataclass
@@ -45,12 +45,12 @@ class SyncResult:
     warnings: list[str] | None = None
 
 
-def _extract(cache, company, accession, report, config, warnings):
+def _extract(cache, company, accession, report, config, warnings, product_names):
     """Pipeline, populations and exclusivity from the filing text, cached per accession."""
     if not report.primary_html or not config.get("GEMINI_API_KEY"):
         warnings.append("Gemini is not configured, so the pipeline and exclusivity dates are "
                         "unavailable. Marketed drugs are still modelled.")
-        return {"pipeline": [], "marketed": [], "populations": []}, {"rows": [], "caveats": []}
+        return {"pipeline": [], "marketed": [], "populations": [], "modalities": []}, {"rows": [], "caveats": []}
 
     from app.providers.gemini import generate_filing_business, generate_filing_exclusivity
 
@@ -60,7 +60,8 @@ def _extract(cache, company, accession, report, config, warnings):
         evidence = as_evidence(passages, label)
         if not evidence:
             return {}
-        key = f"{company.id}:{accession}:{name}:v1"
+        version = BUSINESS_EXTRACTION_VERSION if name == "business" else 1
+        key = f"{company.id}:{accession}:{name}:v{version}"
         try:
             payload, _ = cache.get_or_set("filing_extraction", key, EXTRACTION_TTL,
                                           lambda: generate(config, evidence), provider="gemini")
@@ -69,11 +70,11 @@ def _extract(cache, company, accession, report, config, warnings):
             warnings.append(f"{name.capitalize()} extraction failed: {exc}")
             return {}
 
-    business = cached("business", select_passages(text, _BUSINESS_SIGNALS, BUSINESS_BUDGET),
+    business = cached("business", select_business_passages(text, product_names, BUSINESS_BUDGET),
                       "10-K business excerpt", generate_filing_business)
     exclusivity = cached("exclusivity", select_exclusivity_passages(text, EXCLUSIVITY_BUDGET),
                          "10-K exclusivity excerpt", generate_filing_exclusivity)
-    return ({"pipeline": [], "marketed": [], "populations": [], **business,
+    return ({"pipeline": [], "marketed": [], "populations": [], "modalities": [], **business,
              "extraction_complete": "pipeline" in business},
             {"rows": [], "caveats": [], **exclusivity})
 
@@ -158,10 +159,13 @@ def sync_drugs(session, company, provider, cache, config, force: bool = False) -
     # change in what we extract from it, though, so stale-shaped assets rebuild as well.
     # The extraction itself stays cached, so this costs no Gemini call.
     extracted_assets = [json.loads(row.extracted or "{}") or {} for row in company.drug_assets]
-    current_shape = all(
+    current_shape = bool(extracted_assets) and all(
         values.get("build_version") == ASSET_BUILD_VERSION
         for values in extracted_assets if not values.get("retired_from_filing"))
-    if stored == accession and current_shape and not force:
+    business_ready = (not config.get("GEMINI_API_KEY") or all(
+        values.get("business_extraction_complete")
+        for values in extracted_assets if not values.get("retired_from_filing")))
+    if stored == accession and current_shape and business_ready and not force:
         count = len(company.drug_assets)
         return SyncResult(accession, len(company.product_revenues), count, 0, skipped=True)
 
@@ -171,10 +175,14 @@ def sync_drugs(session, company, provider, cache, config, force: bool = False) -
                           warnings=["The filing's XBRL documents could not be read."])
 
     lines = parse_product_revenue(report.instance_xml, report.label_xml, report.definition_xml)
-    business, exclusivity = _extract(cache, company, report.accession_number, report, config, warnings)
+    product_names = [line.label for line in lines if line.classification == "product"]
+    business, exclusivity = _extract(cache, company, report.accession_number, report, config,
+                                    warnings, product_names)
 
     year = int((report.period_end or "")[:4] or 0) or None
     assets = build_assets(lines, business, year or 0)
+    for asset in assets:
+        asset["extracted"]["business_extraction_complete"] = bool(business.get("extraction_complete"))
     _apply_exclusivity(assets, exclusivity)
 
     _store_product_lines(session, company, lines, report.accession_number)

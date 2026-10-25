@@ -1,6 +1,10 @@
 """Assembling drugs from SEC product lines and 10-K extraction, and deriving peak sales."""
 from __future__ import annotations
 
+import json
+from dataclasses import replace
+from types import SimpleNamespace
+
 import pytest
 
 from app.services.drug_assets import (
@@ -197,6 +201,57 @@ def test_a_patent_table_naming_two_brands_at_once_matches_either_revenue_line():
     # The combined spelling still matches a line labelled the same way.
     assert _alias_set("TRIKAFTA/KAFTRIO") & _alias_set("TRIKAFTA/KAFTRIO")
     assert not _alias_set("Jardiance") & combined
+
+
+def test_quoted_modality_reaches_marketed_and_pipeline_models():
+    filing = business([program("VX-670", "myotonic dystrophy", "phase_1_2")],
+                      [population("CF", 112_000)])
+    filing["modalities"] = [
+        {"product": "TRIKAFTA", "modality": "small_molecule",
+         "quote": "TRIKAFTA is a small-molecule therapy."},
+        {"product": "VX-670", "modality": "biologic",
+         "quote": "VX-670 is a monoclonal antibody."},
+    ]
+    assets = build_assets([TRIKAFTA, ALYFTREK], filing, 2026)
+    trikafta = next(a for a in assets if a["name"] == "TRIKAFTA/KAFTRIO")
+    pipeline = next(a for a in assets if a["name"] == "VX-670")
+    assert trikafta["extracted"]["modality"] == "small_molecule"
+    assert trikafta["extracted"]["modality_quote"] == "TRIKAFTA is a small-molecule therapy."
+    assert pipeline["extracted"]["modality"] == "biologic"
+    assert pipeline["extracted"]["modality_quote"] == "VX-670 is a monoclonal antibody."
+    assert pipeline["extracted"]["pipeline_quote"] == pipeline["extracted"]["quote"]
+
+
+def test_conflicting_modality_evidence_does_not_select_an_erosion_curve():
+    filing = business([])
+    filing["modalities"] = [
+        {"product": "TRIKAFTA", "modality": "small_molecule", "quote": "first"},
+        {"product": "KAFTRIO", "modality": "biologic", "quote": "second"},
+    ]
+    trikafta = next(a for a in build_assets([TRIKAFTA], filing, 2026)
+                    if a["name"] == "TRIKAFTA/KAFTRIO")
+    assert trikafta["extracted"]["modality"] is None
+    assert trikafta["extracted"]["modality_quote"] is None
+
+
+def test_quoted_modality_changes_the_projection_and_is_marked_as_filing_evidence():
+    from app.services.rnpv import revenue_path
+    from app.services.rnpv_valuation import build_asset
+
+    filing = business([])
+    filing["modalities"] = [{"product": "TRIKAFTA", "modality": "biologic",
+                             "quote": "TRIKAFTA is a monoclonal antibody."}]
+    extracted = build_assets([TRIKAFTA], filing, 2026)[0]
+    extracted["extracted"]["loe_year"] = 2028
+    row = SimpleNamespace(id=1, included=True, overrides=None, modality=None,
+                          extracted=json.dumps(extracted["extracted"]), **{
+                              key: extracted[key] for key in
+                              ("key", "name", "kind", "origin", "indication", "phase", "xbrl_member")})
+    model, provenance = build_asset(row, 2026)
+    assert model.modality == "biologic"
+    assert provenance["sources"]["modality"] == "sec_quoted"
+    assert dict(revenue_path(model, 2026, 4))[2028] > dict(revenue_path(
+        replace(model, modality="small_molecule"), 2026, 4))[2028]
 
 
 def test_growth_uses_elapsed_years_when_history_has_gaps():

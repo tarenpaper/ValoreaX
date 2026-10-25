@@ -39,8 +39,9 @@ Sources and caveats:
   It is reported on its own line, never folded into drug value. VERIFY the haircut against
   your own view before relying on it.
 * Post-exclusivity erosion is a heuristic. Small molecules face immediate generic entry;
-  biologics erode more slowly. SEC data does not state a drug's modality, so the small
-  molecule (faster erosion, lower value) is the default.
+  biologics erode more slowly. When a filing explicitly names a drug's modality, its
+  cited quote selects the curve. Otherwise the small molecule (faster erosion, lower
+  value) is the default.
 """
 from __future__ import annotations
 

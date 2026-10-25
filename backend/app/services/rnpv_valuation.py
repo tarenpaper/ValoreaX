@@ -146,6 +146,8 @@ def build_asset(row, start_year: int) -> tuple[Asset, dict]:
                                            ("loe_year", "sec_quoted"), ("modality", "benchmark"),
                                            ("development_cost_per_year", "benchmark"))},
     }
+    if "modality" not in overrides and extracted.get("modality_quote"):
+        provenance["sources"]["modality"] = "sec_quoted"
     if assumed_loe:
         provenance["sources"]["loe_year"] = "benchmark"
         provenance["loe_note"] = (

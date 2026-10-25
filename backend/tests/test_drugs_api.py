@@ -48,6 +48,25 @@ def test_resync_is_skipped_until_a_new_filing_appears(client):
     assert forced["skipped"] is False
 
 
+def test_enabling_gemini_after_xbrl_only_sync_retries_business_extraction(app, client, monkeypatch):
+    synced(client)
+    calls = {"count": 0}
+
+    def extracted(_cache, _company, _accession, _report, _config, _warnings, _product_names):
+        calls["count"] += 1
+        return ({"pipeline": [], "marketed": [], "populations": [], "modalities": [],
+                 "extraction_complete": True}, {"rows": [], "caveats": []})
+
+    monkeypatch.setattr("app.services.drug_sync._extract", extracted)
+    app.config["GEMINI_API_KEY"] = "test-key"
+    retry = client.post(f"{V1}/companies/VALX/drugs/sync").get_json()
+    assert retry["skipped"] is False
+    assert calls["count"] == 1
+    again = client.post(f"{V1}/companies/VALX/drugs/sync").get_json()
+    assert again["skipped"] is True
+    assert calls["count"] == 1
+
+
 def test_resync_refreshes_the_filing_values_but_keeps_overrides(client):
     synced(client)
     drug = next(d for d in client.get(f"{V1}/companies/VALX/drugs").get_json()["drugs"]
@@ -79,6 +98,18 @@ def test_overrides_are_validated_and_reach_the_valuation(client):
     assert after["asset_value"] < before["asset_value"]
     entry = next(a for a in after["assets"] if a["name"] == "Trevaron")
     assert entry["provenance"]["sources"]["loe_year"] == "override"
+
+
+def test_drug_api_reports_the_effective_modality(client):
+    synced(client)
+    drug = next(d for d in client.get(f"{V1}/companies/VALX/drugs").get_json()["drugs"]
+                if d["name"] == "Trevaron")
+    changed = client.patch(f"{V1}/drugs/{drug['id']}",
+                           json={"overrides": {"modality": "biologic"}}).get_json()
+    assert changed["modality"] == "biologic"
+    valuation = client.post(f"{V1}/companies/VALX/valuation", json={}).get_json()
+    trevaron = next(asset for asset in valuation["assets"] if asset["name"] == "Trevaron")
+    assert trevaron["provenance"]["sources"]["modality"] == "override"
 
 
 def test_excluded_drugs_stay_visible_but_carry_no_value(client):

@@ -16,6 +16,7 @@ from app.services.llm_filing import (
     effective_loe,
     html_to_text,
     normalize_phase,
+    select_business_passages,
     select_exclusivity_passages,
     validate_business,
     validate_exclusivity,
@@ -73,6 +74,15 @@ def test_evidence_chunks_overlap_so_quotes_do_not_straddle_boundaries():
     chunks = as_evidence("x" * 4_000, "excerpt")
     assert [c["id"] for c in chunks] == ["E1", "E2", "E3"]
     assert sum(len(c["text"]) for c in chunks) > 4_000  # overlap repeats some text
+
+
+def test_business_selection_keeps_reported_product_context_amid_pipeline_repetition():
+    pipeline = "Candidate VX-123 is in a Phase 3 clinical trial. " * 250
+    marketed = "Trevaron treats an inherited condition. " + "Background details. " * 70
+    selected = select_business_passages(pipeline + marketed, ["Trevaron"], budget=6_000)
+    assert "Trevaron treats an inherited condition" in selected
+    assert "Phase 3" in selected
+    assert len(selected) <= 6_000
 
 
 # --- Exclusivity ------------------------------------------------------------------
@@ -198,3 +208,34 @@ def test_phase_is_recovered_from_the_quote_when_the_field_is_unusable():
                              "quote": "completed enrollment in the povetacicept Phase 3 clinical trial"}],
                "marketed": [], "populations": []}
     assert validate_business(raw(payload), evidence)["pipeline"][0]["phase"] == "phase_3"
+
+
+def test_pipeline_phase_must_match_the_cited_quote():
+    evidence = evidence_for("Candidate AX-101 is in a Phase 1 trial. Candidate BX-202 has no stated stage.")
+    payload = {"pipeline": [
+        {"name": "AX-101", "phase": "phase_3", "evidence_id": "E1",
+         "quote": "Candidate AX-101 is in a Phase 1 trial."},
+        {"name": "BX-202", "phase": "phase_3", "evidence_id": "E1",
+         "quote": "Candidate BX-202 has no stated stage."},
+    ], "marketed": [], "populations": [], "modalities": []}
+    kept = validate_business(raw(payload), evidence)
+    assert [(row["name"], row["phase"]) for row in kept["pipeline"]] == [("AX-101", "phase_1")]
+
+
+def test_modality_requires_a_named_drug_and_explicit_words_in_the_quote():
+    evidence = evidence_for("Alpha is a monoclonal antibody. Beta is a small-molecule inhibitor. Gamma is a vaccine. Delta has biological activity.")
+    payload = {"pipeline": [], "marketed": [], "populations": [], "modalities": [
+        {"product": "Alpha", "modality": "biologic", "evidence_id": "E1",
+         "quote": "Alpha is a monoclonal antibody."},
+        {"product": "Beta", "modality": "small_molecule", "evidence_id": "E1",
+         "quote": "Beta is a small-molecule inhibitor."},
+        {"product": "Gamma", "modality": "biologic", "evidence_id": "E1",
+         "quote": "Gamma is a vaccine."},
+        {"product": "Alpha", "modality": "small_molecule", "evidence_id": "E1",
+         "quote": "Alpha is a monoclonal antibody."},
+        {"product": "Delta", "modality": "biologic", "evidence_id": "E1",
+         "quote": "Delta has biological activity."},
+    ]}
+    kept = validate_business(raw(payload), evidence)
+    assert [(row["product"], row["modality"]) for row in kept["modalities"]] == [
+        ("Alpha", "biologic"), ("Beta", "small_molecule")]

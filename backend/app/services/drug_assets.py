@@ -39,7 +39,7 @@ ESTABLISHED_YEARS = 3
 # Stamped into every asset. Filings do not change, so a sync normally skips once an
 # accession is stored — but when the *shape* of what we extract changes, already-stored
 # assets are stale in a way the accession cannot express. Bump this and they rebuild.
-ASSET_BUILD_VERSION = 4
+ASSET_BUILD_VERSION = 5
 
 # Why a programme carries no value. The code decides whether a continuing value may stand
 # in for it later; the text is what the user reads.
@@ -76,6 +76,16 @@ def _alias_set(name: str, extra: list[str] | None = None) -> set[str]:
         names |= {part for part in _COMBINED_NAME.split(value)
                   if len(normalize(part)) >= _MIN_FRAGMENT}
     return {normalize(n) for n in names if n}
+
+
+def _modality_for(name: str, aliases: list[str] | None, modalities: list[dict]) -> tuple[str | None, str | None]:
+    """Match only quoted modality records; conflicting descriptions stay unresolved."""
+    names = _alias_set(name, aliases)
+    matches = [row for row in modalities if _alias_set(row.get("product") or "") & names]
+    kinds = {row.get("modality") for row in matches}
+    if len(kinds) != 1:
+        return None, None
+    return matches[0]["modality"], matches[0].get("quote")
 
 
 # A filing introduces a programme in full and then refers to it in shorthand — Gilead's
@@ -240,6 +250,7 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
     """Marketed, royalty and pipeline drugs, each with its derived inputs and provenance."""
     marketed_items = business.get("marketed") or []
     populations = business.get("populations") or []
+    modalities = business.get("modalities") or []
     rate = analog_rate(product_lines, marketed_items, populations)
     products = [line for line in product_lines if line.classification == "product"]
     largest = max((line.latest().value for line in products), default=None)
@@ -249,9 +260,12 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
     for line in products + [line for line in product_lines
                             if line.classification == "royalty_collaboration"]:
         latest = line.latest()
-        indication = next((m.get("indication") for m in marketed_items
-                           if _alias_set(m["name"]) & _alias_set(line.label)), None)
+        filing_match = next((m for m in marketed_items
+                             if _alias_set(m["name"]) & _alias_set(line.label)), None)
+        indication = filing_match.get("indication") if filing_match else None
         kind = "marketed" if line.classification == "product" else "royalty"
+        modality, modality_quote = (_modality_for(line.label, None, modalities)
+                                    if kind == "marketed" else (None, None))
         if kind == "marketed":
             marketed_index.append((_alias_set(line.label), indication))
         assets.append({
@@ -262,6 +276,8 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
                 "growth_rate": trailing_growth({y: v.value for y, v in line.years.items()}),
                 "years_reported": sorted(line.years), "geography_basis": latest.geography_basis,
                 "revenue_tag": latest.revenue_tag, "classification_reason": line.reason,
+                "indication_quote": filing_match.get("quote") if filing_match else None,
+                "modality": modality, "modality_quote": modality_quote,
                 "probability": 1.0, "build_version": ASSET_BUILD_VERSION},
         })
 
@@ -288,6 +304,7 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
 
     for program in programs.values():
         aliases = _alias_set(program["name"], program.get("aliases"))
+        modality, modality_quote = _modality_for(program["name"], program.get("aliases"), modalities)
         duplicate = next((ind for names, ind in marketed_index
                           if names & aliases and indications_match(ind, program.get("indication"))), None)
         if duplicate is not None:
@@ -314,7 +331,9 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
                 "launch_year": today_year + (launch_gap if launch_gap is not None else 0)
                 + (REVIEW_YEARS if program.get("milestone") and program["phase"] == "filed" else 0),
                 "years_to_peak": YEARS_TO_PEAK, "milestone": program.get("milestone"),
-                "quote": program.get("quote"), "line_extension": extension,
+                "quote": program.get("quote"), "pipeline_quote": program.get("quote"),
+                "modality": modality, "modality_quote": modality_quote,
+                "line_extension": extension,
                 "unvalued_reason": reason, "unvalued_code": code,
                 "build_version": ASSET_BUILD_VERSION,
                 **{k: v for k, v in derived.items()
