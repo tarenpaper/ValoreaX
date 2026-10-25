@@ -45,12 +45,32 @@ class TwelveDataMarketProvider(MarketDataProvider):
                         "order": "ASC", "adjust": "splits", "apikey": self.api_key},
                 timeout=self.timeout_seconds,
             )
-            response.raise_for_status()
+        except requests.Timeout as exc:
+            raise ProviderError(f"Twelve Data timed out while retrieving {symbol} history. Retry shortly.") from exc
+        except requests.RequestException as exc:
+            raise ProviderError(f"Could not connect to Twelve Data for {symbol} history. Retry shortly.") from exc
+        try:
             payload = response.json()
-        except (requests.RequestException, ValueError) as exc:
-            raise ProviderError(f"Historical prices unavailable for {symbol}. Check provider access and connectivity.") from exc
-        if not isinstance(payload, dict) or payload.get("status") == "error":
-            raise ProviderError(f"Historical prices unavailable for {symbol}. The provider may have a plan or rate limit.")
+        except ValueError as exc:
+            if response.status_code < 400:
+                raise ProviderError(f"Twelve Data returned an invalid response for {symbol} history.") from exc
+            payload = {"status": "error", "code": response.status_code}
+        if not isinstance(payload, dict):
+            raise ProviderError(f"Twelve Data returned an invalid response for {symbol} history.")
+        if response.status_code >= 400 or payload.get("status") == "error":
+            code = payload.get("code") or response.status_code
+            try:
+                code = int(code)
+            except (TypeError, ValueError):
+                code = response.status_code
+            reasons = {
+                400: f"Twelve Data rejected the {symbol} historical-price request. Check the date range and symbol.",
+                401: "Twelve Data rejected the API key. Check TWELVE_DATA_API_KEY in the backend deployment.",
+                403: f"The Twelve Data plan does not allow historical prices for {symbol}. Check plan access.",
+                404: f"Twelve Data has no historical prices for {symbol} in this period.",
+                429: "Twelve Data's API limit was reached. Retry the simulation in about a minute.",
+            }
+            raise ProviderError(reasons.get(code, f"Twelve Data could not retrieve {symbol} history (HTTP {response.status_code}). Retry shortly."))
         currency = payload.get("meta", {}).get("currency")
         if currency and currency != "USD":
             raise ProviderError("This dollar simulation currently supports USD-priced instruments only.")

@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.providers.base import PricePoint
+from app.providers.base import PricePoint, ProviderError
 from app.providers.twelve_data import TwelveDataMarketProvider
 from app.services.investment_backtest import simulate, trend_at
 
@@ -73,6 +73,8 @@ def test_historical_adapter_date_bounds_adjustment_and_filter(monkeypatch):
     captured = {}
 
     class Response:
+        status_code = 200
+
         def raise_for_status(self):
             pass
 
@@ -93,6 +95,43 @@ def test_historical_adapter_date_bounds_adjustment_and_filter(monkeypatch):
     assert captured["end_date"] == "2020-01-09"
     assert captured["adjust"] == "splits"
     assert [p.close for p in rows] == [100, 110]
+
+
+@pytest.mark.parametrize(("http_status", "provider_code", "reason"), [
+    (429, 429, "API limit"),
+    (200, 429, "API limit"),  # Some API gateways still return errors inside HTTP 200.
+    (403, 403, "plan"),
+    (401, 401, "API key"),
+    (404, 404, "no historical prices"),
+    (400, 400, "rejected"),
+])
+def test_historical_adapter_explains_provider_errors_without_exposing_key(
+    monkeypatch, http_status, provider_code, reason,
+):
+    class Response:
+        status_code = http_status
+
+        def json(self):
+            return {"status": "error", "code": provider_code,
+                    "message": "Provider details may include sensitive request data"}
+
+    monkeypatch.setattr("app.providers.twelve_data.requests.get", lambda *args, **kwargs: Response())
+    with pytest.raises(ProviderError, match=reason) as exc:
+        TwelveDataMarketProvider("secret-key").get_history("AAPL", date(2020, 1, 1), date(2020, 2, 1))
+    assert "secret-key" not in str(exc.value)
+    assert "sensitive request data" not in str(exc.value)
+
+
+def test_historical_adapter_explains_non_json_rate_limit(monkeypatch):
+    class Response:
+        status_code = 429
+
+        def json(self):
+            raise ValueError("non-JSON response")
+
+    monkeypatch.setattr("app.providers.twelve_data.requests.get", lambda *args, **kwargs: Response())
+    with pytest.raises(ProviderError, match="API limit"):
+        TwelveDataMarketProvider("test-key").get_history("AAPL", date(2020, 1, 1), date(2020, 2, 1))
 
 
 def test_endpoint_auth_cache_and_invalid_inputs(app, client, monkeypatch, token_for):

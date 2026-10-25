@@ -68,5 +68,17 @@ drawdown, annualization, date boundaries, exclusion of future prices from the tr
 provider parameters, input validation, account isolation, and cache reuse across
 different investment amounts. A live PFE/XLV 2020–2021 retrieval was also exercised.
 
+## If prices are unavailable
+
+An uncached comparison asks Twelve Data for three histories: the company, SPY,
+and XLV. A cold watchlist refresh can also consume one request per watched company
+plus the shared benchmark. On a plan with eight credits per minute, opening a full
+watchlist and immediately running a backtest can exhaust the minute's quota.
+Twelve Data reports this as error 429; retry after the next minute begins. The
+backend now distinguishes that case from an invalid key, a plan restriction,
+an unknown symbol, and a connection failure. Successful historical responses
+remain cached for five minutes, including when a later symbol in the same
+comparison fails.
+
 Reference: [Twelve Data historical requests](https://support.twelvedata.com/en/articles/5214728-getting-historical-data)
 and [price adjustment](https://support.twelvedata.com/en/articles/5179064-are-the-prices-adjusted).

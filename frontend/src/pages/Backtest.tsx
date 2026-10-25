@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { api, ApiError } from "../api/client";
 import type { BacktestExplanation, InvestmentBacktest } from "../types";
 import GroupedNumberInput from "../components/GroupedNumberInput";
+import BacktestIssue from "../components/BacktestIssue";
 import { formatCompactUSD, formatNumber, formatPrice, formatPct } from "../format";
 import { numberInputError } from "../numberInput";
 import { ErrorNote, Panel, Icon } from "../components/ui";
@@ -27,7 +28,7 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<InvestmentBacktest | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; source: "input" | "request" } | null>(null);
   const generation = useRef(0);
   useEffect(() => {
     generation.current++; setResult(null); setError(null); setBusy(false);
@@ -40,8 +41,8 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
     event?.preventDefault();
     if (!ticker || busy) return;
     const amountError = numberInputError(amount, { min: 1, max: 1_000_000_000, step: 0.01 });
-    if (!amount || amountError) { setError(amountError || "Enter a starting investment."); return; }
-    if (start >= end) { setError("Start date must be before end date."); return; }
+    if (!amount || amountError) { setError({ message: amountError || "Enter a starting investment.", source: "input" }); return; }
+    if (start >= end) { setError({ message: "Start date must be before end date.", source: "input" }); return; }
     const requestId = ++generation.current;
     setBusy(true); setError(null); setResult(null);
     try {
@@ -53,7 +54,10 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
     } catch (err) {
       const details = err instanceof ApiError && err.details && typeof err.details === "object"
         ? Object.values(err.details).flat().filter(value => typeof value === "string").join(" ") : "";
-      if (generation.current === requestId) setError(details || (err instanceof Error ? err.message : "Unable to run simulation."));
+      if (generation.current === requestId) setError({
+        message: details || (err instanceof Error ? err.message : "Unable to run simulation."),
+        source: "request",
+      });
     } finally { if (generation.current === requestId) setBusy(false); }
   }
   const configuration = (<Panel className="backtest-config" title={<span className="flex items-center gap-2"><Icon name="tune" size="sm" />Simulation Configuration</span>}>
@@ -91,9 +95,9 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
         <button disabled={busy} onClick={reset} className="flex items-center gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-medium text-on-primary disabled:opacity-40"><Icon name="restart_alt" size="xs" />New Simulation</button>
       </div>
     </header>
-    {error && <div role="alert"><ErrorNote message={error} /></div>}
+    {error?.source === "input" && <div role="alert"><ErrorNote message={error.message} /></div>}
     {busy && <p role="status" className="text-sm text-on-surface-variant">Retrieving stock and benchmark records for your selected period…</p>}
-    {result && result.ticker === ticker ? <Results result={result} configuration={configuration} /> : <div className="grid gap-6 xl:grid-cols-12"><div className="xl:col-span-4">{configuration}</div><Panel className="xl:col-span-8" title="Portfolio Growth"><div className="flex min-h-80 flex-col items-center justify-center gap-4 text-center text-on-surface-variant"><Icon name="query_stats" className="text-primary" /><p>{busy ? "Building your historical comparison…" : "Your investment story starts here."}</p><p className="max-w-sm text-sm">Choose dates and capital, then run a simulation to compare {ticker ?? "your stock"}, SPY, and XLV.</p></div></Panel></div>}
+    {result && result.ticker === ticker ? <Results result={result} configuration={configuration} /> : <div className="grid gap-6 xl:grid-cols-12"><div className="xl:col-span-4">{configuration}</div><Panel className="xl:col-span-8" title={error?.source === "request" ? "Simulation status" : "Portfolio Growth"}>{error?.source === "request" ? <BacktestIssue message={error.message} onRetry={() => { void run(); }} busy={busy} /> : <div className="flex min-h-80 flex-col items-center justify-center gap-4 text-center text-on-surface-variant"><Icon name="query_stats" className="text-primary" /><p>{busy ? "Building your historical comparison…" : "Your investment story starts here."}</p><p className="max-w-sm text-sm">Choose dates and capital, then run a simulation to compare {ticker ?? "your stock"}, SPY, and XLV.</p></div>}</Panel></div>}
   </div>;
 }
 
