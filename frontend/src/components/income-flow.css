@@ -1,0 +1,104 @@
+/* Hallmark · component: income flow · scope: component · genre: modern-minimal · theme: ValoreaX existing tokens · states: 8 · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R5 V3 · weakest: E, separate ribbon geometry from captions and verify the densest annual statement. */
+/* Hallmark · answered F4 · preview-hover and preview-active force two states of the same Flow control; they are not separate primary actions. */
+/* Hallmark · finish-review: subagent · 3 findings · 3 resolved: caption clearance, distinct focus targets, income route and dark-mode visibility. */
+:root {
+  --flow-income-opacity: .6;
+  --font-income-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-income-numbers: "JetBrains Mono", ui-monospace, monospace;
+  --flow-space-1: .25rem;
+  --flow-space-2: .5rem;
+  --flow-space-3: .75rem;
+  --flow-space-4: 1rem;
+  --flow-space-5: 1.25rem;
+  --flow-space-6: 1.5rem;
+  --flow-space-8: 2rem;
+}
+:root.dark { --flow-income-opacity: .9; }
+html, body { overflow-x: clip; }
+.income-flow-panel { container-type: inline-size; font-family: var(--font-income-body); }
+.income-flow-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--flow-space-4); padding: var(--flow-space-6); padding-bottom: var(--flow-space-4); }
+.income-flow-heading { min-width: 0; }
+.income-flow-heading h2, .income-flow-empty h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.025em; min-width: 0; overflow-wrap: break-word; }
+.income-flow-heading p { margin-top: var(--flow-space-1); font-size: .75rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--flow-space-2) var(--flow-space-3); }
+.income-flow-meta span + span { border-left: 1px solid rgb(var(--color-outline-variant)); padding-left: var(--flow-space-3); }
+.income-flow-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--flow-space-4); }
+.income-flow-year { display: flex; align-items: center; gap: var(--flow-space-2); font-size: .75rem; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-year select { min-height: 44px; border: 1px solid rgb(var(--color-outline-variant)); border-radius: 9px; background: rgb(var(--color-surface)); color: rgb(var(--color-on-surface)); padding: var(--flow-space-2); font: inherit; cursor: pointer; }
+.income-flow-switch { display: flex; align-items: center; gap: var(--flow-space-1); }
+.income-flow-switch button { min-height: 44px; padding: var(--flow-space-2) var(--flow-space-3); font-size: .75rem; font-weight: 500; color: rgb(var(--color-on-surface-variant)); border-bottom: 2px solid transparent; }
+.income-flow-switch button[aria-pressed="true"] { color: rgb(var(--color-on-surface)); border-bottom-color: rgb(var(--color-primary)); }
+.income-flow-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--flow-space-3); margin: 0 var(--flow-space-6); border-top: 1px solid rgb(var(--color-outline-variant) / .6); padding-top: var(--flow-space-4); }
+.income-flow-legend { display: flex; flex-wrap: wrap; gap: var(--flow-space-3) var(--flow-space-5); font-size: .6875rem; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-legend > span { display: inline-flex; align-items: center; gap: var(--flow-space-2); }
+.income-flow-swatch { width: 14px; height: 3px; flex: none; border-radius: 1px; }
+.income-flow-margin { display: flex; align-items: baseline; gap: var(--flow-space-2); font-size: .75rem; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-margin strong { color: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; font-size: .875rem; font-weight: 500; }
+.income-flow-chart { padding: var(--flow-space-4) var(--flow-space-2) 0; }
+.income-flow-scroll { overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: rgb(var(--color-outline)) transparent; }
+.income-flow-svg { display: block; width: 100%; min-width: 900px; }
+.income-flow-ribbon { transition: fill-opacity 140ms ease; }
+.income-flow-label { fill: rgb(var(--color-on-surface-variant)); font-size: 11px; font-family: var(--font-income-body); }
+.income-flow-label-main { fill: rgb(var(--color-on-surface)); font-size: 12px; font-weight: 500; }
+.income-flow-total, .income-flow-amount { fill: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; }
+.income-flow-total { font-size: 20px; font-weight: 500; }
+.income-flow-amount { font-size: 12px; font-weight: 400; }
+.income-flow-node, .income-flow-bridge-node { cursor: pointer; }
+.income-flow-node-hit { fill: transparent; stroke: transparent; stroke-width: 1; pointer-events: all; }
+.income-flow-node:focus { outline: none; }
+.income-flow-node:focus-visible .income-flow-node-hit { stroke: rgb(var(--color-primary)); stroke-width: 2; }
+.income-flow-bridge-node:focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: -2px; }
+.income-flow-node:active .income-flow-node-hit { fill: rgb(var(--color-primary) / .04); }
+.income-flow-inspector { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--flow-space-6); row-gap: var(--flow-space-2); margin: 0 var(--flow-space-6); padding: var(--flow-space-3) 0; min-height: 56px; border-top: 1px solid rgb(var(--color-outline-variant) / .6); }
+.income-flow-inspector-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--flow-space-3); font-size: .75rem; }
+.income-flow-inspector-value > span { font-weight: 600; }
+.income-flow-inspector-value strong { font-family: var(--font-income-numbers); font-weight: 500; font-variant-numeric: tabular-nums; }
+.income-flow-inspector > p { flex: 1 1 260px; font-size: .75rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-footer { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--flow-space-3); padding: var(--flow-space-2) var(--flow-space-6) var(--flow-space-4); color: rgb(var(--color-on-surface-variant)); font-size: .6875rem; line-height: 1.6; }
+.income-flow-hint { padding-top: var(--flow-space-2); }
+.income-flow-notes { flex: 0 1 auto; max-width: 65ch; }
+.income-flow-notes summary { cursor: pointer; min-height: 36px; padding: var(--flow-space-2) 0; color: rgb(var(--color-on-surface)); text-align: right; }
+.income-flow-notes-body { padding-top: var(--flow-space-2); overflow-wrap: anywhere; }
+.income-flow-notes-body p + p { margin-top: var(--flow-space-2); }
+.income-flow-notice { margin: 0 var(--flow-space-4) var(--flow-space-3); font-size: .75rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-empty { padding: var(--flow-space-6); font-size: .875rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
+.income-flow-empty h2 { margin-bottom: var(--flow-space-4); color: rgb(var(--color-on-surface)); }
+.income-flow-retry { min-height: 44px; margin-top: var(--flow-space-3); padding: 0 var(--flow-space-3); border: 1px solid rgb(var(--color-outline-variant)); border-radius: 9px; color: rgb(var(--color-on-surface)); font-size: .75rem; }
+.income-flow-panel :is(button, select, summary, [role="region"]):focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: 3px; }
+.income-flow-panel :is(button, select, summary):active { background: rgb(var(--color-surface-container)); }
+.income-flow-panel :is(button, select):disabled { opacity: .55; cursor: not-allowed; }
+@media (hover: hover) {
+  .income-flow-panel :is(button, select, summary):hover { background: rgb(var(--color-surface-container-low)); }
+}
+.income-flow-skeleton { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--flow-space-6); padding: var(--flow-space-6); min-height: 340px; }
+.income-flow-skeleton span { display: block; height: 12px; width: 70%; background: rgb(var(--color-surface-container)); margin-bottom: var(--flow-space-3); }
+.income-flow-skeleton span + span { width: 50%; height: 24px; }
+.income-flow-skeleton div > div { height: 150px; border-left: 6px solid rgb(var(--color-surface-container-high)); background: rgb(var(--color-surface-container-low)); margin-top: var(--flow-space-8); }
+@container (max-width: 640px) {
+  .income-flow-header { align-items: stretch; padding: var(--flow-space-5); }
+  .income-flow-controls { width: 100%; justify-content: space-between; gap: var(--flow-space-2); }
+  .income-flow-context { margin-inline: var(--flow-space-5); }
+  .income-flow-inspector { margin-inline: var(--flow-space-5); }
+  .income-flow-footer { padding-inline: var(--flow-space-5); }
+  .income-flow-notes summary { text-align: left; }
+  .income-flow-heading h2 { font-size: 1rem; }
+  .income-flow-skeleton { gap: var(--flow-space-2); padding: var(--flow-space-5); min-height: 260px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .income-flow-ribbon { transition: none; }
+}
+/* Preview helpers exercise interaction states without changing production behavior. */
+.income-flow-preview-hover .income-flow-switch button:first-child { background: rgb(var(--color-surface-container-low)); }
+.income-flow-preview-focus .income-flow-switch button:first-child { outline: 2px solid rgb(var(--color-primary)); outline-offset: 3px; }
+.income-flow-preview-active .income-flow-switch button:first-child { background: rgb(var(--color-surface-container)); }
+.income-flow-heading h2 { text-wrap: balance; }
+
+.income-flow-panel fieldset { min-inline-size: 0; }
+.income-flow-preview-shell { max-width: 1320px; margin-inline: auto; padding: var(--flow-space-6); }
+@media (max-width: 640px) { .income-flow-preview-shell { padding: var(--flow-space-4); } }
+
+/* A fine edge keeps subpixel income flows visible without widening their data bands. */
+.income-flow-ribbon[data-role="income"] { stroke: rgb(var(--color-secondary)); stroke-width: .5; stroke-opacity: .65; }
+.income-flow-scroll-hint { display: none; }
+@container (max-width: 900px) { .income-flow-scroll-hint { display: inline; } }

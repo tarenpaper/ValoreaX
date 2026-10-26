@@ -9,10 +9,24 @@ export interface FlowNode extends IncomeFlowItem {
 }
 export interface FlowLink { source: string; target: string; value: number; role: FlowNode["role"]; path: string }
 
+export function wrapFlowLabel(label: string) {
+  const lines = [""];
+  label.split(" ").forEach(word => {
+    if (lines[lines.length - 1].length + word.length > 24) lines.push(word);
+    else lines[lines.length - 1] += `${lines[lines.length - 1] ? " " : ""}${word}`;
+  });
+  return lines;
+}
+
+/** Labels sit below adjustment bars. Their full height belongs to the layout. */
+export function flowCaptionHeight(node: Pick<FlowNode, "role" | "label">) {
+  return node.role === "subtotal" ? 0 : 38 + (wrapFlowLabel(node.label).length - 1) * 14;
+}
+
 /** Net offsetting adjustments only in the diagram. The table retains every signed item. */
 export function incomeFlowLayout(period: IncomeFlowPeriod) {
   const width = Math.max(900, period.stages.length * 230);
-  const height = 490;
+  const height = 410;
   const nodes: FlowNode[] = period.stages.map((s, i) => ({ ...s, column: i, role: "subtotal", x: 0, y: 0, height: 0 }));
   const links: FlowLink[] = [];
   const addLink = (source: string, target: string, value: number, role: FlowNode["role"]) => {
@@ -38,19 +52,21 @@ export function incomeFlowLayout(period: IncomeFlowPeriod) {
     });
   });
   const columns = period.stages.map((_, i) => nodes.filter(n => n.column === i));
-  const gap = 64;
+  const gapAfter = (node: FlowNode) => node.role === "subtotal" ? 28 : flowCaptionHeight(node) + 18;
   const scale = Math.min(...columns.map(column => {
     const total = column.reduce((sum, n) => sum + n.value, 0);
-    return total > 0 ? (height - 70 - gap * (column.length - 1)) / total : Infinity;
+    const gaps = column.slice(0, -1).reduce((sum, n) => sum + gapAfter(n), 0);
+    const bottom = flowCaptionHeight(column[column.length - 1]) + 12;
+    return total > 0 ? (height - 80 - bottom - gaps) / total : Infinity;
   }));
   const safeScale = Number.isFinite(scale) ? Math.max(0, scale) : 0;
   columns.forEach((column, i) => {
-    let y = 28;
+    let y = 80;
     column.forEach(n => {
       n.x = 24 + i * (width - 220) / Math.max(1, columns.length - 1);
       n.y = y;
       n.height = n.value * safeScale;
-      y += n.height + gap;
+      y += n.height + gapAfter(n);
     });
   });
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -65,7 +81,14 @@ export function incomeFlowLayout(period: IncomeFlowPeriod) {
     outgoing.set(s.id, (outgoing.get(s.id) ?? 0) + thickness);
     incoming.set(t.id, (incoming.get(t.id) ?? 0) + thickness);
     const x = s.x + 9, tx = t.x, mx = (x + tx) / 2;
-    link.path = `M ${x} ${sy} C ${mx} ${sy} ${mx} ${ty} ${tx} ${ty} L ${tx} ${ty + thickness} C ${mx} ${ty + thickness} ${mx} ${sy + thickness} ${x} ${sy + thickness} Z`;
+    if (link.role === "income") {
+      // Keep the income branch below the intervening expense captions, then turn
+      // up in the empty gutter immediately before its destination subtotal.
+      const bend = tx - 34, turn = tx - 12;
+      link.path = `M ${x} ${sy} L ${bend} ${sy} C ${turn} ${sy} ${turn} ${ty} ${tx} ${ty} L ${tx} ${ty + thickness} C ${turn} ${ty + thickness} ${turn} ${sy + thickness} ${bend} ${sy + thickness} L ${x} ${sy + thickness} Z`;
+    } else {
+      link.path = `M ${x} ${sy} C ${mx} ${sy} ${mx} ${ty} ${tx} ${ty} L ${tx} ${ty + thickness} C ${mx} ${ty + thickness} ${mx} ${sy + thickness} ${x} ${sy + thickness} Z`;
+    }
   });
   return { nodes, links, width, height, scale: safeScale };
 }
