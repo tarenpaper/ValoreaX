@@ -19,6 +19,7 @@ import type {
   DrugSyncResponse,
   Filing,
   InvestmentBacktest,
+  IncomeFlowResponse,
   Meta,
   Metric,
   NewsIngestResponse,
@@ -89,6 +90,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 const navigationRequests = new Map<string, Promise<{ warnings: string[] }>>();
 
 export const api = {
+  incomeFlow: (ticker: string) => request<IncomeFlowResponse>(`/companies/${encodeURIComponent(ticker)}/income-flow`),
   clinicalML: (ticker: string) => request<ClinicalMLView>(`/companies/${ticker}/clinical-ml`),
   ingestClinicalML: (ticker: string) => request<ClinicalMLView>(`/companies/${ticker}/clinical-ml/ingest`, { method: "POST" }),
   research: (ticker: string, question = "", scope: "company" | "clinical" = "company", discountRate: number | null = null, dcfAssumptions: DcfAssumptions = {}) => request<ResearchResponse>(`/companies/${ticker}/research`, { method: "POST", body: JSON.stringify({ question, scope, discount_rate: discountRate, ...dcfAssumptions }) }),

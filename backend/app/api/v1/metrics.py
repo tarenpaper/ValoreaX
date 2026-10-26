@@ -8,8 +8,15 @@ from app.api.serializers import filing_to_dict, metric_to_dict
 from app.api.v1.helpers import get_company_or_404
 from app.extensions import db
 from app.models import Filing, FinancialMetric
+from app.services.income_flow import company_income_flow
 
 bp = Blueprint("metrics", __name__)
+
+
+@bp.get("/<identifier>/income-flow")
+def income_flow(identifier: str):
+    company = get_company_or_404(identifier)
+    return jsonify(company_income_flow(db.session, company))
 
 
 @bp.get("/<identifier>/metrics")

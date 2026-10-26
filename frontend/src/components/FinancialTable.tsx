@@ -3,7 +3,8 @@ import { conceptLabel, formatUSD } from "../format";
 import { Icon, TerminalPanel } from "./ui";
 
 const ORDER = [
-  "revenue", "operating_income", "ebitda", "operating_cash_flow", "capex", "free_cash_flow",
+  "revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax_expense", "net_income",
+  "ebitda", "operating_cash_flow", "capex", "free_cash_flow",
   "research_development", "sga", "cash", "marketable_securities_current",
   "marketable_securities_noncurrent", "liquidity", "total_debt", "shares_outstanding",
 ];

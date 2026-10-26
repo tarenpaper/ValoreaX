@@ -87,7 +87,7 @@ def test_accounts_have_separate_company_trees(app, client, token_for):
     alice_id = created.get_json()["company"]["id"]
     assert bob.get(f"{V1}/companies").get_json()["companies"] == []
     assert bob.get(f"{V1}/watchlist").get_json()["count"] == 0
-    for suffix in ["", "/summary", "/metrics", "/filings", "/catalysts", "/analysts",
+    for suffix in ["", "/summary", "/metrics", "/income-flow", "/filings", "/catalysts", "/analysts",
                    "/news", "/signals", "/signals/backtest"]:
         assert bob.get(f"{V1}/companies/{alice_id}{suffix}").status_code == 404
     for suffix in ["/refresh", "/prices/sync", "/catalysts/ingest", "/analysts/ingest",

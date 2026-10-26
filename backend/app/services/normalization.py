@@ -30,6 +30,9 @@ CONCEPT_MAP: dict[str, list[tuple[str, str]]] = {
     "operating_income": [("us-gaap", "OperatingIncomeLoss")],
     # Fallback components to derive operating income when it isn't tagged directly.
     "gross_profit": [("us-gaap", "GrossProfit")],
+    # Prefer consolidated earnings (including NCI); retain the chosen tag so the
+    # income bridge can identify parent-attributable earnings when that is all we have.
+    "net_income": [("us-gaap", "ProfitLoss"), ("us-gaap", "NetIncomeLoss")],
     "operating_expenses": [("us-gaap", "OperatingExpenses")],
     "costs_and_expenses": [("us-gaap", "CostsAndExpenses")],
     "cash": [
@@ -114,12 +117,12 @@ PRIMARY_CONCEPTS = ["revenue", "operating_income", "ebitda", "cash", "total_debt
 
 _FLOW_CONCEPTS = {
     "revenue", "operating_income", "depreciation_amortization", "income_tax_expense",
-    "gross_profit", "operating_expenses", "costs_and_expenses",
+    "gross_profit", "net_income", "operating_expenses", "costs_and_expenses",
     "operating_cash_flow", "capex", "research_development", "sga",
     "cost_of_revenue", "pretax_income", "interest_expense", "interest_paid", "interest_income",
 }
 # Bump when normalized concepts change so unchanged SEC payloads are re-normalized.
-NORMALIZATION_VERSION = 3
+NORMALIZATION_VERSION = 4
 # Must match `FinancialMetric.xbrl_concept` (tests/test_normalization.py asserts this).
 XBRL_CONCEPT_MAX_LENGTH = 128
 
@@ -130,7 +133,7 @@ _SECURITIES_CONCEPTS = ("marketable_securities_current", "marketable_securities_
 # pre-revenue company has no cost of goods and no income tax expense, so absence is not a
 # data-quality gap and must not raise a MISSING row or warning.
 _OPTIONAL_CONCEPTS = (*_SECURITIES_CONCEPTS, "cost_of_revenue", "pretax_income", "interest_expense",
-                      "income_tax_expense", "interest_paid", "interest_income")
+                      "income_tax_expense", "interest_paid", "interest_income", "gross_profit", "net_income")
 # Concepts keyed by report fiscal year (`fy`) rather than period-end year. DEI
 # cover-page shares are dated at the filing date, not the fiscal year end.
 _YEAR_FROM_FY = {"shares_outstanding"}

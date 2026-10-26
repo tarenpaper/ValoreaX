@@ -676,3 +676,27 @@ export interface ClinicalMLView {
     phase_baseline: { brier: number };
   };
 }
+
+export interface IncomeFlowItem {
+  id: string;
+  label: string;
+  value: number;
+  basis: string;
+  detail: string;
+  evidence: { concept: string | null; source: string; accession_number: string | null; period_end: string }[];
+}
+export interface IncomeFlowPeriod {
+  status: "available";
+  fiscal_year: number;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  mode: "sankey" | "bridge";
+  stages: IncomeFlowItem[];
+  transitions: { source: string; target: string; adjustments: IncomeFlowItem[] }[];
+  net_margin: number | null;
+  net_income_basis: string;
+  warnings: string[];
+}
+export type IncomeFlowYear = IncomeFlowPeriod | { status: "unavailable"; fiscal_year: number; reason: string };
+export interface IncomeFlowResponse { ticker: string; periods: IncomeFlowYear[] }

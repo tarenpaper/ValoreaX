@@ -40,6 +40,11 @@ export function formatPct(value: number | null | undefined, digits = 1): string 
 
 const CONCEPT_LABELS: Record<string, string> = {
   revenue: "Revenue",
+  cost_of_revenue: "Cost of revenue",
+  gross_profit: "Gross profit",
+  pretax_income: "Pretax income",
+  income_tax_expense: "Income tax expense / benefit",
+  net_income: "Net income",
   operating_income: "Operating income",
   ebitda: "EBITDA",
   cash: "Cash & equivalents",

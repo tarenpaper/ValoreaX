@@ -45,10 +45,18 @@ Base URL (local): `http://localhost:5001/api/v1`. All bodies are JSON.
 | ------ | ------------------------------------------------- | -------------------------------- |
 | GET    | `/companies/{id}/metrics?concept=&fiscal_year=`   | Normalized metrics + provenance. |
 | GET    | `/companies/{id}/filings`                         | Filings (accession, form, period).|
+| GET    | `/companies/{id}/income-flow`                     | Up to four annual revenue-to-net-income bridges, with provenance. |
 
 Each metric includes `value`, `unit`, `fiscal_year`, `period_end`, `source`,
 `provenance{ xbrl_concept, taxonomy, accession_number, form }`, and
 `quality{ status, confidence, note }`.
+
+The account-scoped income-flow response is `{ticker, periods}` ordered newest first.
+Each period has `fiscal_year` and `status`. Available periods include `stages`,
+`transitions` (signed cost adjustments), `net_margin`, `net_income_basis`, `warnings`,
+and `mode` (`sankey` or `bridge` when a subtotal is negative). Unavailable periods
+include an explanatory `reason`. See [INCOME_FLOW.md](INCOME_FLOW.md) for accounting
+rules and display behavior. This read endpoint makes no external provider requests.
 
 ## Drugs and valuation
 

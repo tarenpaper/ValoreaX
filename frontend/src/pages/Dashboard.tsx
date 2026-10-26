@@ -5,6 +5,7 @@ import ResearchPanel from "../components/ResearchPanel";
 import ClinicalMLPanel from "../components/ClinicalMLPanel";
 import CompanyHeader from "../components/CompanyHeader";
 import FinancialTable from "../components/FinancialTable";
+import IncomeFlowPanel from "../components/IncomeFlowPanel";
 import ValuationPanel from "../components/ValuationPanel";
 import CatalystTimeline from "../components/CatalystTimeline";
 import SignalPanel from "../components/SignalPanel";
@@ -75,13 +76,14 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
       </div>
     </div>
   </div>;
-  if (focus === "financials") return <div className="space-y-7">{header}<ValuationPanel ticker={ticker} /><FinancialTable metrics={metrics} /></div>;
+  if (focus === "financials") return <div className="space-y-7">{header}<IncomeFlowPanel ticker={ticker} /><ValuationPanel ticker={ticker} /><FinancialTable metrics={metrics} /></div>;
 
   const analystProvider = meta?.analyst_provider ?? null;
 
   return (
     <div className="space-y-7">
       {header}
+      <IncomeFlowPanel ticker={ticker} />
       <div className="grid items-start gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <ValuationPanel ticker={ticker} className="min-h-[440px]" onChange={(rate, assumptions) => { setValuationDiscountRate(rate); setDcfAssumptions(assumptions); setValuationRevision(value => value + 1); }} />
