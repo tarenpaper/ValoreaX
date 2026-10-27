@@ -1,7 +1,7 @@
-/* Hallmark · component: income flow · scope: component · genre: modern-minimal · theme: ValoreaX existing tokens · states: 8 · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E3 S4 R5 V3 · weakest: E, separate ribbon geometry from captions and verify the densest annual statement. */
+/* Hallmark · component: income flow · scope: component · genre: modern-minimal · theme: ValoreaX existing tokens · states: 8 · form: vertical ledger flow · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, the row grammar follows the statement table by design; the flow column, not the layout, carries the change. */
 /* Hallmark · answered F4 · preview-hover and preview-active force two states of the same Flow control; they are not separate primary actions. */
-/* Hallmark · finish-review: subagent · 3 findings · 3 resolved: caption clearance, distinct focus targets, income route and dark-mode visibility. */
+/* Hallmark · finish-review: self, no subagent · render tier unavailable (no puppeteer-core); checked by hand at 1440 and 375, light and dark: no text over text or marks, nothing outside the card, row focus and inspector. */
 :root {
   --flow-income-opacity: .6;
   --font-income-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -37,7 +37,6 @@ html, body { overflow-x: clip; }
 .income-flow-margin strong { color: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; font-size: .875rem; font-weight: 500; }
 .income-flow-chart { padding: var(--flow-space-4) var(--flow-space-2) 0; }
 .income-flow-scroll { overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: rgb(var(--color-outline)) transparent; }
-.income-flow-svg { display: block; width: 100%; min-width: 900px; }
 .income-flow-ribbon { transition: fill-opacity 140ms ease; }
 .income-flow-label { fill: rgb(var(--color-on-surface-variant)); font-size: 11px; font-family: var(--font-income-body); }
 .income-flow-label-main { fill: rgb(var(--color-on-surface)); font-size: 12px; font-weight: 500; }
@@ -100,9 +99,14 @@ html, body { overflow-x: clip; }
 
 /* A fine edge keeps subpixel income flows visible without widening their data bands. */
 .income-flow-ribbon[data-role="income"] { stroke: rgb(var(--color-secondary)); stroke-width: .5; stroke-opacity: .65; }
-.income-flow-scroll-hint { display: none; }
-@container (max-width: 900px) { .income-flow-scroll-hint { display: inline; } }
 
-/* Compact flow: laid out at the card's measured width, so it never scrolls sideways. */
-.income-flow-svg-compact { min-width: 0; width: 100%; height: auto; }
-.income-flow-label-halo { paint-order: stroke; stroke: rgb(var(--color-surface)); stroke-width: 3px; stroke-linejoin: round; }
+/* Vertical ledger flow: one row per statement line, text column beside a flow column. */
+.income-flow-ledger { display: block; width: 100%; height: auto; overflow: visible; }
+/* The ledger's text column lines up with the header and footer copy. */
+.income-flow-chart-ledger { padding-inline: var(--flow-space-6); }
+@container (max-width: 640px) { .income-flow-chart-ledger { padding-inline: var(--flow-space-5); } }
+.income-flow-baseline { stroke: rgb(var(--color-outline-variant)); stroke-width: 1; }
+.income-flow-rule { stroke: rgb(var(--color-outline-variant) / .7); stroke-width: 1; }
+.income-flow-value-main { fill: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 500; }
+.income-flow-ledger .income-flow-node[data-active="true"] .income-flow-node-hit,
+.income-flow-preview-hover .income-flow-ledger .income-flow-node:first-of-type .income-flow-node-hit { fill: rgb(var(--color-primary) / .05); }

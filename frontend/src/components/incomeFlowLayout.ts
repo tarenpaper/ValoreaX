@@ -9,18 +9,13 @@ export interface FlowNode extends IncomeFlowItem {
 }
 export interface FlowLink { source: string; target: string; value: number; role: FlowNode["role"]; path: string }
 
-export function wrapFlowLabel(label: string) {
+export function wrapFlowLabel(label: string, limit = 24) {
   const lines = [""];
   label.split(" ").forEach(word => {
-    if (lines[lines.length - 1].length + word.length > 24) lines.push(word);
+    if (lines[lines.length - 1] && lines[lines.length - 1].length + word.length + 1 > limit) lines.push(word);
     else lines[lines.length - 1] += `${lines[lines.length - 1] ? " " : ""}${word}`;
   });
   return lines;
-}
-
-/** Labels sit below adjustment bars. Their full height belongs to the layout. */
-export function flowCaptionHeight(node: Pick<FlowNode, "role" | "label">) {
-  return node.role === "subtotal" ? 0 : 38 + (wrapFlowLabel(node.label).length - 1) * 14;
 }
 
 /** Offsetting costs and income are netted into one part, as in the wide diagram. */
@@ -36,138 +31,80 @@ function transitionParts(period: IncomeFlowPeriod, i: number): IncomeFlowItem[] 
   }]) : costs;
 }
 
-export interface CompactFlowNode extends FlowNode {
-  /** Bar length along the cross axis: the node's USD value at the layout scale. */
-  width: number;
-  labelX: number;
-  labelY: number;
-  anchor: "start" | "end";
+export interface LedgerRow extends FlowNode {
+  /** Top of the row and its height; the bar sits on the row's centre line. */
+  top: number;
+  rowHeight: number;
+  /** Bar start and length along the flow column, in px: the value at the shared scale. */
+  barX: number;
+  barLength: number;
+  /** Label lines, already wrapped to the text column. */
+  lines: string[];
 }
 
-const COMPACT_PAD = 8;
-const COMPACT_BAR = 10;
-const COMPACT_GAP = 22;
-const COMPACT_CHAR = 6.6; // approximate advance of an 11–12px label character
+export const LEDGER = { pad: 4, gap: 20, subtotalRow: 44, adjustmentRow: 32, lineHeight: 14, subtotalBar: 12, adjustmentBar: 8, char: 6.4 };
+
+/** Text column for a card of this width: labels and amounts, never over a mark. */
+export function ledgerTextWidth(width: number) {
+  return Math.round(Math.min(320, Math.max(176, width * 0.46)));
+}
 
 /**
- * The same flow for a narrow card, read top to bottom. Each subtotal is a horizontal bar
- * whose length is its value; a cost drops straight down from its own slice of the bar
- * above into a labelled row, and income joins the slice it adds to the next subtotal. The
- * continuing earnings run down the left edge. Every link keeps its exact width, rows never
- * share a line, so labels cannot collide, and the height grows instead of the width.
+ * The income statement as a vertical flow, read top to bottom like the statement itself:
+ * revenue first, net income last. Each line is its own row: a text column holds the label
+ * and the amount, a flow column beside it draws the bar on a shared zero baseline. Costs
+ * drop straight down from their own slice of the subtotal above; income joins the slice it
+ * adds to the subtotal below; the continuing earnings run down the baseline. Every bar and
+ * band is its value at one scale, so lengths compare honestly and nothing needs scrolling.
  */
-export function compactIncomeFlowLayout(period: IncomeFlowPeriod, width: number) {
-  const inner = Math.max(120, width - COMPACT_PAD * 2);
+export function verticalIncomeFlowLayout(period: IncomeFlowPeriod, width: number) {
+  const text = ledgerTextWidth(width);
+  const x0 = text + LEDGER.gap;
+  const flow = Math.max(40, width - x0 - LEDGER.pad);
   const largest = Math.max(0, ...period.stages.map(s => s.value));
-  const scale = largest > 0 ? inner / largest : 0;
-  const nodes: CompactFlowNode[] = [];
+  const scale = largest > 0 ? flow / largest : 0;
+  const amountWidth = 9 * LEDGER.char;
+  const labelChars = Math.max(10, Math.floor((text - amountWidth - 12) / LEDGER.char));
+  const rows: LedgerRow[] = [];
   const links: FlowLink[] = [];
-  let y = COMPACT_PAD;
-  const row = (item: IncomeFlowItem, role: FlowNode["role"], column: number, x: number) => {
-    const lines = role === "subtotal" ? 1 : wrapFlowLabel(item.label).length;
-    const labelHeight = role === "subtotal" ? 38 : 14 * lines + 18;
-    const length = Math.max(2, Math.abs(item.value) * scale);
-    const estimate = Math.max(...wrapFlowLabel(item.label).map(l => l.length), 8) * COMPACT_CHAR;
-    const fits = x + estimate <= width - COMPACT_PAD;
-    const node: CompactFlowNode = {
-      ...item, value: Math.abs(item.value), column, role, x, y: y + labelHeight, height: COMPACT_BAR, width: length,
-      labelX: fits || role === "subtotal" ? x : width - COMPACT_PAD, labelY: y + 13, anchor: fits || role === "subtotal" ? "start" : "end",
+  let y = LEDGER.pad;
+  const add = (item: IncomeFlowItem, role: FlowNode["role"], column: number, barX: number) => {
+    const lines = wrapFlowLabel(item.label, role === "subtotal" ? labelChars + 4 : labelChars);
+    const base = role === "subtotal" ? LEDGER.subtotalRow : LEDGER.adjustmentRow;
+    const rowHeight = base + (lines.length - 1) * LEDGER.lineHeight;
+    const thickness = role === "subtotal" ? LEDGER.subtotalBar : LEDGER.adjustmentBar;
+    const row: LedgerRow = {
+      ...item, value: Math.abs(item.value), column, role, lines, top: y, rowHeight,
+      barX, barLength: Math.max(2, Math.abs(item.value) * scale),
+      x: barX, y: y + (rowHeight - thickness) / 2, height: thickness,
     };
-    nodes.push(node);
-    y = node.y + COMPACT_BAR + COMPACT_GAP;
-    return node;
+    rows.push(row);
+    y += rowHeight;
+    return row;
   };
   const band = (source: string, target: string, value: number, role: FlowNode["role"], x: number, top: number, bottom: number) => {
-    if (value <= 0) return;
+    if (value <= 0 || bottom <= top) return;
     const w = value * scale;
     links.push({ source, target, value, role, path: `M ${x} ${top} L ${x + w} ${top} L ${x + w} ${bottom} L ${x} ${bottom} Z` });
   };
-  let before = row(period.stages[0], "subtotal", 0, COMPACT_PAD);
+  let before = add(period.stages[0], "subtotal", 0, x0);
   period.transitions.forEach((_, i) => {
     const stage = period.stages[i + 1];
     const continuing = Math.min(before.value, Math.max(0, stage.value));
-    let offset = COMPACT_PAD + continuing * scale;
+    let offset = x0 + continuing * scale;
     const parts = transitionParts(period, i).map(part => {
-      const node = row(part, part.value < 0 ? "income" : "expense", part.value < 0 ? i : i + 1, offset);
+      const row = add(part, part.value < 0 ? "income" : "expense", part.value < 0 ? i : i + 1, offset);
       offset += Math.abs(part.value) * scale;
-      return node;
+      return row;
     });
-    const after = row(stage, "subtotal", i + 1, COMPACT_PAD);
-    band(before.id, after.id, continuing, "subtotal", COMPACT_PAD, before.y + COMPACT_BAR, after.y);
-    parts.forEach(node => node.role === "income"
-      ? band(node.id, after.id, node.value, "income", node.x, node.y + COMPACT_BAR, after.y)
-      : band(before.id, node.id, node.value, "expense", node.x, before.y + COMPACT_BAR, node.y));
+    const after = add(stage, "subtotal", i + 1, x0);
+    band(before.id, after.id, continuing, "subtotal", x0, before.y + before.height, after.y);
+    parts.forEach(row => row.role === "income"
+      ? band(row.id, after.id, row.value, "income", row.barX, row.y + row.height, after.y)
+      : band(before.id, row.id, row.value, "expense", row.barX, before.y + before.height, row.y));
     before = after;
   });
-  return { nodes, links, width, height: y - COMPACT_GAP + COMPACT_PAD + 4, scale };
-}
-
-/** Net offsetting adjustments only in the diagram. The table retains every signed item. */
-export function wideFlowWidth(period: Pick<IncomeFlowPeriod, "stages">) {
-  return Math.max(900, period.stages.length * 230);
-}
-
-export function incomeFlowLayout(period: IncomeFlowPeriod) {
-  const width = wideFlowWidth(period);
-  const height = 410;
-  const nodes: FlowNode[] = period.stages.map((s, i) => ({ ...s, column: i, role: "subtotal", x: 0, y: 0, height: 0 }));
-  const links: FlowLink[] = [];
-  const addLink = (source: string, target: string, value: number, role: FlowNode["role"]) => {
-    if (value > 0) links.push({ source, target, value, role, path: "" });
-  };
-  period.transitions.forEach((_, i) => {
-    const before = period.stages[i];
-    const after = period.stages[i + 1];
-    const parts = transitionParts(period, i);
-    addLink(before.id, after.id, Math.min(before.value, after.value), "subtotal");
-    parts.forEach(part => {
-      const income = part.value < 0;
-      const id = `${before.id}-${part.id}`;
-      nodes.push({ ...part, id, value: Math.abs(part.value), column: income ? i : i + 1,
-        role: income ? "income" : "expense", x: 0, y: 0, height: 0 });
-      addLink(income ? id : before.id, income ? after.id : id, Math.abs(part.value), income ? "income" : "expense");
-    });
-  });
-  const columns = period.stages.map((_, i) => nodes.filter(n => n.column === i));
-  const gapAfter = (node: FlowNode) => node.role === "subtotal" ? 28 : flowCaptionHeight(node) + 18;
-  const scale = Math.min(...columns.map(column => {
-    const total = column.reduce((sum, n) => sum + n.value, 0);
-    const gaps = column.slice(0, -1).reduce((sum, n) => sum + gapAfter(n), 0);
-    const bottom = flowCaptionHeight(column[column.length - 1]) + 12;
-    return total > 0 ? (height - 80 - bottom - gaps) / total : Infinity;
-  }));
-  const safeScale = Number.isFinite(scale) ? Math.max(0, scale) : 0;
-  columns.forEach((column, i) => {
-    let y = 80;
-    column.forEach(n => {
-      n.x = 24 + i * (width - 220) / Math.max(1, columns.length - 1);
-      n.y = y;
-      n.height = n.value * safeScale;
-      y += n.height + gapAfter(n);
-    });
-  });
-  const byId = new Map(nodes.map(n => [n.id, n]));
-  const incoming = new Map<string, number>();
-  const outgoing = new Map<string, number>();
-  links.forEach(link => {
-    const s = byId.get(link.source)!;
-    const t = byId.get(link.target)!;
-    const thickness = link.value * safeScale;
-    const sy = s.y + (outgoing.get(s.id) ?? 0);
-    const ty = t.y + (incoming.get(t.id) ?? 0);
-    outgoing.set(s.id, (outgoing.get(s.id) ?? 0) + thickness);
-    incoming.set(t.id, (incoming.get(t.id) ?? 0) + thickness);
-    const x = s.x + 9, tx = t.x, mx = (x + tx) / 2;
-    if (link.role === "income") {
-      // Keep the income branch below the intervening expense captions, then turn
-      // up in the empty gutter immediately before its destination subtotal.
-      const bend = tx - 34, turn = tx - 12;
-      link.path = `M ${x} ${sy} L ${bend} ${sy} C ${turn} ${sy} ${turn} ${ty} ${tx} ${ty} L ${tx} ${ty + thickness} C ${turn} ${ty + thickness} ${turn} ${sy + thickness} ${bend} ${sy + thickness} L ${x} ${sy + thickness} Z`;
-    } else {
-      link.path = `M ${x} ${sy} C ${mx} ${sy} ${mx} ${ty} ${tx} ${ty} L ${tx} ${ty + thickness} C ${mx} ${ty + thickness} ${mx} ${sy + thickness} ${x} ${sy + thickness} Z`;
-    }
-  });
-  return { nodes, links, width, height, scale: safeScale };
+  return { rows, links, width, height: y + LEDGER.pad, scale, text, x0 };
 }
 
 export function incomeBridgeRows(period: IncomeFlowPeriod) {

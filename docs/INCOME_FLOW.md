@@ -7,11 +7,15 @@ The diagram uses compact M/B/T amounts; details and tables use comma-separated d
 It supports light and dark themes.
 
 The card sits beside the financials card in a full-width row below everything else, on
-both the dashboard and the valuation tab; the two stack below the `xl` breakpoint. When the card is narrower than the wide diagram needs,
-the flow switches to a compact top-to-bottom layout at the card's measured width: each
-subtotal is a horizontal bar, each cost drops straight down from its own slice into a
-labelled row, and widths stay exact. Loss-making periods likewise put each bridge label
-above a full-width bar. Neither view scrolls sideways.
+both the dashboard and the valuation tab; the two stack below the `xl` breakpoint.
+
+The flow reads top to bottom like the statement: revenue first, net income last, one row
+per line. A text column holds each label and its amount (tabular numerals, never over a
+mark); a flow column beside it draws each value as a bar on a shared zero baseline, laid
+out at the card's measured width. Costs drop straight down from their own slice of the
+subtotal above, income joins the slice it adds below, and the continuing earnings run
+down the baseline, so every length is its value at one scale and nothing scrolls sideways.
+Loss-making periods use the signed bridge, which also runs top to bottom.
 
 ## Accounting rules
 

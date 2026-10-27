@@ -3,71 +3,46 @@ import { api } from "../api/client";
 import type { IncomeFlowItem, IncomeFlowPeriod, IncomeFlowResponse } from "../types";
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
 import { ErrorNote } from "./ui";
-import { compactIncomeFlowLayout, flowCaptionHeight, incomeBridgeRows, incomeFlowLayout, wideFlowWidth, wrapFlowLabel } from "./incomeFlowLayout";
+import { incomeBridgeRows, verticalIncomeFlowLayout } from "./incomeFlowLayout";
 
 const colors = {
   subtotal: "rgb(var(--color-primary))",
   expense: "rgb(var(--color-outline))",
   income: "rgb(var(--color-secondary))",
 };
-export function IncomeSankey({ period, onInspect }: { period: IncomeFlowPeriod; onInspect: (item: IncomeFlowItem) => void }) {
-  const graph = incomeFlowLayout(period);
-  const [active, setActive] = useState<string | null>(null);
-  const inspect = (item: IncomeFlowItem) => { setActive(item.id); onInspect(item); };
-  return <div className="income-flow-scroll overflow-x-auto" role="region" aria-label="Scrollable revenue flow diagram" tabIndex={0}>
-    <svg viewBox={`0 0 ${graph.width} ${graph.height}`} className="income-flow-svg" style={{ minWidth: graph.width }} role="group" aria-label={`FY ${period.fiscal_year} revenue to net income. Focus or select a node for details.`}
-      onMouseLeave={() => setActive(null)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActive(null); }}>
-      {graph.links.map((link, i) => <path key={i} d={link.path} fill={colors[link.role]} className="income-flow-ribbon" data-role={link.role}
-        style={{ fillOpacity: active ? (link.source === active || link.target === active ? .7 : .12) : link.role === "income" ? "var(--flow-income-opacity)" : link.role === "subtotal" ? .3 : .2 }}>
-        <title>{`${graph.nodes.find(n => n.id === link.source)?.label} → ${graph.nodes.find(n => n.id === link.target)?.label}: ${formatUSD(link.value)}`}</title>
-      </path>)}
-      {graph.nodes.map(node => {
-        const subtotal = node.role === "subtotal";
-        const lines = wrapFlowLabel(node.label);
-        const labelY = subtotal ? 21 : node.y + node.height + 17;
-        return <g key={node.id} tabIndex={0} role="button" aria-label={`${node.label}: ${formatUSD(node.value)}. ${node.basis}. Select for details.`}
-          onMouseEnter={() => inspect(node)} onFocus={() => inspect(node)} onClick={() => inspect(node)}
-          onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(node); } }}
-          className="income-flow-node" data-active={active === node.id}>
-          <rect className="income-flow-node-hit" x={node.x - 6} y={subtotal ? 5 : node.y - 5} width={184}
-            height={subtotal ? node.y + Math.max(2, node.height) + 3 : Math.max(2, node.height) + flowCaptionHeight(node) + 10} rx={4} />
-          <rect x={node.x} y={node.y} width={9} height={Math.max(2, node.height)} fill={colors[node.role]} rx={2} />
-          <text x={node.x} y={labelY} className={`income-flow-label ${subtotal ? "income-flow-label-main" : ""}`}>
-            {lines.map((line, i) => <tspan key={i} x={node.x} dy={i ? 14 : 0}>{line}</tspan>)}
-            <tspan x={node.x} dy={subtotal ? 25 : 17} className={subtotal ? "income-flow-total" : "income-flow-amount"}>{formatCompactUSD(node.value)}</tspan>
-          </text>
-        </g>;
-      })}
-    </svg>
-  </div>;
-}
+/** Laid out at this width until the card has been measured (server render, first paint). */
+const UNMEASURED_WIDTH = 560;
 
-/** The flow for a narrow card: read top to bottom, laid out at the card's measured width. */
-export function CompactIncomeSankey({ period, width, onInspect }: { period: IncomeFlowPeriod; width: number; onInspect: (item: IncomeFlowItem) => void }) {
-  const graph = compactIncomeFlowLayout(period, width);
+/** The income statement as a vertical flow: revenue at the top, net income at the bottom. */
+export function IncomeFlowLedger({ period, width, onInspect }: { period: IncomeFlowPeriod; width: number; onInspect: (item: IncomeFlowItem) => void }) {
+  const graph = verticalIncomeFlowLayout(period, width || UNMEASURED_WIDTH);
   const [active, setActive] = useState<string | null>(null);
   const inspect = (item: IncomeFlowItem) => { setActive(item.id); onInspect(item); };
-  return <svg viewBox={`0 0 ${graph.width} ${graph.height}`} width={graph.width} height={graph.height} className="income-flow-svg income-flow-svg-compact" role="group"
-    aria-label={`FY ${period.fiscal_year} revenue to net income, top to bottom. Focus or select a figure for details.`}
+  const related = (link: { source: string; target: string }) => link.source === active || link.target === active;
+  return <svg viewBox={`0 0 ${graph.width} ${graph.height}`} className="income-flow-ledger" width={width || undefined} role="group"
+    aria-label={`FY ${period.fiscal_year} revenue to net income, top to bottom. Focus or select a line for details.`}
     onMouseLeave={() => setActive(null)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActive(null); }}>
+    <line x1={graph.x0} x2={graph.x0} y1={0} y2={graph.height} className="income-flow-baseline" />
     {graph.links.map((link, i) => <path key={i} d={link.path} fill={colors[link.role]} className="income-flow-ribbon" data-role={link.role}
-      style={{ fillOpacity: active ? (link.source === active || link.target === active ? .7 : .12) : link.role === "income" ? "var(--flow-income-opacity)" : link.role === "subtotal" ? .3 : .2 }}>
-      <title>{`${graph.nodes.find(n => n.id === link.source)?.label} → ${graph.nodes.find(n => n.id === link.target)?.label}: ${formatUSD(link.value)}`}</title>
+      style={{ fillOpacity: active ? (related(link) ? .55 : .1) : link.role === "income" ? "var(--flow-income-opacity)" : link.role === "subtotal" ? .22 : .16 }}>
+      <title>{`${graph.rows.find(r => r.id === link.source)?.label} → ${graph.rows.find(r => r.id === link.target)?.label}: ${formatUSD(link.value)}`}</title>
     </path>)}
-    {graph.nodes.map(node => {
-      const subtotal = node.role === "subtotal";
-      const lines = subtotal ? [node.label] : wrapFlowLabel(node.label);
-      const top = node.labelY - 13;
-      return <g key={node.id} tabIndex={0} role="button" aria-label={`${node.label}: ${formatUSD(node.value)}. ${node.basis}. Select for details.`}
-        onMouseEnter={() => inspect(node)} onFocus={() => inspect(node)} onClick={() => inspect(node)}
-        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(node); } }}
-        className="income-flow-node" data-active={active === node.id}>
-        <rect className="income-flow-node-hit" x={2} y={top - 4} width={graph.width - 4} height={node.y + node.height - top + 8} rx={4} />
-        <rect x={node.x} y={node.y} width={node.width} height={node.height} fill={colors[node.role]} rx={2} />
-        <text x={node.labelX} y={node.labelY} textAnchor={node.anchor} className={`income-flow-label income-flow-label-halo ${subtotal ? "income-flow-label-main" : ""}`}>
-          {lines.map((line, i) => <tspan key={i} x={node.labelX} dy={i ? 14 : 0}>{line}</tspan>)}
-          <tspan x={node.labelX} dy={subtotal ? 20 : 17} className={subtotal ? "income-flow-total" : "income-flow-amount"}>{formatCompactUSD(node.value)}</tspan>
+    {graph.rows.map((row, i) => {
+      const subtotal = row.role === "subtotal";
+      const centre = row.y + row.height / 2;
+      const firstLine = centre + 4 - (row.lines.length - 1) * 7;
+      const sign = subtotal ? "" : row.role === "income" ? "+" : "−";
+      return <g key={row.id} tabIndex={0} role="button" className={`income-flow-node income-flow-row-${row.role}`} data-active={active === row.id}
+        aria-label={`${row.label}: ${subtotal ? "" : row.role === "income" ? "adds " : "subtracts "}${formatUSD(row.value)}. ${row.basis === "derived" ? "Calculated" : "Reported"}. Select for details.`}
+        onMouseEnter={() => inspect(row)} onFocus={() => inspect(row)} onClick={() => inspect(row)}
+        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(row); } }}>
+        <rect className="income-flow-node-hit" x={0} y={row.top} width={graph.width} height={row.rowHeight} rx={6} />
+        {subtotal && i > 0 && <line x1={0} x2={graph.text} y1={row.top + .5} y2={row.top + .5} className="income-flow-rule" />}
+        <text y={firstLine} className={`income-flow-label ${subtotal ? "income-flow-label-main" : ""}`}>
+          {row.lines.map((line, j) => <tspan key={j} x={subtotal ? 0 : 12} dy={j ? 14 : 0}>{line}</tspan>)}
         </text>
+        <text x={graph.text} y={centre + 4} textAnchor="end" className={subtotal ? "income-flow-value-main" : "income-flow-amount"}>{sign}{formatCompactUSD(row.value)}</text>
+        <path d={`M ${row.barX} ${row.y} h ${row.barLength - 2} q 2 0 2 2 v ${row.height - 4} q 0 2 -2 2 h ${-(row.barLength - 2)} Z`} fill={colors[row.role]} />
       </g>;
     })}
   </svg>;
@@ -141,9 +116,6 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
   const available = period?.status === "available" ? period : null;
   const inspect = inspected ?? (available ? available.stages[available.stages.length - 1] : null);
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
-  // Too narrow for the wide flow (beside the financials card): switch to the top-to-bottom
-  // layout rather than scroll sideways. Unmeasured renders keep the wide layout.
-  const compact = chartWidth > 0 && (available?.mode === "sankey" ? chartWidth < wideFlowWidth(available) : chartWidth < 850);
   return <>
     <header className="income-flow-header">
       <div className="income-flow-heading">
@@ -168,10 +140,9 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
         </div>
         <p className="income-flow-margin">Net margin <strong>{formatPct(available.net_margin)}</strong></p>
       </div>
-      <div className="income-flow-chart" ref={chartRef}>
+      <div className={`income-flow-chart ${view === "flow" && available.mode === "sankey" ? "income-flow-chart-ledger" : ""}`} ref={chartRef}>
         {view === "table" ? <IncomeBreakdown period={available} /> : available.mode === "sankey"
-          ? compact ? <CompactIncomeSankey key={available.fiscal_year} period={available} width={chartWidth} onInspect={setInspected} />
-            : <IncomeSankey key={available.fiscal_year} period={available} onInspect={setInspected} />
+          ? <IncomeFlowLedger key={available.fiscal_year} period={available} width={chartWidth} onInspect={setInspected} />
           : <><p className="income-flow-notice">Loss-making period. A signed earnings bridge shows costs and losses across zero.</p><SignedIncomeBridge period={available} width={chartWidth} onInspect={setInspected} /></>}
       </div>
       {view === "flow" && inspect && <div className="income-flow-inspector" aria-live="polite" aria-atomic="true">
@@ -179,12 +150,12 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
         <p>{inspect.basis === "derived" ? "Calculated" : "Reported"}. {inspect.detail}</p>
       </div>}
       <footer className="income-flow-footer">
-        <span className="income-flow-hint">USD. Hover, focus or tap a figure to inspect.{!compact && <span className="income-flow-scroll-hint"> Scroll sideways to follow the full flow.</span>}</span>
+        <span className="income-flow-hint">USD. Hover, focus or tap a figure to inspect.</span>
         <details className="income-flow-notes">
           <summary>Sources & accounting notes{available.warnings.length > 0 ? ` (${available.warnings.length} notices)` : ""}</summary>
           <div className="income-flow-notes-body">
             <p>Annual period: {available.period_start} to {available.period_end}. {available.net_income_basis}</p>
-            <p>{available.mode === "sankey" ? "Ribbon width represents USD. Offsetting costs and income are netted in the flow; the breakdown preserves each adjustment." : "Bars show the running earnings balance. Costs reduce it; benefits increase it."}</p>
+            <p>{available.mode === "sankey" ? "Bar length represents USD on one scale from a shared zero line. Offsetting costs and income are netted in the flow; the breakdown preserves each adjustment." : "Bars show the running earnings balance. Costs reduce it; benefits increase it."}</p>
             {inspect && <p>Selected figure: {inspect.label}. {inspect.evidence.map(s => `${s.concept ?? s.source}${s.accession_number ? ` (${s.accession_number})` : ""}`).join("; ")}</p>}
             {available.warnings.map((warning, i) => <p key={i}>{warning}</p>)}
           </div>
