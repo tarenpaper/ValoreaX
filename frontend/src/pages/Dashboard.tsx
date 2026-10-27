@@ -97,14 +97,13 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
   </div>;
 
   // The financials page answers "what is it worth?" first, then shows the figures and the
-  // statements behind it. The company bar names the company, so no name card repeats it.
+  // statements behind it. The company bar names the company, so no name card repeats it. The
+  // income flow takes the full width so its Sankey has room, with the statements table below.
   if (focus === "financials") return <div className="space-y-7">
     <ValuationPanel ticker={ticker} />
     {summary ? <CompanyHeader summary={summary} identity={false} /> : header(false)}
-    <div className="grid items-start gap-6 xl:grid-cols-2">
-      <FinancialTable metrics={metrics} className="min-w-0" />
-      <IncomeFlowPanel ticker={ticker} />
-    </div>
+    <IncomeFlowPanel ticker={ticker} />
+    <FinancialTable metrics={metrics} className="min-w-0" />
   </div>;
 
   const analystProvider = meta?.analyst_provider ?? null;
