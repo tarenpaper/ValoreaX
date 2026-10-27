@@ -13,7 +13,7 @@ colors:
   outline: "#92938F"
   outline-variant: "#E2E0D8"
   ink: "#111827"
-  ledger-teal: "#0D9488"
+  ledger-teal: "#0F766E"
   on-primary: "#FFFFFF"
   benchmark-blue: "#2563EB"
   filing-amber: "#B45309"
@@ -269,6 +269,7 @@ SVG line charts with rounded axis ticks and month labels, a hover crosshair, and
 
 ### Do:
 - **Do** set every comparable figure in JetBrains Mono with tabular numerals.
+- **Do** keep all text at 11px or larger, and teal text on Ledger Teal's light value (`ledger-teal`, 5.47:1 on white) so it clears WCAG AA.
 - **Do** keep Ledger Teal as the only resting accent and use red, amber, and blue strictly for their meanings.
 - **Do** nest radii: panel 24px, card 16px, control 12px, chip full.
 - **Do** mark estimated, sample, or unverified content with Caution amber or a dashed outline.

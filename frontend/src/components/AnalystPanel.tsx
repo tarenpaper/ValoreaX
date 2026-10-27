@@ -62,18 +62,19 @@ export default function AnalystPanel({
 
   return (
     <TerminalPanel
-      title="ANALYST CONSENSUS"
+      title="Analyst consensus"
       className={className}
       bodyClassName="p-4 flex-1 flex flex-col min-h-0 gap-3"
       action={
         <div className="flex items-center gap-2">
           {consensus && (
-            <span className="rounded-sm border border-outline-variant bg-surface px-1 py-0.5 font-data-sm text-[9px] text-on-surface-variant">
-              N={consensus.analyst_count}
+            <span className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] text-on-surface-variant">
+              {consensus.analyst_count} analyst{consensus.analyst_count === 1 ? "" : "s"}
             </span>
           )}
           <button
             onClick={ingest}
+            aria-label={canIngest ? "Fetch analyst ratings" : "Analyst ratings unavailable: no provider enabled"}
             disabled={!canIngest || ingesting}
             title={
               canIngest
@@ -92,7 +93,7 @@ export default function AnalystPanel({
         <Spinner label="Loading coverage…" />
       ) : !consensus ? (
         <p className="grid flex-1 place-items-center text-center font-data-sm text-data-sm text-on-surface-variant">
-          {canIngest ? "No coverage yet — use ↓ to fetch analyst ratings." : "No analyst provider enabled."}
+          {canIngest ? "No coverage yet. Use the download button above to fetch analyst ratings." : "No analyst provider enabled."}
         </p>
       ) : (
         <>
@@ -111,12 +112,12 @@ export default function AnalystPanel({
 
           {/* Institution list */}
           <div className="min-h-0 flex-1 overflow-y-auto rounded-sm border border-outline-variant bg-surface">
-            <table className="w-full text-left font-data-tabular text-[10px]">
-              <thead className="sticky top-0 bg-surface-container font-label-caps text-[9px] text-on-surface-variant">
+            <table className="w-full text-left font-data-tabular text-[11px]">
+              <thead className="sticky top-0 bg-surface-container font-label-caps text-[11px] text-on-surface-variant">
                 <tr>
                   <th className="border-b border-outline-variant px-2 py-1 font-normal">FIRM</th>
                   <th className="border-b border-outline-variant px-2 py-1 text-right font-normal">TARGET</th>
-                  <th className="border-b border-outline-variant px-2 py-1 text-center font-normal">CHG</th>
+                  <th className="border-b border-outline-variant px-2 py-1 text-center font-normal">CHANGE</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/50 text-on-surface">
@@ -131,11 +132,11 @@ export default function AnalystPanel({
                     </td>
                     <td className="px-2 py-1.5 text-center">
                       {r.action === "upgrade" ? (
-                        <Icon name="arrow_upward" className="text-[10px] text-primary" size="xs" />
+                        <><Icon name="arrow_upward" className="text-primary" size="xs" /><span className="sr-only">Upgrade</span></>
                       ) : r.action === "downgrade" ? (
-                        <Icon name="arrow_downward" className="text-[10px] text-error" size="xs" />
+                        <><Icon name="arrow_downward" className="text-error" size="xs" /><span className="sr-only">Downgrade</span></>
                       ) : (
-                        <span className="text-on-surface-variant">–</span>
+                        <span className="text-on-surface-variant" aria-label="No change">—</span>
                       )}
                     </td>
                   </tr>
@@ -169,7 +170,7 @@ function Distribution({ consensus }: { consensus: AnalystConsensus }) {
         {d.hold > 0 && <div className="bg-outline-variant" style={{ width: `${(d.hold / total) * 100}%` }} />}
         {sell > 0 && <div className="bg-error/80" style={{ width: `${(sell / total) * 100}%` }} />}
       </div>
-      <div className="mt-1 flex justify-between font-data-sm text-[9px] text-on-surface-variant">
+      <div className="mt-1 flex justify-between font-data-sm text-[11px] text-on-surface-variant">
         <span>{buy} BUY</span>
         <span>{d.hold} HOLD</span>
         <span>{sell} SELL</span>
@@ -189,7 +190,7 @@ function TargetRange({ consensus }: { consensus: AnalystConsensus }) {
 
   return (
     <div>
-      <div className="mb-2 font-label-caps text-label-caps uppercase text-on-surface-variant">
+      <div className="mb-4 font-label-caps text-label-caps uppercase text-on-surface-variant">
         Price target range
       </div>
       <div className="relative flex h-6 items-center">
@@ -197,26 +198,26 @@ function TargetRange({ consensus }: { consensus: AnalystConsensus }) {
         <div className="absolute h-1 bg-outline-variant" style={{ left: `${pct(low)}%`, right: `${100 - pct(high)}%` }} />
         {price !== null && (
           <div
-            className="absolute z-10 h-4 w-1 bg-primary shadow-[0_0_4px_rgba(56,225,198,0.6)]"
+            className="absolute z-10 h-4 w-1 rounded-full bg-primary"
             style={{ left: `${pct(price)}%` }}
             title={`Current: ${formatPrice(price)}`}
           />
         )}
-        <span className="absolute -top-3 font-data-tabular text-[9px] text-on-surface-variant" style={{ left: `${pct(low)}%` }}>
+        <span className="absolute -top-3 font-data-tabular text-[11px] text-on-surface-variant" style={{ left: `${pct(low)}%` }}>
           {formatPrice(low)}
         </span>
         {mid !== null && (
-          <span className="absolute -top-3 -translate-x-1/2 font-data-tabular text-[9px] text-primary" style={{ left: `${pct(mid)}%` }}>
+          <span className="absolute -top-3 -translate-x-1/2 font-data-tabular text-[11px] text-primary" style={{ left: `${pct(mid)}%` }}>
             {formatPrice(mid)}
           </span>
         )}
-        <span className="absolute -top-3 -translate-x-full font-data-tabular text-[9px] text-on-surface-variant" style={{ left: `${pct(high)}%` }}>
+        <span className="absolute -top-3 -translate-x-full font-data-tabular text-[11px] text-on-surface-variant" style={{ left: `${pct(high)}%` }}>
           {formatPrice(high)}
         </span>
       </div>
       {consensus.implied_upside !== null && (
         <div className="mt-1 text-right font-data-sm text-data-sm text-on-surface">
-          Implied Upside:{" "}
+          Implied upside:{" "}
           <span className={consensus.implied_upside >= 0 ? "text-primary" : "text-error"}>
             {consensus.implied_upside >= 0 ? "+" : ""}
             {formatPct(consensus.implied_upside)}

@@ -7,10 +7,10 @@ import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
 // Short display labels for the engine's component names.
 const FACTOR_LABEL: Record<string, string> = {
   valuation: "Valuation",
-  catalyst_outcome: "Catalyst Path",
-  exclusivity_runway: "Patent Cliff",
-  financial_health: "Financial Health",
-  analyst_consensus: "Analyst Cons.",
+  catalyst_outcome: "Catalyst path",
+  exclusivity_runway: "Patent cliff",
+  financial_health: "Financial health",
+  analyst_consensus: "Analysts",
   abnormal_return: "Momentum",
   news_sentiment: "News",
 };
@@ -94,7 +94,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
 
   return (
     <TerminalPanel
-      title="SIGNAL VERDICT"
+      title="Signal verdict"
       className={className}
       bodyClassName="p-4 flex-1 flex flex-col min-h-0"
       action={
@@ -102,6 +102,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
           onClick={() => run(true)}
           disabled={busy}
           title="Re-run and save this signal"
+          aria-label="Re-run and save this signal"
           className="text-on-surface-variant hover:text-primary disabled:opacity-40"
         >
           <Icon name={busy ? "progress_activity" : "refresh"} size="sm" className={busy ? "animate-spin" : ""} />
@@ -133,7 +134,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
                 {result.score.toFixed(1)}
               </div>
               <div className="font-data-sm text-data-sm text-on-surface-variant">
-                Conf: {(result.confidence * 100).toFixed(0)}%
+                {(result.confidence * 100).toFixed(0)}% confidence
               </div>
             </div>
           </div>
@@ -151,7 +152,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
                   <div className="w-1/3 truncate font-data-sm text-data-sm text-on-surface">
                     {FACTOR_LABEL[comp.name] ?? comp.name}
                     {comp.basis && BASIS_LABEL[comp.basis] && (
-                      <span className="ml-1 text-[9px] text-on-surface-variant">
+                      <span className="ml-1 text-[11px] text-on-surface-variant">
                         {BASIS_LABEL[comp.basis]}
                       </span>
                     )}
@@ -164,7 +165,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
                     />
                   </div>
                   <div
-                    className={`w-9 text-right font-data-tabular text-[10px] ${pos ? "text-primary" : "text-error"}`}
+                    className={`w-9 text-right font-data-tabular text-[11px] ${pos ? "text-primary" : "text-error"}`}
                   >
                     {pos ? "+" : ""}
                     {comp.contribution.toFixed(1)}
@@ -181,12 +182,12 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
             {/* A missing factor is not a neutral one, so say which are absent and why. */}
             {result.skipped?.length > 0 && (
               <details className="mt-2 border-t border-outline-variant pt-2">
-                <summary className="cursor-pointer font-data-sm text-[10px] text-on-surface-variant">
+                <summary className="cursor-pointer font-data-sm text-[11px] text-on-surface-variant">
                   {result.skipped.length} factor{result.skipped.length === 1 ? "" : "s"} not scored
                 </summary>
                 <ul className="mt-1.5 space-y-1">
                   {result.skipped.map((entry) => (
-                    <li key={entry.name} className="font-data-sm text-[10px] text-on-surface-variant">
+                    <li key={entry.name} className="font-data-sm text-[11px] text-on-surface-variant">
                       <span className="text-on-surface">
                         {FACTOR_LABEL[entry.name] ?? entry.name}
                       </span>{" "}
@@ -200,7 +201,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
             {result.warnings?.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {result.warnings.map((warning) => (
-                  <li key={warning} className="font-data-sm text-[10px] text-caution">
+                  <li key={warning} className="font-data-sm text-[11px] text-caution">
                     {warning}
                   </li>
                 ))}

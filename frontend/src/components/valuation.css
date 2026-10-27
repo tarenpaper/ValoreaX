@@ -11,7 +11,7 @@
 .valuation-view-switch { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgb(var(--color-surface-container)); }
 .valuation-view-switch button { flex: 1; padding: 10px 8px; border-radius: 9px; font-size: 12px; font-weight: 500; color: rgb(var(--color-on-surface-variant)); }
 .valuation-view-switch button[aria-pressed="true"] { color: rgb(var(--color-on-surface)); background: rgb(var(--color-surface)); box-shadow: 0 1px 4px rgb(0 0 0 / .06); }
-.valuation-view-switch button span { margin-left: 4px; font-size: 10px; color: rgb(var(--color-primary)); }
+.valuation-view-switch button span { margin-left: 4px; font-size: 11px; color: rgb(var(--color-primary)); }
 .valuation-breakdown-switch { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid rgb(var(--color-outline-variant)); border-radius: 10px; background: rgb(var(--color-surface-container-low)); }
 .valuation-breakdown-switch button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 7px; color: rgb(var(--color-on-surface-variant)); font-size: 11px; font-weight: 600; }
 .valuation-breakdown-switch button[aria-pressed="true"] { background: rgb(var(--color-surface)); color: rgb(var(--color-on-surface)); box-shadow: 0 1px 3px rgb(0 0 0 / .07); }
@@ -46,7 +46,7 @@
 .valuation-asset-toggle { display: block; width: 100%; text-align: left; padding: 16px; transition: background .15s ease; }
 .valuation-asset-toggle:hover { background: rgb(var(--color-surface-container-low)); }
 .valuation-asset-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.valuation-asset-stats > span > span { display: block; font-size: 10px; color: rgb(var(--color-on-surface-variant)); }
+.valuation-asset-stats > span > span { display: block; font-size: 11px; color: rgb(var(--color-on-surface-variant)); }
 .valuation-asset-stats strong { display: block; margin-top: 4px; font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 500; }
 .valuation-disclosure { border: 1px solid rgb(var(--color-outline-variant)); border-radius: 12px; padding: 14px; overflow-wrap: anywhere; }
 .valuation-disclosure summary { cursor: pointer; font-size: 12px; font-weight: 500; }

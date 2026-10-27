@@ -101,7 +101,7 @@ export function IncomeBreakdown({ period }: { period: IncomeFlowPeriod }) {
         <td className="whitespace-nowrap px-5 py-3 text-right font-mono">{!row.subtotal && row.item.value < 0 ? "+" : ""}{formatUSD(row.subtotal ? row.item.value : -row.item.value)}</td>
         <td className="max-w-[340px] px-5 py-3 text-on-surface-variant"><span className={row.item.basis === "derived" ? "text-secondary" : "text-primary"}>{row.item.basis === "derived" ? "Calculated" : "Reported"}</span>
           <p className="mt-1 font-normal">{row.item.detail}</p>
-          {row.item.evidence.map((source, j) => <p key={j} className="mt-1 break-words font-normal text-[10px]">{source.concept}<br />{source.accession_number ?? source.source}</p>)}
+          {row.item.evidence.map((source, j) => <p key={j} className="mt-1 break-words font-normal text-[11px]">{source.concept}<br />{source.accession_number ?? source.source}</p>)}
         </td>
       </tr>)}</tbody>
     </table>

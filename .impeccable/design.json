@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-27T05:12:43+00:00",
+  "generatedAt": "2026-10-27T05:20:08+00:00",
   "title": "Design System: ValoreaX",
   "extensions": {
     "colorMeta": {
@@ -172,16 +172,16 @@
       "ledger-teal": {
         "role": "primary",
         "displayName": "Ledger Teal",
-        "canonical": "#0D9488",
+        "canonical": "#0F766E",
         "tonalRamp": [
-          "#103C38",
-          "#177068",
-          "#18A99C",
-          "#15E6D4",
-          "#4FE7D9",
-          "#88E8DF",
-          "#BDEEE9",
-          "#ECF9F7"
+          "#123B37",
+          "#1A6D66",
+          "#1EA399",
+          "#1DDECF",
+          "#55E1D6",
+          "#8CE4DD",
+          "#BEECE8",
+          "#ECF8F7"
         ]
       },
       "on-primary": {
@@ -545,6 +545,7 @@
     ],
     "dos": [
       "**Do** set every comparable figure in JetBrains Mono with tabular numerals.",
+      "**Do** keep all text at 11px or larger, and teal text on Ledger Teal's light value (`ledger-teal`, 5.47:1 on white) so it clears WCAG AA.",
       "**Do** keep Ledger Teal as the only resting accent and use red, amber, and blue strictly for their meanings.",
       "**Do** nest radii: panel 24px, card 16px, control 12px, chip full.",
       "**Do** mark estimated, sample, or unverified content with Caution amber or a dashed outline.",

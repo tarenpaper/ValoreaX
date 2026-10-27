@@ -18,9 +18,10 @@
   --color-on-background: 27 27 29;
   --color-outline: 146 147 143;
   --color-outline-variant: 226 224 216;
-  --color-primary: 13 148 136;
+  /* Teal-700: white text on it and teal text on every light surface clear WCAG AA. */
+  --color-primary: 15 118 110;
   --color-primary-container: 20 27 43;
-  --color-primary-fixed-dim: 13 148 136;
+  --color-primary-fixed-dim: 15 118 110;
   --color-on-primary: 255 255 255;
   --color-on-primary-container: 255 255 255;
   --color-secondary: 37 99 235;
@@ -37,7 +38,7 @@
   --color-edge: 226 224 216;
   --color-muted: 107 114 128;
   --color-accent: 37 99 235;
-  --color-long: 13 148 136;
+  --color-long: 15 118 110;
   --color-short: 185 28 28;
   --color-watch: 161 98 7;
 }
@@ -97,6 +98,10 @@ body {
   font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: "tnum" 1; /* tabular numerals for financial columns */
 }
+
+/* Browser-drawn surfaces take the palette too. */
+::selection { background: rgb(var(--color-primary) / .2); color: rgb(var(--color-on-surface)); }
+input, textarea { caret-color: rgb(var(--color-primary)); }
 
 /* Elevated panel surface (one step above the body). */
 .terminal-panel {

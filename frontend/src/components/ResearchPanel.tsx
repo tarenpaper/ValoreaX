@@ -53,8 +53,7 @@ export default function ResearchPanel({ ticker, revision = 0, discountRate = nul
   return <section className="min-w-0 rounded-3xl border border-outline-variant/60 bg-surface p-5 sm:p-6" aria-labelledby={`research-heading-${citationKey}`}>
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <div className="flex items-center gap-2 text-xs font-medium text-primary"><Icon name="auto_awesome" size="sm" /><span>Research assistant</span></div>
-        <h2 id={`research-heading-${citationKey}`} className="mt-2 font-editorial text-2xl leading-tight text-on-surface">{clinical ? "Plutus clinical insights" : "Ask Plutus"}</h2>
+        <h2 id={`research-heading-${citationKey}`} className="flex items-center gap-2 font-editorial text-2xl leading-tight text-on-surface"><Icon name="auto_awesome" size="base" className="text-primary" />{clinical ? "Plutus clinical insights" : "Ask Plutus"}</h2>
         <p className="mt-1 text-sm leading-relaxed text-on-surface-variant">{clinical ? "Explore trial results, design, and open questions." : "Explore the evidence behind this company’s outlook."}</p>
       </div>
       <span className="rounded-full border border-outline-variant px-2.5 py-1 text-xs text-on-surface-variant">Gemini</span>

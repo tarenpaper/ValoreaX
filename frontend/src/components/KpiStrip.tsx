@@ -6,7 +6,7 @@ import { nextCatalyst, type CompanySnapshot } from "./companySnapshot";
 
 export type KpiDestination = "financials" | "clinical" | "news" | "backtest";
 
-const SIGNAL_LABEL = { long: "Long", short: "Short", watchlist: "Watch" } as const;
+const SIGNAL_LABEL = { long: "Long", short: "Short", watchlist: "Watchlist" } as const;
 
 function daysUntil(date: string) {
   return Math.round((new Date(`${date}T00:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000);
@@ -51,22 +51,23 @@ export default function KpiStrip({ snapshot, valuation, signal, onOpen }: {
     : tone.bullish > tone.bearish * 1.5 ? "Positive" : tone.bearish > tone.bullish * 1.5 ? "Negative" : "Mixed";
   const multiple = valuation ? (valuation.valuation_method === "dcf" ? valuation.price_to_value : valuation.price_to_sotp) : null;
 
-  return <div className="kpi-strip grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" aria-label="Key figures">
-    <KpiCard label="Modeled value" open="Valuation" onOpen={() => onOpen("financials")}
+  // Five cards: two per row on phones (the last spans both), three over two on tablets, one row on desktop.
+  const top = "md:col-span-2 xl:col-span-1", bottom = "md:col-span-3 xl:col-span-1";
+  return <div className="kpi-strip grid grid-cols-2 gap-3 md:grid-cols-6 xl:grid-cols-5" aria-label="Key figures">
+    <KpiCard label="Modeled value" open="Valuation" onOpen={() => onOpen("financials")} className={top}
       value={valuation ? formatPrice(valuation.value_per_share) : "…"}
       sub={!valuation ? "Building the model" : multiple != null ? `${multiple.toFixed(2)}× price to value · close ${formatPrice(valuation.current_price)}` : "Per share, before a price comparison"} />
-    <KpiCard label="Next catalyst" open="Pipeline" onOpen={() => onOpen("clinical")}
+    <KpiCard label="Next catalyst" open="Pipeline" onOpen={() => onOpen("clinical")} className={top}
       value={loading ? "…" : catalyst ? `${daysUntil(catalyst.expected_date!)} days` : "None"}
       sub={loading ? "Loading" : catalyst ? `${catalyst.drug_program}${catalyst.trial_phase ? ` · ${catalyst.trial_phase}` : ""} · ${catalyst.expected_date}` : snapshot.catalysts == null ? "Catalysts unavailable" : "No upcoming readouts on file"} />
-    <KpiCard label={funding?.label ?? "Funding"} open="Financials" onOpen={() => onOpen("financials")}
+    <KpiCard label={funding?.label ?? "Funding"} open="Financials" onOpen={() => onOpen("financials")} className={top}
       value={loading ? "…" : funding?.value ?? "No data"}
       sub={loading ? "Loading" : profile?.stage_label ?? "Stage unavailable"} />
-    <KpiCard label="News tone" open="News" onOpen={() => onOpen("news")}
+    <KpiCard label="News tone" open="News" onOpen={() => onOpen("news")} className={bottom}
       tone={toneLabel === "Positive" ? "text-primary" : toneLabel === "Negative" ? "text-error" : ""}
       value={loading ? "…" : toneLabel ?? "Unavailable"}
       sub={loading ? "Loading" : tone && tone.total > 0 ? `${tone.bullish} positive · ${tone.bearish} negative · ${tone.total} stories` : "Ingest news on the News page"} />
-    {/* Five cards leave the last alone in a two-column row, so it takes the full row there. */}
-    <KpiCard label="Signal" open="Backtest" onOpen={() => onOpen("backtest")} className="col-span-2 md:col-span-1"
+    <KpiCard label="Signal" open="Backtest" onOpen={() => onOpen("backtest")} className={`col-span-2 ${bottom}`}
       tone={signal?.signal === "long" ? "text-primary" : signal?.signal === "short" ? "text-error" : ""}
       value={signal ? SIGNAL_LABEL[signal.signal] : "…"}
       sub={signal ? `Score ${signal.score.toFixed(1)} · ${formatPct(signal.confidence, 0)} confidence` : "Scoring inputs"} />

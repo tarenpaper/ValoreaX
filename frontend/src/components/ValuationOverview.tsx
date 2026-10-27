@@ -53,7 +53,7 @@ export default function ValuationOverview({ result, busy }: { result: ValuationR
     </div> : <div className="valuation-bridge">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-semibold">How the total is built</h3><span className="text-[11px] text-on-surface-variant">Company value (USD)</span></div>
       <dl className="space-y-3">{parts.map(part => <div key={part.label} className="valuation-bridge-row">
-        <dt><span className="block text-xs font-medium">{part.label}</span><span className="mt-1 block text-[10px] text-on-surface-variant">{part.note}</span></dt>
+        <dt><span className="block text-xs font-medium">{part.label}</span><span className="mt-1 block text-[11px] text-on-surface-variant">{part.note}</span></dt>
         <dd className="valuation-bridge-bar" aria-hidden="true"><span className={part.amount != null && part.amount < 0 ? "bg-caution" : part.label === "Additional pipeline estimate" ? "bg-secondary" : "bg-primary"} style={{ width: `${Math.abs(part.amount ?? 0) / scale * 100}%` }} /></dd>
         <dd className="text-right font-mono text-xs" title={formatUSD(part.amount)}>{part.amount == null ? "—" : `${part.amount > 0 ? "+" : part.amount < 0 ? "−" : ""}${formatCompactUSD(Math.abs(part.amount))}`}</dd>
       </div>)}</dl>
