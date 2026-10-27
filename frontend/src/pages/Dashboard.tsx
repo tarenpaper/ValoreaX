@@ -94,16 +94,14 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
         <div className="min-w-0 xl:col-span-7">
           <ValuationPanel ticker={ticker} className="min-h-[440px]" onChange={(rate, assumptions) => { setValuationDiscountRate(rate); setDcfAssumptions(assumptions); setValuationRevision(value => value + 1); }} />
         </div>
-        <div className="min-w-0 xl:col-span-5">
+        <div className="min-w-0 space-y-6 xl:col-span-5">
           <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} dcfAssumptions={dcfAssumptions} />
+          <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
+          <CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[300px]" />
+          <SignalPanel ticker={ticker} />
         </div>
       </div>
       {financials}
-      <div className="grid items-start gap-6 xl:grid-cols-3">
-        <div className="min-w-0"><AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" /></div>
-        <div className="min-w-0"><CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[300px]" /></div>
-        <div className="min-w-0"><SignalPanel ticker={ticker} /></div>
-      </div>
     </div>
   );
 }

@@ -6,9 +6,8 @@ nodes with a mouse, keyboard or touch, and switch to an exact-dollar breakdown t
 The diagram uses compact M/B/T amounts; details and tables use comma-separated dollars.
 It supports light and dark themes.
 
-The card sits beside the financials card on the dashboard (a full-width row under the
-valuation and research panels) and on the valuation tab (under the valuation panel); the
-two stack below the `xl` breakpoint. When the card is narrower than the wide diagram needs,
+The card sits beside the financials card in a full-width row below everything else, on
+both the dashboard and the valuation tab; the two stack below the `xl` breakpoint. When the card is narrower than the wide diagram needs,
 the flow switches to a compact top-to-bottom layout at the card's measured width: each
 subtotal is a horizontal bar, each cost drops straight down from its own slice into a
 labelled row, and widths stay exact. Loss-making periods likewise put each bridge label
