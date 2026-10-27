@@ -1,0 +1,563 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-27T05:12:43+00:00",
+  "title": "Design System: ValoreaX",
+  "extensions": {
+    "colorMeta": {
+      "notebook-cream": {
+        "role": "neutral",
+        "displayName": "Notebook Cream",
+        "canonical": "#FAF9F6",
+        "tonalRamp": [
+          "#2E2A1F",
+          "#534B34",
+          "#796D48",
+          "#A1905A",
+          "#B5A881",
+          "#C8C0A8",
+          "#DDD9CD",
+          "#F4F3F0"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7E7E7E",
+          "#9B9B9B",
+          "#B8B8B8",
+          "#D5D5D5",
+          "#F2F2F2"
+        ]
+      },
+      "surface-container-low": {
+        "role": "neutral",
+        "displayName": "Container Low",
+        "canonical": "#F8F7F4",
+        "tonalRamp": [
+          "#2C2920",
+          "#4F4938",
+          "#746A4D",
+          "#998C62",
+          "#AFA587",
+          "#C5BEAB",
+          "#DCD8CF",
+          "#F4F3F1"
+        ]
+      },
+      "surface-container": {
+        "role": "neutral",
+        "displayName": "Container",
+        "canonical": "#F4F3EF",
+        "tonalRamp": [
+          "#2B2921",
+          "#4D493A",
+          "#706A51",
+          "#958C67",
+          "#ACA58A",
+          "#C2BEAD",
+          "#DBD8D0",
+          "#F4F3F1"
+        ]
+      },
+      "surface-container-high": {
+        "role": "neutral",
+        "displayName": "Container High",
+        "canonical": "#F0EFEB",
+        "tonalRamp": [
+          "#2A2823",
+          "#4B483C",
+          "#6D6854",
+          "#90886C",
+          "#A8A38E",
+          "#C0BDB0",
+          "#D9D8D1",
+          "#F3F3F1"
+        ]
+      },
+      "surface-container-highest": {
+        "role": "neutral",
+        "displayName": "Container Highest",
+        "canonical": "#EAE8E2",
+        "tonalRamp": [
+          "#2A2822",
+          "#4C483B",
+          "#6E6753",
+          "#92886A",
+          "#A9A28C",
+          "#C1BDAF",
+          "#DAD7D0",
+          "#F3F3F1"
+        ]
+      },
+      "on-surface": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#1B1B1D",
+        "tonalRamp": [
+          "#252527",
+          "#414145",
+          "#5D5D64",
+          "#797982",
+          "#98989E",
+          "#B6B6BA",
+          "#D4D4D6",
+          "#F2F2F3"
+        ]
+      },
+      "on-surface-variant": {
+        "role": "neutral",
+        "displayName": "Slate Grey",
+        "canonical": "#62646B",
+        "tonalRamp": [
+          "#252627",
+          "#414246",
+          "#5D5E64",
+          "#787B83",
+          "#97999F",
+          "#B5B7BA",
+          "#D4D4D6",
+          "#F2F2F3"
+        ]
+      },
+      "outline": {
+        "role": "neutral",
+        "displayName": "Stone",
+        "canonical": "#92938F",
+        "tonalRamp": [
+          "#262726",
+          "#444442",
+          "#61625F",
+          "#7F807B",
+          "#9C9C99",
+          "#B8B9B7",
+          "#D5D6D5",
+          "#F2F2F2"
+        ]
+      },
+      "outline-variant": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#E2E0D8",
+        "tonalRamp": [
+          "#2A2922",
+          "#4B483C",
+          "#6D6854",
+          "#90896B",
+          "#A8A38E",
+          "#C0BDB0",
+          "#D9D8D1",
+          "#F3F3F1"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111827",
+        "tonalRamp": [
+          "#1C2331",
+          "#2F3C58",
+          "#3F5482",
+          "#4D6CAF",
+          "#778EBE",
+          "#A2B0CE",
+          "#CAD1E1",
+          "#EFF1F5"
+        ]
+      },
+      "ledger-teal": {
+        "role": "primary",
+        "displayName": "Ledger Teal",
+        "canonical": "#0D9488",
+        "tonalRamp": [
+          "#103C38",
+          "#177068",
+          "#18A99C",
+          "#15E6D4",
+          "#4FE7D9",
+          "#88E8DF",
+          "#BDEEE9",
+          "#ECF9F7"
+        ]
+      },
+      "on-primary": {
+        "role": "neutral",
+        "displayName": "On Teal White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7E7E7E",
+          "#9B9B9B",
+          "#B8B8B8",
+          "#D5D5D5",
+          "#F2F2F2"
+        ]
+      },
+      "benchmark-blue": {
+        "role": "secondary",
+        "displayName": "Benchmark Blue",
+        "canonical": "#2563EB",
+        "tonalRamp": [
+          "#101E3C",
+          "#173370",
+          "#1946A8",
+          "#1657E6",
+          "#507FE6",
+          "#89A6E7",
+          "#BDCCED",
+          "#ECF0F9"
+        ]
+      },
+      "filing-amber": {
+        "role": "tertiary",
+        "displayName": "Filing Amber",
+        "canonical": "#B45309",
+        "tonalRamp": [
+          "#3E230F",
+          "#733D13",
+          "#AE5613",
+          "#EF6E0D",
+          "#ED9049",
+          "#EBB185",
+          "#F0D2BB",
+          "#F9F1EB"
+        ]
+      },
+      "caution": {
+        "role": "tertiary",
+        "displayName": "Caution Amber",
+        "canonical": "#A16207",
+        "tonalRamp": [
+          "#3E2B0E",
+          "#744C13",
+          "#AF6F12",
+          "#F0920B",
+          "#EEAA48",
+          "#ECC184",
+          "#F0DABA",
+          "#F9F4EB"
+        ]
+      },
+      "error": {
+        "role": "error",
+        "displayName": "Loss Red",
+        "canonical": "#B91C1C",
+        "tonalRamp": [
+          "#3A1313",
+          "#6B1C1C",
+          "#A02121",
+          "#DA2222",
+          "#DE5858",
+          "#E28E8E",
+          "#EBC0C0",
+          "#F8EDED"
+        ]
+      },
+      "error-container": {
+        "role": "error",
+        "displayName": "Loss Red Wash",
+        "canonical": "#FEE2E2",
+        "tonalRamp": [
+          "#3F0E0E",
+          "#751212",
+          "#B11010",
+          "#F20909",
+          "#EF4646",
+          "#ED8383",
+          "#F0BABA",
+          "#F9EBEB"
+        ]
+      },
+      "dark-background": {
+        "role": "neutral",
+        "displayName": "Deep Slate",
+        "canonical": "#101419",
+        "tonalRamp": [
+          "#20262C",
+          "#38424F",
+          "#4E5E73",
+          "#627B99",
+          "#8799AF",
+          "#ABB7C4",
+          "#CFD4DC",
+          "#F1F2F4"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Slate Panel",
+        "canonical": "#1A2028",
+        "tonalRamp": [
+          "#21252C",
+          "#38424F",
+          "#4E5E73",
+          "#637A98",
+          "#8898AE",
+          "#ACB6C4",
+          "#CFD4DB",
+          "#F1F2F4"
+        ]
+      },
+      "dark-on-surface": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#E8EDF3",
+        "tonalRamp": [
+          "#1E262E",
+          "#334254",
+          "#465E7C",
+          "#567AA5",
+          "#7E98B7",
+          "#A6B6CA",
+          "#CCD4DE",
+          "#F0F2F5"
+        ]
+      },
+      "dark-ledger-teal": {
+        "role": "primary",
+        "displayName": "Ledger Teal (dark)",
+        "canonical": "#62D9C5",
+        "tonalRamp": [
+          "#163631",
+          "#236459",
+          "#2C9583",
+          "#31CAB0",
+          "#64D2BF",
+          "#95DBCF",
+          "#C3E7E1",
+          "#EEF7F5"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display serif",
+        "purpose": "Company names and editorial headlines only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles."
+      },
+      "title": {
+        "displayName": "Panel title",
+        "purpose": "Panel headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanations, notes and table text."
+      },
+      "label": {
+        "displayName": "Label caps",
+        "purpose": "Eyebrows, KPI labels, table headers."
+      },
+      "data": {
+        "displayName": "Data figure",
+        "purpose": "Headline figures in KPI cards and the company bar."
+      },
+      "data-sm": {
+        "displayName": "Data small",
+        "purpose": "Table cells, tickers, dates and inputs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel-rest",
+        "value": "0 2px 12px rgb(30 25 15 / 3%)",
+        "purpose": "Ambient shadow on every panel."
+      },
+      {
+        "name": "control-sm",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "KPI tiles, header buttons and toolbar pills (Tailwind shadow-sm)."
+      },
+      {
+        "name": "interactive-lift",
+        "value": "0 6px 18px -10px rgb(17 24 39 / 35%)",
+        "purpose": "Hovered or focused cards that open another page, with translateY(-2px)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fast",
+        "value": "150ms ease",
+        "purpose": "Background, color and shadow changes on buttons, links, inputs."
+      },
+      {
+        "name": "lift",
+        "value": "180ms ease",
+        "purpose": "KPI card lift and arrow reveal."
+      },
+      {
+        "name": "flash",
+        "value": "300ms ease, held 1.6s",
+        "purpose": "Outline on a Plutus explanation when its chart marker is selected."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "All lifts, flashes and transitions stop under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "sidebar-compact",
+        "value": "900px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink-filled main action for a form, such as running a simulation.",
+      "html": "<button class=\"ds-btn-primary\">Run simulation</button>",
+      "css": ".ds-btn-primary { background: rgb(var(--color-ink)); color: #fff; border: 0; border-radius: 12px; padding: 12px 16px; font: 600 12px/16px 'Plus Jakarta Sans', sans-serif; cursor: pointer; transition: background-color .15s, box-shadow .15s; } .ds-btn-primary:hover { background: #1f2937; } .ds-btn-primary:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; } .ds-btn-primary:disabled { opacity: .5; }"
+    },
+    {
+      "name": "Accent Button",
+      "kind": "button",
+      "refersTo": "button-accent",
+      "description": "Ledger Teal page-level action, such as New Simulation.",
+      "html": "<button class=\"ds-btn-accent\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M3 12a9 9 0 1 0 3-6.7L3 8\"/><path d=\"M3 3v5h5\"/></svg>New Simulation</button>",
+      "css": ".ds-btn-accent { display: inline-flex; align-items: center; gap: 8px; background: rgb(var(--color-primary)); color: rgb(var(--color-on-primary)); border: 0; border-radius: 12px; padding: 8px 12px; font: 500 12px/16px 'Plus Jakarta Sans', sans-serif; cursor: pointer; transition: filter .15s; } .ds-btn-accent:hover { filter: brightness(.94); } .ds-btn-accent:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Hairline-bordered secondary action, such as Export CSV or Edit setup.",
+      "html": "<button class=\"ds-btn-outline\">Export CSV</button>",
+      "css": ".ds-btn-outline { background: rgb(var(--color-surface)); color: rgb(var(--color-on-surface)); border: 1px solid rgb(var(--color-outline-variant)); border-radius: 12px; padding: 8px 12px; font: 500 12px/16px 'Plus Jakarta Sans', sans-serif; cursor: pointer; transition: background-color .15s; } .ds-btn-outline:hover { background: rgb(var(--color-surface-container)); } .ds-btn-outline:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }"
+    },
+    {
+      "name": "Chip Group",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pill toggles for periods, amounts and chart modes; the selected chip fills with Ledger Teal.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\">6M</button><button class=\"ds-chip\" aria-pressed=\"true\">1Y</button><button class=\"ds-chip\">3Y</button></div>",
+      "css": ".ds-chips { display: flex; gap: 6px; } .ds-chip { background: rgb(var(--color-surface-container)); color: rgb(var(--color-on-surface)); border: 0; border-radius: 9999px; padding: 6px 12px; font: 500 12px/16px 'Plus Jakarta Sans', sans-serif; cursor: pointer; transition: background-color .15s, color .15s; } .ds-chip:hover { background: rgb(var(--color-surface-container-high)); } .ds-chip[aria-pressed=true] { background: rgb(var(--color-primary)); color: rgb(var(--color-on-primary)); } .ds-chip:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The white sheet every section sits on.",
+      "html": "<section class=\"ds-panel\"><h3>Portfolio Growth</h3><p>2025-10-27 → 2026-10-26 · 251 shared sessions</p></section>",
+      "css": ".ds-panel { background: rgb(var(--color-surface)); color: rgb(var(--color-on-surface)); border: 1px solid rgb(var(--color-outline-variant) / .5); border-radius: 24px; box-shadow: 0 2px 12px rgb(30 25 15 / 3%); padding: 24px; font-family: 'Plus Jakarta Sans', sans-serif; } .ds-panel h3 { margin: 0; font: 600 17px/26px 'Plus Jakarta Sans', sans-serif; } .ds-panel p { margin: 8px 0 0; font-size: 14px; color: rgb(var(--color-on-surface-variant)); }"
+    },
+    {
+      "name": "KPI Card",
+      "kind": "custom",
+      "refersTo": "kpi-card",
+      "description": "Label, one monospace figure and a line of context; lifts when it opens a page.",
+      "html": "<button class=\"ds-kpi\"><span class=\"ds-kpi-label\">Modeled value <svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></span><span class=\"ds-kpi-value\">$19.57</span><span class=\"ds-kpi-sub\">10.16× price to value · close $198.85</span></button>",
+      "css": ".ds-kpi { display: flex; flex-direction: column; min-width: 200px; text-align: left; background: rgb(var(--color-surface)); color: rgb(var(--color-on-surface)); border: 1px solid rgb(var(--color-outline-variant) / .6); border-radius: 16px; padding: 12px 16px; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; } .ds-kpi:hover, .ds-kpi:focus-visible { transform: translateY(-2px); border-color: rgb(var(--color-primary) / .45); box-shadow: 0 6px 18px -10px rgb(17 24 39 / .35); outline: none; } .ds-kpi-label { display: flex; justify-content: space-between; font: 500 12px/16px 'Plus Jakarta Sans', sans-serif; color: rgb(var(--color-on-surface-variant)); } .ds-kpi-label svg { color: rgb(var(--color-primary)); opacity: 0; transition: opacity .18s; } .ds-kpi:hover .ds-kpi-label svg { opacity: 1; } .ds-kpi-value { margin-top: 8px; font: 500 18px/1.25 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; } .ds-kpi-sub { margin-top: 4px; font-size: 11px; color: rgb(var(--color-on-surface-variant)); } @media (prefers-reduced-motion: reduce) { .ds-kpi, .ds-kpi:hover { transition: none; transform: none; } }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Warm-grey field with monospace entry; the border turns teal on focus.",
+      "html": "<label class=\"ds-field\">Starting investment (USD)<input class=\"ds-input\" value=\"10,000\" /></label>",
+      "css": ".ds-field { display: block; font: 600 12px/16px 'Plus Jakarta Sans', sans-serif; color: rgb(var(--color-on-surface)); } .ds-input { display: block; width: 240px; margin-top: 8px; background: rgb(var(--color-surface-container-low)); color: rgb(var(--color-on-surface)); border: 1px solid rgb(var(--color-outline-variant)); border-radius: 12px; padding: 10px 12px; font: 400 12px/18px 'JetBrains Mono', monospace; transition: border-color .15s; } .ds-input:focus { outline: none; border-color: rgb(var(--color-primary)); }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Full-pill navigation items; the active page sits on the highest warm grey.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" aria-current=\"page\">Dashboard</a><a class=\"ds-nav-item\">Clinical Pipeline</a><a class=\"ds-nav-item\">Backtest</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 4px; width: 216px; padding: 12px; background: rgb(var(--color-surface-container-low)); } .ds-nav-item { border-radius: 9999px; padding: 12px 20px; font: 400 14px/20px 'Plus Jakarta Sans', sans-serif; color: rgb(var(--color-on-surface-variant)); cursor: pointer; transition: background-color .15s; } .ds-nav-item:hover { background: rgb(var(--color-surface-container)); } .ds-nav-item[aria-current=page] { background: rgb(var(--color-surface-container-highest)); color: rgb(var(--color-on-surface)); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }"
+    },
+    {
+      "name": "Company Bar",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "The slim header naming the company in view with its last close and daily change.",
+      "html": "<div class=\"ds-company-bar\"><span class=\"ds-ticker\"><span>NASDAQ:</span>MRNA</span><strong>Moderna, Inc.</strong><span class=\"ds-price\">$198.85</span><span class=\"ds-change\">▼ 0.62%</span></div>",
+      "css": ".ds-company-bar { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 28px; background: rgb(var(--color-surface-container-low) / .9); border-bottom: 1px solid rgb(var(--color-outline-variant) / .5); font-family: 'Plus Jakarta Sans', sans-serif; color: rgb(var(--color-on-surface)); } .ds-ticker { background: rgb(var(--color-surface)); border-radius: 9999px; padding: 4px 12px; font: 600 12px/16px 'JetBrains Mono', monospace; box-shadow: 0 1px 2px rgb(0 0 0 / .05); } .ds-ticker span { color: rgb(var(--color-on-surface-variant)); } .ds-company-bar strong { font-size: 14px; } .ds-price { font: 400 14px 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; } .ds-change { font: 400 12px 'JetBrains Mono', monospace; color: rgb(var(--color-error)); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Terminal",
+    "overview": "ValoreaX has the data density of a research terminal with none of its noise. A full company, from drug-level valuation to trial dates to a backtest, fits on one screen, but it sits on a warm Notebook Cream page inside soft white panels, with one teal accent and figures set in a monospace that lines up. The screen should feel like a calm desk where a careful investor checks numbers, not a trading floor that asks for a decision now.\n\nDensity comes from structure, not decoration: KPI strips, tabular figures, provenance labels, and charts carry the information, while chrome stays quiet. Color is reserved for meaning (up, down, caution, benchmark), so a teal or red figure always says something. Motion is small and responsive: a card lifts two pixels when it can be opened, a chart marker outlines its explanation, a number never animates just to be noticed.\n\nThe system rejects three looks outright: the trading terminal (black screens, neon tickers, flashing red and green, urgency), the generic SaaS admin template with no point of view, and the academic wall of unstyled text with no hierarchy.",
+    "keyCharacteristics": [
+      "Warm cream page, white panels with large soft corners, tone-based separation.",
+      "One accent (Ledger Teal) used for meaning and primary action, never decoration.",
+      "Every comparable figure in JetBrains Mono with tabular numerals.",
+      "Newsreader serif reserved for company names and editorial headlines.",
+      "Light and dark themes share one token set; dark mode is a deep slate, not black."
+    ],
+    "rules": [
+      {
+        "name": "The Meaning-Only Color Rule",
+        "body": "Teal means up, positive, or the primary action; red means down, loss, or error; amber means caution, catalyst, or estimate; blue means the benchmark. A colored figure that carries none of these meanings is a bug.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Teal Rule",
+        "body": "Teal is the only accent at rest on any screen. Other hues appear only when data calls for them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono-for-Figures Rule",
+        "body": "Any number a user might compare (prices, values, percentages, dates, tickers) is set in JetBrains Mono with tabular numerals, so columns line up and changes read at a glance.",
+        "section": "typography"
+      },
+      {
+        "name": "The Serif Is a Name Rule",
+        "body": "Newsreader names things: companies and editorial headlines. It never sets a number, a button, or a label.",
+        "section": "typography"
+      },
+      {
+        "name": "The Whisper Lift Rule",
+        "body": "Surfaces are flat at rest. Only something you can open or pin lifts, and only by 2px.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Nested Radius Rule",
+        "body": "A child's corner is always tighter than its parent's: panel 24px, card 16px, control 12px, pill full.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** set every comparable figure in JetBrains Mono with tabular numerals.",
+      "**Do** keep Ledger Teal as the only resting accent and use red, amber, and blue strictly for their meanings.",
+      "**Do** nest radii: panel 24px, card 16px, control 12px, chip full.",
+      "**Do** mark estimated, sample, or unverified content with Caution amber or a dashed outline.",
+      "**Do** honor `prefers-reduced-motion`: lifts, flashes, and transitions stop.",
+      "**Do** define every color as a token with a dark-mode value; dark mode is deep slate (`dark-background`), never pure black."
+    ],
+    "donts": [
+      "**Don't** build trading-terminal styling: black screens, neon tickers, flashing red and green, or urgency cues.",
+      "**Don't** ship a generic SaaS admin template with stock cards and no point of view.",
+      "**Don't** let a screen become an unstyled wall of text; every block has a label, a figure, or a heading.",
+      "**Don't** animate numbers or charts for attention; motion only responds to the user.",
+      "**Don't** use Newsreader for numbers, buttons, or labels.",
+      "**Don't** add new uses of the legacy tokens (`panel`, `edge`, `muted`, `accent`, `long`, `short`, `watch`); use the surface, outline, and meaning tokens instead."
+    ]
+  }
+}
