@@ -51,7 +51,7 @@ function KpiCard({ label, value, sub, tone = "neutral", pending = false, open, o
 }) {
   return <button type="button" onClick={event => openFrom(event.currentTarget, target, onOpen)} title={`Open ${open}`} data-tone={tone} className={`kpi-card group flex min-w-0 flex-col rounded-2xl border px-4 py-3 text-left ${className}`}>
     <span className="flex items-center justify-between gap-2 whitespace-nowrap text-xs font-medium text-on-surface-variant">
-      <span className="flex min-w-0 items-center gap-1.5 truncate">{tone !== "neutral" && <span className="kpi-card-dot" aria-hidden="true" />}{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
       <span className="kpi-card-open flex shrink-0" aria-hidden="true"><Icon name="arrow_forward" size="xs" /></span>
       <span className="sr-only">, open {open}</span>
     </span>
