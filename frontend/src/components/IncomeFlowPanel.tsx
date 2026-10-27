@@ -156,8 +156,10 @@ export function IncomeBreakdown({ period }: { period: IncomeFlowPeriod }) {
 
 export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
   const [year, setYear] = useState<number | null>(null);
-  const [view, setView] = useState<"sankey" | "waterfall" | "table">("sankey");
+  const [chosenView, setView] = useState<"sankey" | "waterfall" | "table" | null>(null);
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
+  // A column too narrow for the Sankey's labels opens on the waterfall; the Sankey stays one click away.
+  const view = chosenView ?? (chartWidth > 0 && chartWidth < SANKEY_MIN_WIDTH ? "waterfall" : "sankey");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const period = data.periods.find(p => p.fiscal_year === year) ?? data.periods[0];
   const available = period?.status === "available" ? period : null;

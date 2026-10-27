@@ -56,8 +56,8 @@ function KpiCard({ label, value, sub, tone = "neutral", pending = false, open, o
       <span className="sr-only">, open {open}</span>
     </span>
     {pending
-      ? <span className="mt-2 font-mono text-lg leading-tight" aria-label="Loading"><span className="kpi-pending" /></span>
-      : <span key="value" className="kpi-card-value settle mt-2 min-w-0 truncate font-mono text-lg font-medium tabular-nums leading-tight">{value}</span>}
+      ? <span className="mt-2 font-mono text-base leading-tight sm:text-lg" aria-label="Loading"><span className="kpi-pending" /></span>
+      : <span key="value" className="kpi-card-value settle mt-2 min-w-0 truncate font-mono text-base font-medium sm:text-lg tabular-nums leading-tight">{value}</span>}
     {pending
       ? <span className="mt-1 text-[11px]" aria-hidden="true"><span className="kpi-pending kpi-pending-sub" /></span>
       : <span key="sub" className="settle mt-1 min-w-0 truncate text-[11px] text-on-surface-variant">{sub}</span>}

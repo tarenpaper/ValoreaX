@@ -91,8 +91,8 @@ export default function AnalystPanel({
       {error && <ErrorNote message={error} />}
       {loading ? (
         <Spinner label="Loading coverage…" />
-      ) : !consensus ? (
-        <p className="grid flex-1 place-items-center text-center font-data-sm text-data-sm text-on-surface-variant">
+      ) : !consensus || (!consensus.consensus_label && !consensus.analyst_count && consensus.targets.low === null && ratings.length === 0) ? (
+        <p className="grid flex-1 place-items-center py-2 text-center text-sm text-on-surface-variant">
           {canIngest ? "No coverage yet. Use the download button above to fetch analyst ratings." : "No analyst provider enabled."}
         </p>
       ) : (
