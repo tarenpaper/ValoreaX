@@ -102,38 +102,38 @@ export default function BasketCards({
   }
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between border-b border-outline-variant pb-2">
-        <div>
-          <h2 className="font-label-caps text-label-caps uppercase tracking-wider text-on-surface-variant">
-            Baskets
-          </h2>
-          <p className="mt-0.5 font-data-sm text-[10px] text-on-surface-variant">
-            Name spells the members’ initials. Click one to load it into the watchlist.
+    <section className="space-y-4" aria-labelledby="baskets-heading">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="baskets-heading" className="text-lg font-semibold tracking-tight">Baskets</h2>
+          <p className="mt-1 max-w-2xl text-sm text-on-surface-variant">
+            Saved groups you can load into the watchlist in one step. A basket’s name is spelled from its companies’ initials, like FAANG.
           </p>
         </div>
         <button
+          type="button"
           onClick={() => {
             setBuilding((b) => !b);
             setError(null);
           }}
-          className="flex items-center gap-1 rounded-sm bg-primary-container px-3 py-1 font-data-tabular text-data-tabular text-on-primary-container transition hover:opacity-90"
+          aria-expanded={building}
+          className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-4 py-2 text-sm font-medium hover:bg-surface-container"
         >
-          <Icon name={building ? "close" : "add"} size="xs" /> {building ? "Cancel" : "New Basket"}
+          <Icon name={building ? "close" : "add"} size="sm" /> {building ? "Cancel" : "New basket"}
         </button>
       </div>
 
       {error && (
-        <p className="rounded-sm border border-error-container bg-error/5 px-3 py-2 font-data-sm text-[10px] text-error">
+        <p role="alert" className="rounded-xl bg-error/5 px-4 py-3 text-sm text-error">
           {error}
         </p>
       )}
 
       {building && (
-        <div className="space-y-3 rounded-sm border border-outline-variant bg-surface-container p-3">
+        <div className="space-y-4 rounded-2xl border border-outline-variant bg-surface p-4">
           <div>
-            <p className="mb-1.5 font-label-caps text-[9px] uppercase text-on-surface-variant">
-              1 · Pick companies ({chosen.length})
+            <p className="mb-2 text-xs font-medium text-on-surface">
+              Companies <span className="text-on-surface-variant">· {chosen.length} selected</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {companies.map((c) => {
@@ -143,38 +143,40 @@ export default function BasketCards({
                     key={c.ticker}
                     onClick={() => toggle(c.ticker)}
                     title={c.name}
-                    className={`rounded-full border px-2.5 py-1 font-data-tabular text-[10px] transition ${
+                    aria-pressed={on}
+                    className={`rounded-full px-3 py-1.5 font-data-tabular text-xs transition-colors ${
                       on
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-outline-variant bg-surface text-on-surface-variant hover:text-on-surface"
+                        ? "bg-primary text-on-primary"
+                        : "bg-surface-container text-on-surface hover:bg-surface-container-high"
                     }`}
                   >
                     {c.ticker}
-                    <span className="ml-1 opacity-60">
+                    <span className="ml-1.5 opacity-75" title="Initials this company can contribute">
                       {[...initialsFor(c.name, c.ticker)].sort().join("/")}
                     </span>
                   </button>
                 );
               })}
               {companies.length === 0 && (
-                <p className="font-data-sm text-[10px] text-on-surface-variant">
-                  Add a company first — baskets are built from what you already hold.
+                <p className="text-sm text-on-surface-variant">
+                  Add a company first. Baskets are built from companies already in your workspace.
                 </p>
               )}
             </div>
           </div>
 
           <div>
-            <p className="mb-1.5 font-label-caps text-[9px] uppercase text-on-surface-variant">
-              2 · Name it
-            </p>
+            <label htmlFor="basket-name" className="mb-2 block text-xs font-medium text-on-surface">
+              Name
+            </label>
             <div className="flex flex-wrap items-center gap-2">
               <input
+                id="basket-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="MANGO"
                 maxLength={32}
-                className="w-40 rounded-sm border border-outline-variant bg-background px-2 py-1 font-data-tabular text-data-tabular uppercase tracking-widest text-on-surface focus:border-primary focus:outline-none"
+                className="w-40 rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2 font-data-tabular text-sm uppercase tracking-widest text-on-surface focus:border-primary focus:outline-none"
               />
               <button
                 disabled={busy || !!localReason}
@@ -186,12 +188,13 @@ export default function BasketCards({
                     setBuilding(false);
                   })
                 }
-                className="rounded-sm bg-primary-container px-3 py-1 font-data-tabular text-data-tabular font-semibold text-on-primary disabled:opacity-40"
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary disabled:opacity-40"
               >
                 {busy ? "Saving…" : "Save basket"}
               </button>
               <span
-                className={`font-data-sm text-[10px] ${localReason ? "text-caution" : "text-primary"}`}
+                aria-live="polite"
+                className={`text-xs ${localReason ? "text-caution" : "text-primary"}`}
               >
                 {localReason ?? `${name.toUpperCase()} works.`}
               </span>
@@ -201,9 +204,8 @@ export default function BasketCards({
       )}
 
       {baskets.length === 0 && !building ? (
-        <p className="rounded-sm border border-dashed border-outline-variant px-4 py-6 text-center font-data-sm text-[10px] text-on-surface-variant">
-          No baskets yet. Build one from the companies you hold — the name has to spell their
-          initials.
+        <p className="rounded-2xl border border-dashed border-outline-variant px-4 py-8 text-center text-sm text-on-surface-variant">
+          No baskets yet. Select New basket to group companies you already hold.
         </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -237,7 +239,8 @@ export default function BasketCards({
                     disabled={busy}
                     onClick={() => run(() => api.deleteBasket(basket.id))}
                     title="Delete this basket (the companies are kept)"
-                    className="rounded-sm p-1 text-on-surface-variant opacity-0 transition hover:text-error group-hover:opacity-100 focus:opacity-100"
+                    aria-label={`Delete basket ${basket.name} (the companies are kept)`}
+                    className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-error"
                   >
                     <Icon name="delete" size="xs" />
                   </button>
@@ -248,10 +251,10 @@ export default function BasketCards({
                     <span
                       key={m.ticker}
                       title={m.name ?? "No longer in your workspace"}
-                      className={`rounded-sm border px-1.5 py-0.5 font-data-tabular text-[10px] ${
+                      className={`rounded-full px-2 py-0.5 font-data-tabular text-xs ${
                         m.available
-                          ? "border-outline-variant text-on-surface-variant"
-                          : "border-error-container text-error"
+                          ? "bg-surface-container text-on-surface-variant"
+                          : "border border-dashed border-error text-error"
                       }`}
                     >
                       {m.ticker}
@@ -259,12 +262,12 @@ export default function BasketCards({
                   ))}
                 </div>
 
-                <p className="mt-2 font-data-sm text-[10px] text-on-surface-variant">
+                <p className="mt-3 text-xs text-on-surface-variant">
                   {incomplete
                     ? "Some companies are no longer in your workspace."
                     : basket.active
                       ? "Currently loaded"
-                      : `${basket.size} companies · click to load`}
+                      : `${basket.size} companies · select the name to load`}
                 </p>
               </div>
             );
