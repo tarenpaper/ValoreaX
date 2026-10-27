@@ -39,7 +39,7 @@ export function TerminalPanel({
           {action}
         </header>
       )}
-      <div className={bodyClassName}>{children}</div>
+      <div className={`panel-body ${bodyClassName}`}>{children}</div>
     </section>
   );
 }
@@ -64,7 +64,7 @@ export function Panel({
           {right}
         </header>
       )}
-      <div className="p-6 pt-2">{children}</div>
+      <div className="panel-body p-6 pt-2">{children}</div>
     </section>
   );
 }
@@ -98,10 +98,14 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
   );
 }
 
+/** A quiet loader: it fades in only if the wait outlasts a glance, so quick loads never flash it. */
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 font-body-main text-body-main text-on-surface-variant">
-      <span className="h-3 w-3 animate-spin rounded-full border-2 border-outline-variant border-t-primary" />
+    <div role="status" className="loader flex items-center gap-2 font-body-main text-body-main text-on-surface-variant">
+      <svg className="loader-ring" viewBox="0 0 16 16" aria-hidden="true">
+        <circle className="track" cx="8" cy="8" r="6.5" />
+        <circle className="arc" cx="8" cy="8" r="6.5" />
+      </svg>
       {label ?? "Loading…"}
     </div>
   );

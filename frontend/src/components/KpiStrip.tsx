@@ -44,8 +44,10 @@ function openFrom(card: HTMLElement, target: string, go: () => void) {
  */
 export type KpiTone = "positive" | "caution" | "negative" | "neutral";
 
-function KpiCard({ label, value, sub, tone = "neutral", open, onOpen, target, className = "" }: {
+function KpiCard({ label, value, sub, tone = "neutral", pending = false, open, onOpen, target, className = "" }: {
   label: string; value: ReactNode; sub: ReactNode; tone?: KpiTone; open: string; onOpen: () => void; target: string; className?: string;
+  /** Still loading: quiet bars hold the figure's place, and the figure settles in when it lands. */
+  pending?: boolean;
 }) {
   return <button type="button" onClick={event => openFrom(event.currentTarget, target, onOpen)} title={`Open ${open}`} data-tone={tone} className={`kpi-card group flex min-w-0 flex-col rounded-2xl border px-4 py-3 text-left ${className}`}>
     <span className="flex items-center justify-between gap-2 whitespace-nowrap text-xs font-medium text-on-surface-variant">
@@ -53,8 +55,12 @@ function KpiCard({ label, value, sub, tone = "neutral", open, onOpen, target, cl
       <span className="kpi-card-open flex shrink-0" aria-hidden="true"><Icon name="arrow_forward" size="xs" /></span>
       <span className="sr-only">, open {open}</span>
     </span>
-    <span className="kpi-card-value mt-2 min-w-0 truncate font-mono text-lg font-medium tabular-nums leading-tight">{value}</span>
-    <span className="mt-1 min-w-0 truncate text-[11px] text-on-surface-variant">{sub}</span>
+    {pending
+      ? <span className="mt-2 font-mono text-lg leading-tight" aria-label="Loading"><span className="kpi-pending" /></span>
+      : <span key="value" className="kpi-card-value settle mt-2 min-w-0 truncate font-mono text-lg font-medium tabular-nums leading-tight">{value}</span>}
+    {pending
+      ? <span className="mt-1 text-[11px]" aria-hidden="true"><span className="kpi-pending kpi-pending-sub" /></span>
+      : <span key="sub" className="settle mt-1 min-w-0 truncate text-[11px] text-on-surface-variant">{sub}</span>}
   </button>;
 }
 
@@ -97,22 +103,22 @@ export default function KpiStrip({ snapshot, valuation, signal, onOpen }: {
   // Five cards: two per row on phones (the last spans both), three over two on tablets, one row on desktop.
   const top = "md:col-span-2 xl:col-span-1", bottom = "md:col-span-3 xl:col-span-1";
   return <div className="kpi-strip grid grid-cols-2 gap-3 md:grid-cols-6 xl:grid-cols-5" aria-label="Key figures">
-    <KpiCard label="Modeled value" open="Valuation" onOpen={() => onOpen("financials")} target="valuation" className={top} tone={valueTone}
+    <KpiCard label="Modeled value" open="Valuation" onOpen={() => onOpen("financials")} target="valuation" className={top} tone={valueTone} pending={!valuation}
       value={valuation ? formatPrice(valuation.value_per_share) : "…"}
       sub={!valuation ? "Building the model" : multiple != null ? `Price ${multiple <= 1 ? "at or below" : "above"} model · ${multiple.toFixed(2)}×` : "Per share, before a price comparison"} />
-    <KpiCard label="Next catalyst" open="Pipeline" onOpen={() => onOpen("clinical")} target="catalysts" className={top}
+    <KpiCard label="Next catalyst" open="Pipeline" onOpen={() => onOpen("clinical")} target="catalysts" className={top} pending={loading}
       tone={catalystDays != null && catalystDays <= 90 ? "caution" : "neutral"}
       value={loading ? "…" : catalyst ? catalystDays === 0 ? "Today" : `${catalystDays} day${catalystDays === 1 ? "" : "s"}` : "None"}
       sub={loading ? "Loading" : catalyst ? `${catalystDays! <= 90 ? "Within 90 days · " : ""}${catalyst.drug_program}${catalyst.trial_phase ? ` · ${catalyst.trial_phase}` : ""}` : snapshot.catalysts == null ? "Catalysts unavailable" : "No upcoming readouts on file"} />
-    <KpiCard label={funding?.label ?? "Funding"} open="Financials" onOpen={() => onOpen("financials")} target="funding" className={top}
+    <KpiCard label={funding?.label ?? "Funding"} open="Financials" onOpen={() => onOpen("financials")} target="funding" className={top} pending={loading}
       tone={funding?.tone ?? "neutral"}
       value={loading ? "…" : funding?.value ?? "No data"}
       sub={loading ? "Loading" : [funding?.words, profile?.stage_label ?? "Stage unavailable"].filter(Boolean).join(" · ")} />
-    <KpiCard label="News tone" open="News" onOpen={() => onOpen("news")} target="news" className={bottom}
+    <KpiCard label="News tone" open="News" onOpen={() => onOpen("news")} target="news" className={bottom} pending={loading}
       tone={newsTone === "Positive" ? "positive" : newsTone === "Negative" ? "negative" : newsTone === "Mixed" ? "caution" : "neutral"}
       value={loading ? "…" : newsTone ?? "Unavailable"}
       sub={loading ? "Loading" : news && news.total > 0 ? `${news.bullish} positive · ${news.bearish} negative · ${news.total} stories` : "Ingest news on the News page"} />
-    <KpiCard label="Signal" open="Backtest" onOpen={() => onOpen("backtest")} target="backtest" className={`col-span-2 ${bottom}`}
+    <KpiCard label="Signal" open="Backtest" onOpen={() => onOpen("backtest")} target="backtest" className={`col-span-2 ${bottom}`} pending={!signal}
       tone={signal?.signal === "long" ? "positive" : signal?.signal === "short" ? "negative" : signal ? "caution" : "neutral"}
       value={signal ? SIGNAL_LABEL[signal.signal] : "…"}
       sub={signal ? `Score ${signal.score.toFixed(1)} · ${formatPct(signal.confidence, 0)} confidence` : "Scoring inputs"} />

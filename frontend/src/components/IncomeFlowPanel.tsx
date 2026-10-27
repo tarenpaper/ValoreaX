@@ -232,7 +232,7 @@ export default function IncomeFlowPanel({ ticker }: { ticker: string }) {
       .catch(error => { if (!cancelled) setState({ ticker, error: error instanceof Error ? error.message : String(error) }); });
     return () => { cancelled = true; };
   }, [ticker, retry]);
-  return <section className="terminal-panel income-flow-panel min-w-0 overflow-hidden border border-outline-variant/50 text-on-surface" aria-label="Revenue to net income">
+  return <section className="terminal-panel panel-body income-flow-panel min-w-0 overflow-hidden border border-outline-variant/50 text-on-surface" aria-label="Revenue to net income">
     {!state || state.ticker !== ticker ? <IncomeFlowLoading />
       : state.error ? <div className="income-flow-empty"><h2>From revenue to net income</h2><ErrorNote message={state.error} /><button type="button" className="income-flow-retry" onClick={() => setRetry(n => n + 1)}>Retry income statement</button></div>
         : state.data && <IncomeFlowContent key={ticker} data={state.data} />}

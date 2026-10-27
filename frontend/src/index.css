@@ -174,19 +174,50 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
  .app-main { margin-left: 0; padding-top: 20px !important; }
 }
 
+/*
+ * Loading. Nothing spins loudly and nothing pops: a loader only appears if a wait outlasts a
+ * glance, and content settles into place (a short fade, a 4px rise and a soft focus) at the
+ * moment its own data arrives. Panels load at different speeds, so the page fills in as a
+ * natural cascade without any choreographed delay.
+ */
+.loader { animation: loader-in .3s ease .2s backwards; }
+@keyframes loader-in { from { opacity: 0; } }
+.loader-ring { width: 13px; height: 13px; flex: none; animation: loader-turn .9s linear infinite; }
+.loader-ring circle { fill: none; stroke-width: 1.6; }
+.loader-ring .track { stroke: rgb(var(--color-outline-variant) / .7); }
+.loader-ring .arc { stroke: rgb(var(--color-primary)); stroke-linecap: round; stroke-dasharray: 9 40; }
+@keyframes loader-turn { to { transform: rotate(1turn); } }
+@keyframes pending-breathe { 50% { opacity: .45; } }
+.settle, .panel-body > * { animation: settle-in .36s cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes settle-in { from { opacity: 0; transform: translateY(4px); filter: blur(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .settle, .panel-body > * { animation: settle-fade .2s ease backwards; }
+  .loader-ring { animation-duration: 2.4s; }
+  .kpi-pending { animation: none; }
+}
+@keyframes settle-fade { from { opacity: 0; } }
+
 /* KPI cards lift a little and reveal where they lead; still for reduced motion. */
 /* Each card's tone colours its tint, border, dot and figure; neutral cards stay plain. */
-.kpi-card { --tone: var(--color-outline-variant); background: rgb(var(--color-surface)); border-color: rgb(var(--color-outline-variant) / .6); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.kpi-card { --tone: var(--color-outline-variant); position: relative; isolation: isolate; background: rgb(var(--color-surface)); border-color: rgb(var(--color-outline-variant) / .6); transition: transform .18s ease, box-shadow .18s ease, border-color .5s ease; }
+/* The tint sits on its own layer so it washes in when a reading arrives instead of snapping. */
+.kpi-card::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background-color: rgb(var(--tone) / 0); transition: background-color .5s ease; pointer-events: none; }
 .kpi-card[data-tone="positive"] { --tone: var(--color-primary); }
 .kpi-card[data-tone="caution"] { --tone: var(--color-caution); }
 .kpi-card[data-tone="negative"] { --tone: var(--color-error); }
-.kpi-card:not([data-tone="neutral"]) { background: linear-gradient(rgb(var(--tone) / .07), rgb(var(--tone) / .07)), rgb(var(--color-surface)); border-color: rgb(var(--tone) / .35); }
+.kpi-card:not([data-tone="neutral"]) { border-color: rgb(var(--tone) / .35); }
+.kpi-card:not([data-tone="neutral"])::before { background-color: rgb(var(--tone) / .07); }
 /* Figures use a text-strength shade: the light-mode amber is deepened so it clears AA on its tint. */
 .kpi-card { --tone-text: var(--tone); }
 .kpi-card[data-tone="caution"] { --tone-text: 133 77 14; }
 :root.dark .kpi-card[data-tone="caution"] { --tone-text: var(--color-caution); }
+.kpi-card-value { transition: color .5s ease; }
 .kpi-card:not([data-tone="neutral"]) .kpi-card-value { color: rgb(var(--tone-text)); }
-.kpi-card-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: rgb(var(--tone)); }
+.kpi-card-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: rgb(var(--tone)); animation: settle-dot .4s cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes settle-dot { from { opacity: 0; transform: scale(.4); } }
+/* A figure still loading holds its place with a quiet bar the size of the text it waits for. */
+.kpi-pending { display: block; height: .8em; width: 4.5em; margin-block: .25em; border-radius: 4px; background: rgb(var(--color-on-surface) / .07); animation: pending-breathe 1.6s ease-in-out infinite; }
+.kpi-pending-sub { height: 9px; width: 8em; margin-block: 2px; animation-delay: .2s; }
 .kpi-card-open { color: rgb(var(--color-primary)); }
 .kpi-card:not([data-tone="neutral"]) .kpi-card-open { color: rgb(var(--tone)); }
 .kpi-card:hover, .kpi-card:focus-visible { transform: translateY(-2px); border-color: rgb(var(--color-primary) / .45); box-shadow: 0 6px 18px -10px rgb(var(--color-ink, 0 0 0) / .35); }
@@ -194,7 +225,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
 .kpi-card-open { opacity: 0; transform: translateX(-4px); transition: opacity .18s ease, transform .18s ease; }
 .kpi-card:hover .kpi-card-open, .kpi-card:focus-visible .kpi-card-open { opacity: 1; transform: none; }
 @media (hover: none) { .kpi-card-open { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .kpi-card, .kpi-card-open { transition: none; } .kpi-card:hover, .kpi-card:focus-visible { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .kpi-card, .kpi-card-open { transition: none; } .kpi-card-dot { animation: none; } .kpi-card:hover, .kpi-card:focus-visible { transform: none; } }
 
 /* Toggle groups: one highlight slides to the pressed option (see segmented.tsx). */
 .seg-indicator { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; }

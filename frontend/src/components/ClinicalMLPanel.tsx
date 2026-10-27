@@ -42,7 +42,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
     }
   }
 
-  return <section className="min-w-0 rounded-3xl border border-outline-variant/60 bg-surface p-5 sm:p-6" aria-label="Clinical success model">
+  return <section className="panel-body min-w-0 rounded-3xl border border-outline-variant/60 bg-surface p-5 sm:p-6" aria-label="Clinical success model">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0"><h2 className="font-editorial text-2xl leading-tight">Clinical phase advancement</h2>
         <p className="mt-1 text-sm text-on-surface-variant">Protocol language and study design inform the estimated chance of Phase 1→2 or Phase 2→3 progression.</p></div>

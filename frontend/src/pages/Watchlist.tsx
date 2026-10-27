@@ -172,7 +172,7 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
 
       {error && <ErrorNote message={error} />}
 
-      <section className="terminal-panel overflow-hidden border border-outline-variant/50" aria-label="Watched companies">
+      <section className="terminal-panel panel-body overflow-hidden border border-outline-variant/50" aria-label="Watched companies">
         {loading && rows.length === 0 ? (
           <div className="p-6">
             <Spinner label="Loading watchlist…" />

@@ -69,7 +69,7 @@ export default function ResearchPanel({ ticker, revision = 0, discountRate = nul
     </form>
     {!asked && <div className="mt-5 flex flex-wrap gap-2" aria-label="Suggested questions">{(clinical ? ["Explain the trial endpoints", "Are results posted?", "What safety gaps matter?"] : ["What are the main risks?", "Assess the cash position", "Explain the analyst outlook"]).map(prompt => <button type="button" key={prompt} onClick={() => setQuestion(prompt)} className="rounded-full border border-outline-variant px-3 py-1.5 text-xs text-on-surface-variant hover:border-primary hover:text-primary">{prompt}</button>)}</div>}
 
-    {(asked || error) && <div className="mt-6 border-t border-outline-variant pt-5" aria-live="polite">
+    {(asked || error) && <div className="panel-body mt-6 border-t border-outline-variant pt-5" aria-live="polite">
       {pending && <Spinner label={clinical ? "Plutus is reviewing clinical evidence…" : "Gemini is analyzing the company evidence…"} />}
       {error && <><ErrorNote message={error} /><button type="button" className="mt-3 text-sm font-medium text-primary hover:underline" onClick={() => { setAsked(true); setAttempt(v => v + 1); }}>Retry analysis</button></>}
       {result?.status === "needs_setup" && <p className="text-sm text-on-surface-variant">Gemini research is not connected yet. Configure the backend Gemini key to enable evidence-based insights.</p>}

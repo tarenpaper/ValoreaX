@@ -235,7 +235,7 @@ export default function ValuationPanel({
           {busy ? "Updating…" : status ? "Building model…" : ""}
         </span>
       </header>
-      <div className="min-w-0 space-y-5 p-5 sm:p-6">
+      <div className="panel-body min-w-0 space-y-5 p-5 sm:p-6">
         {error && <ErrorNote message={error} />}
         {syncProblem && <p role="status" className="rounded-xl bg-caution/10 p-3 text-xs leading-relaxed text-caution">The latest 10-K could not be processed ({syncProblem}). The valuation uses the most recently stored drug models.</p>}
         {status && !result && <div className="rounded-2xl bg-surface-container-low p-6"><Spinner label={status} /></div>}
