@@ -84,8 +84,8 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
       }
     } finally { if (generation.current === requestId) setBusy(false); }
   }
-  const configuration = (<Panel className="backtest-config" title={<span className="flex items-center gap-2"><Icon name="tune" size="sm" />Simulation Configuration</span>}>
-      {!ticker && <p className="mb-4 text-xs text-on-surface-variant">Select a company from your watchlist to begin.</p>}
+  const configuration = (<Panel className="backtest-config" title="Setup">
+      {!ticker && <p className="mb-4 text-xs text-on-surface-variant">Choose a company in the sidebar to begin.</p>}
       <form onSubmit={event => { event.preventDefault(); void run(); }} id="backtest-configuration" className="space-y-4">
         <div><p className="mb-2 text-xs font-semibold">Holding period</p><PeriodChips start={start} end={end} disabled={busy} onPick={(from, to) => { setStart(from); setEnd(to); }} /></div>
         <label className="block text-xs font-semibold">Investment date<input className={input} type="date" required min="1900-01-01" max={end} value={start} disabled={busy} onChange={e => setStart(e.target.value)} /></label>
@@ -94,7 +94,8 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Starting investment presets">{AMOUNTS.map(([name, value]) => <button key={name} type="button" disabled={busy} aria-pressed={Number(amount) === Number(value)} className={chip(Number(amount) === Number(value))} onClick={() => setAmount(value)}>{name}</button>)}</div>
 
       </form>
-      <div className="mt-4 grid grid-cols-2 gap-2">{["SPY", "XLV"].map(symbol => <div key={symbol} className="rounded-xl border border-outline-variant bg-surface-container-low p-3"><span className="flex items-center gap-2 font-mono text-xs font-semibold"><Icon name="check_circle" size="xs" className="text-primary" />{symbol}</span><p className="mt-1 text-[10px] text-on-surface-variant">{symbol === "SPY" ? "Broad market" : "Healthcare sector"}</p></div>)}</div>
+      {/* The benchmarks are fixed, so they are stated rather than drawn as options. */}
+      <p className="mt-4 text-xs text-on-surface-variant">Compared with <span className="font-mono text-on-surface">SPY</span> (broad market) and <span className="font-mono text-on-surface">XLV</span> (healthcare sector).</p>
       <div className="mt-4 border-t border-outline-variant pt-4">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-primary" checked={explain} disabled={busy} onChange={e => setExplain(e.target.checked)} />Explain this result with Plutus</label>
         {explain && <>
@@ -102,24 +103,23 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
           <p className="mt-2 text-xs text-on-surface-variant">Plutus describes what the finished simulation shows and looks up headlines published around each detected trough and crest to explain them. Where no coverage exists it may fall back on its training data, clearly marked unverified. Not a forecast.</p>
         </>}
       </div>
-      <div className="mt-5"><button disabled={!ticker || busy} type="submit" form="backtest-configuration" className="w-full rounded-xl bg-ink px-4 py-3 text-xs font-semibold text-white disabled:opacity-50">{busy ? "Loading historical prices…" : result ? "Re-run simulation" : "Run simulation"}</button></div>
-      <p className="mt-4 text-xs text-on-surface-variant">Buy and hold · Up to 15 years per run · Completed daily closes · Dividends, fees, and taxes excluded</p>
+      <div className="mt-5"><button disabled={!ticker || busy} type="submit" form="backtest-configuration" className="w-full rounded-xl bg-ink px-4 py-3 text-xs font-semibold text-white disabled:opacity-50">{busy ? "Loading prices…" : result ? "Run again" : "Run simulation"}</button></div>
+      <p className="mt-4 text-xs text-on-surface-variant">Buy and hold, up to 15 years, on daily closing prices. Excludes dividends, fees and taxes.</p>
     </Panel>);
   function reset() {
     generation.current++; setResult(null); setError(null); setBusy(false); setEditing(false);
     setStart(priorDate(366)); setEnd(priorDate(1)); setAmount("10000"); setQuestion(""); setExplain(false);
   }
   return <div className="backtest-page space-y-6">
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="min-w-0 space-y-2">
-        <p className="font-mono text-[10px] uppercase tracking-widest text-on-surface-variant">Portfolio Engine / Historical Simulations / <span className="text-primary">{ticker ?? "Select ticker"} Buy &amp; Hold</span></p>
-        <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Historical Investment Simulator <span className="font-normal text-on-surface-variant">{ticker ? `· ${ticker}` : ""}</span></h1>
-        <p className="max-w-3xl text-sm text-on-surface-variant">Compare buy-and-hold capital allocations against SPY and XLV with daily closes and drawdown analytics.</p>
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Backtest</h1>
+        <p className="max-w-3xl text-sm text-on-surface-variant">What a one-time investment{ticker ? ` in ${ticker}` : ""} would have become, next to the same amount in SPY and XLV.</p>
       </div>
-      <div className="flex gap-2">
-        <button disabled={!result || busy} onClick={() => result && downloadBacktest(result)} className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium disabled:opacity-40"><Icon name="file_download" size="xs" />Export CSV</button>
-        <button disabled={busy} onClick={reset} className="flex items-center gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-medium text-on-primary disabled:opacity-40"><Icon name="restart_alt" size="xs" />New Simulation</button>
-      </div>
+      {result && <div className="flex gap-2">
+        <button disabled={busy} onClick={() => downloadBacktest(result)} className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium disabled:opacity-40"><Icon name="file_download" size="xs" />Export CSV</button>
+        <button disabled={busy} onClick={reset} className="flex items-center gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-medium text-on-primary disabled:opacity-40"><Icon name="restart_alt" size="xs" />Start over</button>
+      </div>}
     </header>
     {error?.source === "input" && <div role="alert"><ErrorNote message={error.message} /></div>}
     {busy && !result && <p role="status" className="text-sm text-on-surface-variant">Retrieving stock and benchmark records for your selected period…</p>}
@@ -131,7 +131,7 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
       {busy && <span className="text-xs text-on-surface-variant" role="status">Updating…</span>}
       <button type="button" onClick={() => setEditing(value => !value)} aria-expanded={editing} className="ml-auto flex items-center gap-1 rounded-full border border-outline-variant px-3 py-1.5 text-xs font-medium hover:bg-surface-container"><Icon name={editing ? "close" : "tune"} size="xs" />{editing ? "Close setup" : "Edit setup"}</button>
     </div>}
-    {result && result.ticker === ticker ? <div aria-busy={busy} className={`transition-opacity ${busy ? "opacity-60" : ""}`}><Results key={`${result.entry_date}-${result.exit_date}-${result.investment}`} result={result} configuration={editing ? configuration : null} /></div> : <div className="grid gap-6 xl:grid-cols-12"><div className="xl:col-span-4">{configuration}</div><Panel className="xl:col-span-8" title={error?.source === "request" ? "Simulation status" : "Portfolio Growth"}>{error?.source === "request" ? <BacktestIssue message={error.message} onRetry={() => { void run(); }} busy={busy} /> : <div className="flex min-h-80 flex-col items-center justify-center gap-4 text-center text-on-surface-variant"><Icon name="query_stats" className="text-primary" /><p>{busy ? "Building your historical comparison…" : "Your investment story starts here."}</p><p className="max-w-sm text-sm">Choose dates and capital, then run a simulation to compare {ticker ?? "your stock"}, SPY, and XLV.</p></div>}</Panel></div>}
+    {result && result.ticker === ticker ? <div aria-busy={busy} className={`transition-opacity ${busy ? "opacity-60" : ""}`}><Results key={`${result.entry_date}-${result.exit_date}-${result.investment}`} result={result} configuration={editing ? configuration : null} /></div> : <div className="grid gap-6 xl:grid-cols-12"><div className="xl:col-span-4">{configuration}</div><Panel className="xl:col-span-8" title={error?.source === "request" ? "Simulation status" : "Portfolio growth"}>{error?.source === "request" ? <BacktestIssue message={error.message} onRetry={() => { void run(); }} busy={busy} /> : <div className="flex min-h-80 flex-col items-center justify-center gap-4 text-center text-on-surface-variant"><Icon name="query_stats" className="text-primary" /><p>{busy ? "Loading prices for the period…" : "No simulation yet"}</p><p className="max-w-sm text-sm">Pick a holding period and amount, then select Run simulation.</p></div>}</Panel></div>}
   </div>;
 }
 
@@ -167,7 +167,7 @@ function PlutusExplanation({ explanation: e, flashed }: { explanation: BacktestE
         });
         return <li key={i} id={`plutus-context-${i}`} className={`backtest-context rounded-md p-3 ${item.sourced ? "bg-surface-container-low" : "border border-dashed border-outline-variant"} ${flashed === i ? "is-flashed" : ""}`}>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ${item.sourced ? "bg-primary text-on-primary" : "border border-dashed border-error text-error"}`} aria-label={`Marker ${i + 1}`}>{i + 1}</span>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${item.sourced ? "bg-primary text-on-primary" : "border border-dashed border-error text-error"}`} aria-label={`Marker ${i + 1}`}>{i + 1}</span>
             <span className="rounded bg-surface-container px-2 py-0.5 font-mono text-xs">{item.approximate_date}</span>
             <span className={`rounded px-2 py-0.5 text-xs font-semibold ${item.sourced ? "bg-primary/15 text-primary" : "bg-error/10 text-error"}`}>{item.sourced ? "Sourced" : "Unverified"}</span>
             <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">{item.confidence} confidence</span>
@@ -220,6 +220,7 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
     const index = sessionForDate(dates, item.approximate_date);
     return index === null ? [] : [{ number: i + 1, context: i, index, sourced: item.sourced, text: item.text }];
   });
+  const hasCagr = r.annualized_return !== null || r.benchmarks.some(b => b.annualized_return !== null);
   const summaries = [{ symbol: r.ticker, final_value: r.final_value, profit_loss: r.profit_loss, total_return: r.total_return, annualized_return: r.annualized_return, max_drawdown: r.max_drawdown }, ...r.benchmarks];
   const months = new Map<string, { start: number; end: number }>();
   r.curve.forEach((point, i) => { const key = point.date.slice(0, 7); const prior = months.get(key); months.set(key, { start: prior?.start ?? Math.max(0, i - 1), end: i }); });
@@ -236,18 +237,18 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
   }
   const measured = range && range[0] !== range[1] ? [Math.min(...range), Math.max(...range)] as const : null;
   return <>
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    {/* Four cards, or five when the run is long enough for CAGR; the fifth fills a row on phones. */}
+    <div className={`grid grid-cols-2 gap-3 ${r.annualized_return !== null ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
       <Kpi label="Ending balance" value={compactMoney(r.final_value)} sub={`${pct(r.total_return)} return · Started ${compactMoney(r.investment)}`} />
-      <Kpi label="Annualized CAGR" value={r.annualized_return === null ? "—" : pct(r.annualized_return)} sub={r.annualized_return === null ? "Requires at least one year" : "Over the actual holding period"} />
-      {r.benchmarks.map(b => <Kpi key={b.symbol} label={`Return vs ${b.symbol}`} value={`${b.excess_return > 0 ? "+" : ""}${(b.excess_return * 100).toFixed(2)} pp`} color={b.excess_return < 0 ? "text-error" : "text-primary"} sub={`${b.symbol}: ${compactMoney(b.final_value)} (${pct(b.total_return)})`} link={linked(`vs:${b.symbol}`)} />)}
-      <Kpi label="Max drawdown" value={pct(r.max_drawdown)} color="text-error" sub="Largest decline from prior peak" link={span ? linked("drawdown") : undefined} />
-      <Kpi label="Time horizon" value={`${formatNumber(r.trading_sessions)} sessions`} sub={`${r.entry_date} → ${r.exit_date}`} />
+      {r.annualized_return !== null && <Kpi label="Yearly return (CAGR)" value={pct(r.annualized_return)} sub="Compounded over the holding period" />}
+      {r.benchmarks.map(b => <Kpi key={b.symbol} label={`${b.excess_return >= 0 ? "Ahead of" : "Behind"} ${b.symbol}`} value={`${b.excess_return > 0 ? "+" : b.excess_return < 0 ? "−" : ""}${Math.abs(b.excess_return * 100).toFixed(1)} pts`} color={b.excess_return < 0 ? "text-error" : "text-primary"} sub={`${b.symbol} returned ${pct(b.total_return)}, ending at ${compactMoney(b.final_value)}`} link={linked(`vs:${b.symbol}`)} />)}
+      <Kpi label="Worst drop" value={pct(r.max_drawdown)} color="text-error" sub="Largest fall from a previous high" link={span ? linked("drawdown") : undefined} className={r.annualized_return !== null ? "col-span-2 lg:col-span-1" : ""} />
     </div>
     <div className="grid min-w-0 gap-6 xl:grid-cols-12">
     {configuration && <div className="min-w-0 xl:col-span-4">{configuration}</div>}
-    <Panel className={`min-w-0 ${configuration ? "xl:col-span-8" : "xl:col-span-12"}`} title="Portfolio Growth">
+    <Panel className={`min-w-0 ${configuration ? "xl:col-span-8" : "xl:col-span-12"}`} title="Portfolio growth">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-on-surface-variant">{r.entry_date} → {r.exit_date} · {formatNumber(r.trading_sessions)} shared sessions</p>
+        <p className="text-sm text-on-surface-variant">{formatNumber(r.trading_sessions)} trading days</p>
         <div className="flex flex-wrap gap-2">
           {([['value', 'Dollar value'], ['return_pct', 'Return %']] as const).map(([value, name]) => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)} className={`rounded-full px-3 py-2 text-sm ${mode === value ? "bg-primary text-on-primary" : "bg-surface-container"}`}>{name}</button>)}
           <button type="button" aria-pressed={measuring} onClick={() => { setMeasuring(value => !value); setRange(null); }} className={`flex items-center gap-1 rounded-full px-3 py-2 text-sm ${measuring ? "bg-ink text-white" : "bg-surface-container"}`}><Icon name="straighten" size="xs" />Measure</button>
@@ -256,44 +257,45 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
       <ComparisonChart series={series} field={mode} dates={dates} selected={selected} onSelect={setSelected}
         highlight={highlight} span={span} markers={markers} onMarker={openMarker}
         measuring={measuring} range={range} onRange={setRange} />
-      {measuring ? <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl bg-surface-container p-4 text-sm" aria-live="polite">
+      {measuring ? <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl bg-surface-container-low p-4 text-sm" aria-live="polite">
         {measured ? <><strong>{dates[measured[0]]} → {dates[measured[1]]} · {formatNumber(measured[1] - measured[0])} sessions</strong>
           {series.map((s, i) => { const change = s.values[measured[1]].value / s.values[measured[0]].value - 1; return <span key={i} className={s.color}>{s.name}: {change > 0 ? "+" : ""}{pct(change)}</span>; })}
           <button type="button" className="ml-auto text-xs text-primary hover:underline" onClick={() => setRange(null)}>Clear</button></>
           : <span className="text-on-surface-variant">Drag across the chart to measure the change between two sessions.</span>}
       </div> : <>
-        <label className="mt-3 block text-sm">Explore a trading session<input type="range" className="mt-2 w-full accent-primary" min="0" max={r.curve.length - 1} value={selected} onChange={e => setSelected(Number(e.target.value))} aria-valuetext={`${row.date}: ${money(row.value)}`} /></label>
-        <div className="mt-3 flex flex-wrap gap-4 rounded-xl bg-surface-container p-4 text-sm" aria-live="polite"><strong>{row.date}</strong>{series.map((s, i) => <span key={i} className={s.color}>{s.name}: {money(s.values[selected].value)} ({pct(s.values[selected].return_pct)})</span>)}</div>
+        <label className="mt-3 block text-sm">Move through the period<input type="range" className="mt-2 w-full accent-primary" min="0" max={r.curve.length - 1} value={selected} onChange={e => setSelected(Number(e.target.value))} aria-valuetext={`${row.date}: ${money(row.value)}`} /></label>
+        <div className="mt-3 flex flex-wrap gap-4 rounded-xl bg-surface-container-low p-4 text-sm" aria-live="polite"><strong>{row.date}</strong>{series.map((s, i) => <span key={i} className={s.color}>{s.name}: {money(s.values[selected].value)} ({pct(s.values[selected].return_pct)})</span>)}</div>
       </>}
-      <p className="mt-3 text-xs text-on-surface-variant">Hover or select the drawdown and benchmark cards to see them on the chart.{markers.length > 0 && " Numbered markers are Plutus's possible reasons for the moves; select one to read it."}</p>
+      <p className="mt-3 text-xs text-on-surface-variant">Hover or select the cards marked with an eye to see them on the chart.{markers.length > 0 && " Numbered markers are Plutus’s possible reasons for the moves; select one to read it."}</p>
     </Panel>
-    <Panel className="backtest-drawdown xl:col-span-12" title="Decline from Prior Peak (Drawdown)">
+    <Panel className="backtest-drawdown xl:col-span-12" title="Drops from previous highs">
       <ComparisonChart series={series} field="drawdown" dates={dates} selected={selected} onSelect={setSelected} span={span} />
       <div className="mt-3 flex flex-wrap gap-4 text-sm"><span>{row.date}</span>{series.map((s, i) => <span key={i} className={s.color}>{s.name}: {pct(s.values[selected].drawdown)}</span>)}</div>
-      <p className="mt-3 text-xs text-on-surface-variant">Peaks begin at the investment date. Zero means the investment is at its highest value so far in this period.</p>
+      <p className="mt-3 text-xs text-on-surface-variant">0% means the investment was at its highest value so far. Highs are counted from the investment date.</p>
     </Panel>
-    <Panel className="min-w-0 xl:col-span-8" title="Comparative Risk–Return Summary">
-      <div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead><tr className="border-b border-outline-variant">{['Investment', 'Ending value', 'Profit / loss', 'Return', 'CAGR', 'Max drawdown'].map(h => <th key={h} className="py-3 pr-4">{h}</th>)}</tr></thead><tbody>{summaries.map((s, i) => <tr key={i} className="border-b border-outline-variant/40"><th className={`py-4 pr-4 ${series[i].color}`}>{s.symbol}</th><td>{money(s.final_value)}</td><td>{money(s.profit_loss)}</td><td>{pct(s.total_return)}</td><td>{s.annualized_return === null ? "—" : pct(s.annualized_return)}</td><td>{pct(s.max_drawdown)}</td></tr>)}</tbody></table></div>
-      <p className="mt-3 text-xs text-on-surface-variant">Same starting capital and holding period for each investment. CAGR requires at least one year. SPY provides the broad-market comparison; XLV provides the healthcare-sector comparison.</p>
+    <Panel className="min-w-0 xl:col-span-7" title="Side-by-side comparison">
+      {/* A CAGR column of dashes says nothing, so it appears only once the run is long enough. */}
+      <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead><tr className="border-b border-outline-variant">{['Investment', 'Ending value', 'Profit / loss', 'Return', ...(hasCagr ? ['CAGR'] : []), 'Worst drop'].map(h => <th key={h} className="py-3 pr-4">{h}</th>)}</tr></thead><tbody>{summaries.map((s, i) => <tr key={i} className="border-b border-outline-variant/40"><th className={`py-4 pr-4 ${series[i].color}`}>{s.symbol}</th><td>{money(s.final_value)}</td><td>{money(s.profit_loss)}</td><td>{pct(s.total_return)}</td>{hasCagr && <td>{s.annualized_return === null ? "—" : pct(s.annualized_return)}</td>}<td>{pct(s.max_drawdown)}</td></tr>)}</tbody></table></div>
+      <p className="mt-3 text-xs text-on-surface-variant">Same amount and period for each.{hasCagr ? "" : " CAGR appears for runs of a year or more."}</p>
     </Panel>
-    <Panel className="min-w-0 xl:col-span-4" title="Monthly Returns Matrix">
-      <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-surface"><tr><th className="p-3">Month</th>{series.map((s, i) => <th key={i} className={`p-3 ${s.color}`}>{s.name}</th>)}</tr></thead><tbody>{[...months].reverse().map(([month, range]) => <tr key={month}><th className="p-3 font-normal">{month}</th>{series.map((s, i) => { const value = s.values[range.end].value / s.values[range.start].value - 1; return <td key={i} className="p-1"><div className={`rounded-md p-3 font-mono ${value > 0 ? "bg-primary/10 text-primary" : value < 0 ? "bg-error/10 text-error" : "bg-surface-container"}`}>{value > 0 ? "+" : ""}{pct(value)}</div></td>; })}</tr>)}</tbody></table></div>
+    <Panel className="min-w-0 xl:col-span-5" title="Monthly returns">
+      <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-surface"><tr><th className="whitespace-nowrap p-3">Month</th>{series.map((s, i) => <th key={i} className={`p-3 ${s.color}`}>{s.name}</th>)}</tr></thead><tbody>{[...months].reverse().map(([month, range]) => <tr key={month}><th className="whitespace-nowrap p-3 font-normal">{month}</th>{series.map((s, i) => { const value = s.values[range.end].value / s.values[range.start].value - 1; return <td key={i} className="p-1"><div className={`rounded-md p-3 font-mono ${value > 0 ? "bg-primary/10 text-primary" : value < 0 ? "bg-error/10 text-error" : "bg-surface-container"}`}>{value > 0 ? "+" : ""}{pct(value)}</div></td>; })}</tr>)}</tbody></table></div>
       <p className="mt-3 text-xs text-on-surface-variant">First and last months may be partial. Each month starts at the previous included month-end close; the first starts at entry.</p>
     </Panel>
     {r.explanation && <div className="xl:col-span-12"><PlutusExplanation explanation={r.explanation} flashed={flashed} /></div>}
-    <Panel className="xl:col-span-12" title="Moving Average Technical Posture">
+    <details className="rounded-3xl border border-outline-variant bg-surface xl:col-span-12"><summary className="cursor-pointer px-6 py-4 text-sm font-semibold">Price trend at the start and end <span className="font-normal text-on-surface-variant">· {label(r.entry_outlook.label)} → {label(r.exit_outlook.label)}</span></summary><div className="px-6 pb-6">
       <div className="grid gap-4 sm:grid-cols-2">
         {([['Before investing', r.entry_outlook], ['At the end', r.exit_outlook]] as const).map(([title, o]) => <div key={title} className="rounded-md border border-outline-variant p-4"><p className="text-sm text-on-surface-variant">{title} · {o.as_of ?? "No earlier history"}</p><p className="mt-2 text-xl font-semibold">{label(o.label)}</p><p className="mt-2 text-sm">20-session average: {o.sma20 === null ? "—" : money(o.sma20)} · 60-session average: {o.sma60 === null ? "—" : money(o.sma60)}</p></div>)}
       </div>
       <p className="mt-4 text-sm leading-relaxed text-on-surface-variant">{r.outlook_methodology}</p>
-    </Panel>
-    <details className="rounded-3xl border border-outline-variant bg-surface xl:col-span-12"><summary className="cursor-pointer px-6 py-4 text-sm font-semibold">Daily Historical Records · {formatNumber(r.trading_sessions)} sessions</summary><Panel title="Daily historical records">
-      <button onClick={() => downloadBacktest(r)} className="mb-3 text-sm text-primary hover:underline">Download all daily comparisons (CSV)</button>
+    </div></details>
+    <details className="rounded-3xl border border-outline-variant bg-surface xl:col-span-12"><summary className="cursor-pointer px-6 py-4 text-sm font-semibold">Daily records <span className="font-normal text-on-surface-variant">· {formatNumber(r.trading_sessions)} trading days</span></summary><Panel>
+      <button onClick={() => downloadBacktest(r)} className="mb-3 text-sm text-primary hover:underline">Download as CSV</button>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-outline-variant"><th className="py-2">Date</th><th>Adjusted close</th><th>Portfolio</th><th>SPY</th><th>XLV</th><th>Return</th><th>Trend at close</th></tr></thead><tbody>{r.curve.slice(page * 50, (page + 1) * 50).map(point => <tr key={point.date} className="border-b border-outline-variant/40"><td className="py-2 pr-3">{point.date}</td><td>{money(point.close)}</td><td>{money(point.value)}</td><td>{money(point.comparisons.SPY.value)}</td><td>{money(point.comparisons.XLV.value)}</td><td>{pct(point.return_pct)}</td><td>{label(point.outlook)}</td></tr>)}</tbody></table></div>
       <div className="mt-4 flex items-center justify-between text-sm"><button className="text-primary disabled:opacity-40" disabled={page === 0} onClick={() => setPage(n => n - 1)}>Previous</button><span>Page {page + 1} of {Math.ceil(r.curve.length / 50)}</span><button className="text-primary disabled:opacity-40" disabled={(page + 1) * 50 >= r.curve.length} onClick={() => setPage(n => n + 1)}>Next</button></div>
     </Panel>
     </details>
-    <Panel className="xl:col-span-12" title="Method and Data Coverage">
+    <Panel className="xl:col-span-12" title="Method and data">
       <p className="text-sm leading-relaxed text-on-surface-variant">{r.methodology}</p>
       {!!r.warnings.length && <ul className="mt-3 list-inside list-disc space-y-1 text-sm">{r.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
       <p className="mt-3 text-sm text-on-surface-variant">Source: Twelve Data · USD · Split-adjusted prices, excluding dividend returns.</p>
@@ -396,12 +398,12 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
 
 type KpiLink = { active: boolean; pinned: boolean; onHover: (on: boolean) => void; onPin: () => void };
 
-function Kpi({ label, value, sub, color = "text-on-surface", link }: { label: string; value: string; sub: string; color?: string; link?: KpiLink }) {
-  const body = <><p className="flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-wide text-on-surface-variant"><span className="min-w-0 truncate">{label}</span>{link && <Icon name={link.pinned ? "keep" : "visibility"} size="xs" className={link.active ? "text-primary" : "opacity-50"} />}</p><p className={`mt-2 overflow-x-auto whitespace-nowrap font-mono text-lg font-semibold tabular-nums ${color}`}>{value}</p><p className="mt-2 text-[10px] leading-relaxed text-on-surface-variant">{sub}</p></>;
-  if (!link) return <div className="min-w-0 rounded-2xl border border-outline-variant/70 bg-surface p-4 shadow-sm">{body}</div>;
+function Kpi({ label, value, sub, color = "text-on-surface", link, className = "" }: { label: string; value: string; sub: string; color?: string; link?: KpiLink; className?: string }) {
+  const body = <><p className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant"><span className="min-w-0 truncate">{label}</span>{link && <Icon name={link.pinned ? "keep" : "visibility"} size="xs" className={link.active ? "text-primary" : "opacity-50"} />}</p><p className={`mt-2 overflow-x-auto whitespace-nowrap font-mono text-lg font-semibold tabular-nums ${color}`}>{value}</p><p className="mt-2 text-[11px] leading-relaxed text-on-surface-variant">{sub}</p></>;
+  if (!link) return <div className={`min-w-0 rounded-2xl border border-outline-variant/70 bg-surface p-4 shadow-sm ${className}`}>{body}</div>;
   return <button type="button" aria-pressed={link.pinned} title={link.pinned ? "Unpin from the chart" : "Show on the chart; select to pin"}
     onMouseEnter={() => link.onHover(true)} onMouseLeave={() => link.onHover(false)} onFocus={() => link.onHover(true)} onBlur={() => link.onHover(false)} onClick={link.onPin}
-    className={`backtest-kpi min-w-0 rounded-2xl border bg-surface p-4 text-left shadow-sm ${link.active ? "border-primary/60 ring-2 ring-primary/20" : "border-outline-variant/70"}`}>{body}</button>;
+    className={`backtest-kpi min-w-0 rounded-2xl border bg-surface p-4 text-left shadow-sm ${link.active ? "border-primary/60 ring-2 ring-primary/20" : "border-outline-variant/70"} ${className}`}>{body}</button>;
 }
 
 function downloadBacktest(r: InvestmentBacktest) {
