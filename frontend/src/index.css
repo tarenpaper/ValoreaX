@@ -174,6 +174,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
 @media (hover: none) { .kpi-card-open { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .kpi-card, .kpi-card-open { transition: none; } .kpi-card:hover, .kpi-card:focus-visible { transform: none; } }
 
+/* A Plutus reason flashes when its chart marker is selected. */
+.backtest-context { transition: box-shadow .3s ease; }
+.backtest-context.is-flashed { box-shadow: 0 0 0 2px rgb(var(--color-primary)); }
+.backtest-marker { cursor: pointer; outline: none; }
+.backtest-marker:hover circle, .backtest-marker:focus-visible circle { stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .backtest-context { transition: none; } }
+
 .dark ::-webkit-scrollbar-thumb { background: #3D4C5D; }
 .dark button:focus-visible, .dark a:focus-visible { outline-color: #8DB5FF; }
 
