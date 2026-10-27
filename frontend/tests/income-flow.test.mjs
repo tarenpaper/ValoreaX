@@ -92,3 +92,42 @@ test('missing data has an honest empty state and never draws a zero-dollar compa
   assert.ok(!html.includes('<svg'));
   assert.ok(!html.includes('$0'));
 });
+
+test('the compact layout keeps exact widths, stays inside the card and never stacks two labels', () => {
+  for (const options of [{}, { taxBenefit: true }]) {
+    const p = period(options);
+    const width = 420;
+    const graph = layout.compactIncomeFlowLayout(p, width);
+    const byId = new Map(graph.nodes.map(n => [n.id, n]));
+    // Every bar's length is its value at one scale, and the largest subtotal fills the card.
+    for (const node of graph.nodes) assert.ok(Math.abs(node.width - Math.max(2, node.value * graph.scale)) < 1e-6, node.id);
+    assert.ok(Math.abs(Math.max(...graph.nodes.map(n => n.width)) - (width - 16)) < 1e-6);
+    for (const node of graph.nodes) assert.ok(node.x >= 0 && node.x + node.width <= width + 1e-6, `${node.id} inside`);
+    // Bands carry exactly their value, from the bottom of the source bar to the target bar.
+    for (const link of graph.links) {
+      const xs = [...link.path.matchAll(/[ML] ([\d.]+) ([\d.]+)/g)].map(m => Number(m[1]));
+      assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - link.value * graph.scale) < 1e-6, `${link.source}→${link.target}`);
+      assert.ok(byId.has(link.source) && byId.has(link.target));
+    }
+    // One figure per row: rows only move down, so captions cannot collide.
+    const rows = [...graph.nodes].sort((a, b) => a.labelY - b.labelY);
+    rows.slice(1).forEach((node, i) => assert.ok(node.labelY > rows[i].y + rows[i].height, node.id));
+    // Each transition still reconciles: before = after + costs − income.
+    p.transitions.forEach((t, i) => {
+      const net = t.adjustments.reduce((sum, a) => sum + a.value, 0);
+      assert.ok(Math.abs(p.stages[i].value - net - p.stages[i + 1].value) < 1);
+    });
+  }
+});
+
+test('a narrow card gets the compact flow and a wide or unmeasured one keeps the original', () => {
+  const p = period();
+  const html = renderToStaticMarkup(createElement(components.CompactIncomeSankey, { period: p, width: 420, onInspect() {} }));
+  assert.ok(html.includes('income-flow-svg-compact') && html.includes('width="420"'));
+  for (const label of ['Revenue', 'Gross profit', 'Cost of revenue', 'Net income']) assert.ok(html.includes(label), label);
+  assert.ok(layout.wideFlowWidth(p) > 420);
+  const bridge = renderToStaticMarkup(createElement(components.SignedIncomeBridge, { period: period({ loss: true }), width: 420, onInspect() {} }));
+  assert.ok(bridge.includes('viewBox="0 0 420') && !bridge.includes('min-w-[850px]'));
+  const wideBridge = renderToStaticMarkup(createElement(components.SignedIncomeBridge, { period: period({ loss: true }), onInspect() {} }));
+  assert.ok(wideBridge.includes('min-w-[850px]'));
+});

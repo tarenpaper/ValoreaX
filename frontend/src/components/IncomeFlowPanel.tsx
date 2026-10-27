@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { api } from "../api/client";
 import type { IncomeFlowItem, IncomeFlowPeriod, IncomeFlowResponse } from "../types";
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
 import { ErrorNote } from "./ui";
-import { flowCaptionHeight, incomeBridgeRows, incomeFlowLayout, wrapFlowLabel } from "./incomeFlowLayout";
+import { compactIncomeFlowLayout, flowCaptionHeight, incomeBridgeRows, incomeFlowLayout, wideFlowWidth, wrapFlowLabel } from "./incomeFlowLayout";
 
 const colors = {
   subtotal: "rgb(var(--color-primary))",
@@ -42,23 +42,71 @@ export function IncomeSankey({ period, onInspect }: { period: IncomeFlowPeriod; 
   </div>;
 }
 
-export function SignedIncomeBridge({ period, onInspect }: { period: IncomeFlowPeriod; onInspect: (item: IncomeFlowItem) => void }) {
+/** The flow for a narrow card: read top to bottom, laid out at the card's measured width. */
+export function CompactIncomeSankey({ period, width, onInspect }: { period: IncomeFlowPeriod; width: number; onInspect: (item: IncomeFlowItem) => void }) {
+  const graph = compactIncomeFlowLayout(period, width);
+  const [active, setActive] = useState<string | null>(null);
+  const inspect = (item: IncomeFlowItem) => { setActive(item.id); onInspect(item); };
+  return <svg viewBox={`0 0 ${graph.width} ${graph.height}`} width={graph.width} height={graph.height} className="income-flow-svg income-flow-svg-compact" role="group"
+    aria-label={`FY ${period.fiscal_year} revenue to net income, top to bottom. Focus or select a figure for details.`}
+    onMouseLeave={() => setActive(null)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActive(null); }}>
+    {graph.links.map((link, i) => <path key={i} d={link.path} fill={colors[link.role]} className="income-flow-ribbon" data-role={link.role}
+      style={{ fillOpacity: active ? (link.source === active || link.target === active ? .7 : .12) : link.role === "income" ? "var(--flow-income-opacity)" : link.role === "subtotal" ? .3 : .2 }}>
+      <title>{`${graph.nodes.find(n => n.id === link.source)?.label} → ${graph.nodes.find(n => n.id === link.target)?.label}: ${formatUSD(link.value)}`}</title>
+    </path>)}
+    {graph.nodes.map(node => {
+      const subtotal = node.role === "subtotal";
+      const lines = subtotal ? [node.label] : wrapFlowLabel(node.label);
+      const top = node.labelY - 13;
+      return <g key={node.id} tabIndex={0} role="button" aria-label={`${node.label}: ${formatUSD(node.value)}. ${node.basis}. Select for details.`}
+        onMouseEnter={() => inspect(node)} onFocus={() => inspect(node)} onClick={() => inspect(node)}
+        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(node); } }}
+        className="income-flow-node" data-active={active === node.id}>
+        <rect className="income-flow-node-hit" x={2} y={top - 4} width={graph.width - 4} height={node.y + node.height - top + 8} rx={4} />
+        <rect x={node.x} y={node.y} width={node.width} height={node.height} fill={colors[node.role]} rx={2} />
+        <text x={node.labelX} y={node.labelY} textAnchor={node.anchor} className={`income-flow-label income-flow-label-halo ${subtotal ? "income-flow-label-main" : ""}`}>
+          {lines.map((line, i) => <tspan key={i} x={node.labelX} dy={i ? 14 : 0}>{line}</tspan>)}
+          <tspan x={node.labelX} dy={subtotal ? 20 : 17} className={subtotal ? "income-flow-total" : "income-flow-amount"}>{formatCompactUSD(node.value)}</tspan>
+        </text>
+      </g>;
+    })}
+  </svg>;
+}
+
+/** Content width of an element, tracked across resizes and remounts; 0 until measured. */
+function useElementWidth<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, width] as const;
+}
+
+export function SignedIncomeBridge({ period, width = 0, onInspect }: { period: IncomeFlowPeriod; width?: number; onInspect: (item: IncomeFlowItem) => void }) {
   const rows = incomeBridgeRows(period);
   const lo = Math.min(0, ...rows.flatMap(r => [r.start, r.end]));
   const hi = Math.max(1, ...rows.flatMap(r => [r.start, r.end]));
-  const x = (v: number) => 300 + (v - lo) / (hi - lo) * 470;
-  return <div className="income-flow-scroll max-h-[480px] overflow-auto" role="region" aria-label="Scrollable signed earnings bridge" tabIndex={0}>
-    <svg viewBox={`0 0 950 ${rows.length * 42 + 40}`} className="w-full min-w-[850px]" role="group" aria-label="Earnings bridge showing losses below zero">
-      <line x1={x(0)} x2={x(0)} y1={20} y2={rows.length * 42 + 20} stroke="rgb(var(--color-outline))" />
+  // A narrow card puts each label and amount above a full-width bar instead of beside it.
+  const compact = width > 0 && width < 850;
+  const W = compact ? width : 950;
+  const rowH = compact ? 50 : 42;
+  const x = compact ? (v: number) => 12 + (v - lo) / (hi - lo) * (W - 24) : (v: number) => 300 + (v - lo) / (hi - lo) * 470;
+  return <div className={`income-flow-scroll max-h-[480px] ${compact ? "overflow-y-auto" : "overflow-auto"}`} role="region" aria-label="Scrollable signed earnings bridge" tabIndex={0}>
+    <svg viewBox={`0 0 ${W} ${rows.length * rowH + 40}`} className={compact ? "w-full" : "w-full min-w-[850px]"} role="group" aria-label="Earnings bridge showing losses below zero">
+      <line x1={x(0)} x2={x(0)} y1={20} y2={rows.length * rowH + 20} stroke="rgb(var(--color-outline))" />
       <text x={x(0)} y={13} textAnchor="middle" fill="rgb(var(--color-on-surface-variant))" fontSize={10}>$0</text>
       {rows.map((row, i) => <g key={i} tabIndex={0} role="button" aria-label={`${row.item.label}: ${formatUSD(row.item.value)}. ${row.subtotal ? "Subtotal" : "Adjustment"}. Select for details.`}
         onMouseEnter={() => onInspect(row.item)} onFocus={() => onInspect(row.item)} onClick={() => onInspect(row.item)}
         onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onInspect(row.item); } }} className="income-flow-bridge-node">
-        <rect x={8} y={i * 42 + 24} width={930} height={38} fill={row.subtotal ? "rgb(var(--color-surface-container))" : "transparent"} rx={4} />
-        <text x={18} y={i * 42 + 48} fill="rgb(var(--color-on-surface))" fontSize={11} fontWeight={row.subtotal ? 700 : 400}>{row.item.label}</text>
-        <rect x={Math.min(x(row.start), x(row.end))} y={i * 42 + 32} width={Math.max(1, Math.abs(x(row.end) - x(row.start)))} height={20}
+        <rect x={compact ? 2 : 8} y={i * rowH + 24} width={W - (compact ? 4 : 20)} height={rowH - 4} fill={row.subtotal ? "rgb(var(--color-surface-container))" : "transparent"} rx={4} />
+        <text x={compact ? 12 : 18} y={i * rowH + (compact ? 40 : 48)} fill="rgb(var(--color-on-surface))" fontSize={11} fontWeight={row.subtotal ? 700 : 400}>{row.item.label}</text>
+        <rect x={Math.min(x(row.start), x(row.end))} y={i * rowH + (compact ? 48 : 32)} width={Math.max(1, Math.abs(x(row.end) - x(row.start)))} height={compact ? 14 : 20}
           fill={row.subtotal ? (row.end < 0 ? "rgb(var(--color-error))" : colors.subtotal) : row.item.value < 0 ? colors.income : colors.expense} rx={2} />
-        <text x={920} y={i * 42 + 48} textAnchor="end" fill="rgb(var(--color-on-surface))" className="income-flow-amount" fontSize={12}>
+        <text x={compact ? W - 12 : 920} y={i * rowH + (compact ? 40 : 48)} textAnchor="end" fill="rgb(var(--color-on-surface))" className="income-flow-amount" fontSize={12}>
           {row.subtotal ? "" : row.item.value > 0 ? "−" : "+"}{formatCompactUSD(row.subtotal ? row.item.value : Math.abs(row.item.value))}
         </text>
       </g>)}
@@ -92,6 +140,10 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
   const period = data.periods.find(p => p.fiscal_year === year) ?? data.periods[0];
   const available = period?.status === "available" ? period : null;
   const inspect = inspected ?? (available ? available.stages[available.stages.length - 1] : null);
+  const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
+  // Too narrow for the wide flow (beside the financials card): switch to the top-to-bottom
+  // layout rather than scroll sideways. Unmeasured renders keep the wide layout.
+  const compact = chartWidth > 0 && (available?.mode === "sankey" ? chartWidth < wideFlowWidth(available) : chartWidth < 850);
   return <>
     <header className="income-flow-header">
       <div className="income-flow-heading">
@@ -116,17 +168,18 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
         </div>
         <p className="income-flow-margin">Net margin <strong>{formatPct(available.net_margin)}</strong></p>
       </div>
-      <div className="income-flow-chart">
+      <div className="income-flow-chart" ref={chartRef}>
         {view === "table" ? <IncomeBreakdown period={available} /> : available.mode === "sankey"
-          ? <IncomeSankey key={available.fiscal_year} period={available} onInspect={setInspected} />
-          : <><p className="income-flow-notice">Loss-making period. A signed earnings bridge shows costs and losses across zero.</p><SignedIncomeBridge period={available} onInspect={setInspected} /></>}
+          ? compact ? <CompactIncomeSankey key={available.fiscal_year} period={available} width={chartWidth} onInspect={setInspected} />
+            : <IncomeSankey key={available.fiscal_year} period={available} onInspect={setInspected} />
+          : <><p className="income-flow-notice">Loss-making period. A signed earnings bridge shows costs and losses across zero.</p><SignedIncomeBridge period={available} width={chartWidth} onInspect={setInspected} /></>}
       </div>
       {view === "flow" && inspect && <div className="income-flow-inspector" aria-live="polite" aria-atomic="true">
         <div className="income-flow-inspector-value"><span>{inspect.label}</span><strong>{formatUSD(inspect.value)}</strong></div>
         <p>{inspect.basis === "derived" ? "Calculated" : "Reported"}. {inspect.detail}</p>
       </div>}
       <footer className="income-flow-footer">
-        <span className="income-flow-hint">USD. Hover, focus or tap a figure to inspect.<span className="income-flow-scroll-hint"> Scroll sideways to follow the full flow.</span></span>
+        <span className="income-flow-hint">USD. Hover, focus or tap a figure to inspect.{!compact && <span className="income-flow-scroll-hint"> Scroll sideways to follow the full flow.</span>}</span>
         <details className="income-flow-notes">
           <summary>Sources & accounting notes{available.warnings.length > 0 ? ` (${available.warnings.length} notices)` : ""}</summary>
           <div className="income-flow-notes-body">

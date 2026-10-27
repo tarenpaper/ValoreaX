@@ -23,25 +23,102 @@ export function flowCaptionHeight(node: Pick<FlowNode, "role" | "label">) {
   return node.role === "subtotal" ? 0 : 38 + (wrapFlowLabel(node.label).length - 1) * 14;
 }
 
+/** Offsetting costs and income are netted into one part, as in the wide diagram. */
+function transitionParts(period: IncomeFlowPeriod, i: number): IncomeFlowItem[] {
+  const before = period.stages[i];
+  const after = period.stages[i + 1];
+  const costs = period.transitions[i].adjustments.filter(x => x.value !== 0);
+  const mixed = costs.some(x => x.value < 0) && costs.some(x => x.value > 0);
+  const net = before.value - after.value;
+  return mixed ? (net === 0 ? [] : [{
+    id: `${before.id}-net`, label: net > 0 ? "Net costs" : "Net other income",
+    value: net, basis: "derived", detail: "Offsetting costs and income are netted here. See the breakdown for individual amounts.", evidence: [],
+  }]) : costs;
+}
+
+export interface CompactFlowNode extends FlowNode {
+  /** Bar length along the cross axis: the node's USD value at the layout scale. */
+  width: number;
+  labelX: number;
+  labelY: number;
+  anchor: "start" | "end";
+}
+
+const COMPACT_PAD = 8;
+const COMPACT_BAR = 10;
+const COMPACT_GAP = 22;
+const COMPACT_CHAR = 6.6; // approximate advance of an 11–12px label character
+
+/**
+ * The same flow for a narrow card, read top to bottom. Each subtotal is a horizontal bar
+ * whose length is its value; a cost drops straight down from its own slice of the bar
+ * above into a labelled row, and income joins the slice it adds to the next subtotal. The
+ * continuing earnings run down the left edge. Every link keeps its exact width, rows never
+ * share a line, so labels cannot collide, and the height grows instead of the width.
+ */
+export function compactIncomeFlowLayout(period: IncomeFlowPeriod, width: number) {
+  const inner = Math.max(120, width - COMPACT_PAD * 2);
+  const largest = Math.max(0, ...period.stages.map(s => s.value));
+  const scale = largest > 0 ? inner / largest : 0;
+  const nodes: CompactFlowNode[] = [];
+  const links: FlowLink[] = [];
+  let y = COMPACT_PAD;
+  const row = (item: IncomeFlowItem, role: FlowNode["role"], column: number, x: number) => {
+    const lines = role === "subtotal" ? 1 : wrapFlowLabel(item.label).length;
+    const labelHeight = role === "subtotal" ? 38 : 14 * lines + 18;
+    const length = Math.max(2, Math.abs(item.value) * scale);
+    const estimate = Math.max(...wrapFlowLabel(item.label).map(l => l.length), 8) * COMPACT_CHAR;
+    const fits = x + estimate <= width - COMPACT_PAD;
+    const node: CompactFlowNode = {
+      ...item, value: Math.abs(item.value), column, role, x, y: y + labelHeight, height: COMPACT_BAR, width: length,
+      labelX: fits || role === "subtotal" ? x : width - COMPACT_PAD, labelY: y + 13, anchor: fits || role === "subtotal" ? "start" : "end",
+    };
+    nodes.push(node);
+    y = node.y + COMPACT_BAR + COMPACT_GAP;
+    return node;
+  };
+  const band = (source: string, target: string, value: number, role: FlowNode["role"], x: number, top: number, bottom: number) => {
+    if (value <= 0) return;
+    const w = value * scale;
+    links.push({ source, target, value, role, path: `M ${x} ${top} L ${x + w} ${top} L ${x + w} ${bottom} L ${x} ${bottom} Z` });
+  };
+  let before = row(period.stages[0], "subtotal", 0, COMPACT_PAD);
+  period.transitions.forEach((_, i) => {
+    const stage = period.stages[i + 1];
+    const continuing = Math.min(before.value, Math.max(0, stage.value));
+    let offset = COMPACT_PAD + continuing * scale;
+    const parts = transitionParts(period, i).map(part => {
+      const node = row(part, part.value < 0 ? "income" : "expense", part.value < 0 ? i : i + 1, offset);
+      offset += Math.abs(part.value) * scale;
+      return node;
+    });
+    const after = row(stage, "subtotal", i + 1, COMPACT_PAD);
+    band(before.id, after.id, continuing, "subtotal", COMPACT_PAD, before.y + COMPACT_BAR, after.y);
+    parts.forEach(node => node.role === "income"
+      ? band(node.id, after.id, node.value, "income", node.x, node.y + COMPACT_BAR, after.y)
+      : band(before.id, node.id, node.value, "expense", node.x, before.y + COMPACT_BAR, node.y));
+    before = after;
+  });
+  return { nodes, links, width, height: y - COMPACT_GAP + COMPACT_PAD + 4, scale };
+}
+
 /** Net offsetting adjustments only in the diagram. The table retains every signed item. */
+export function wideFlowWidth(period: Pick<IncomeFlowPeriod, "stages">) {
+  return Math.max(900, period.stages.length * 230);
+}
+
 export function incomeFlowLayout(period: IncomeFlowPeriod) {
-  const width = Math.max(900, period.stages.length * 230);
+  const width = wideFlowWidth(period);
   const height = 410;
   const nodes: FlowNode[] = period.stages.map((s, i) => ({ ...s, column: i, role: "subtotal", x: 0, y: 0, height: 0 }));
   const links: FlowLink[] = [];
   const addLink = (source: string, target: string, value: number, role: FlowNode["role"]) => {
     if (value > 0) links.push({ source, target, value, role, path: "" });
   };
-  period.transitions.forEach((transition, i) => {
+  period.transitions.forEach((_, i) => {
     const before = period.stages[i];
     const after = period.stages[i + 1];
-    const costs = transition.adjustments.filter(x => x.value !== 0);
-    const mixed = costs.some(x => x.value < 0) && costs.some(x => x.value > 0);
-    const net = before.value - after.value;
-    const parts: IncomeFlowItem[] = mixed ? (net === 0 ? [] : [{
-      id: `${before.id}-net`, label: net > 0 ? "Net costs" : "Net other income",
-      value: net, basis: "derived", detail: "Offsetting costs and income are netted here. See the breakdown for individual amounts.", evidence: [],
-    }]) : costs;
+    const parts = transitionParts(period, i);
     addLink(before.id, after.id, Math.min(before.value, after.value), "subtotal");
     parts.forEach(part => {
       const income = part.value < 0;

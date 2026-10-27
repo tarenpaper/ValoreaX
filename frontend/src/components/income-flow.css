@@ -102,3 +102,7 @@ html, body { overflow-x: clip; }
 .income-flow-ribbon[data-role="income"] { stroke: rgb(var(--color-secondary)); stroke-width: .5; stroke-opacity: .65; }
 .income-flow-scroll-hint { display: none; }
 @container (max-width: 900px) { .income-flow-scroll-hint { display: inline; } }
+
+/* Compact flow: laid out at the card's measured width, so it never scrolls sideways. */
+.income-flow-svg-compact { min-width: 0; width: 100%; height: auto; }
+.income-flow-label-halo { paint-order: stroke; stroke: rgb(var(--color-surface)); stroke-width: 3px; stroke-linejoin: round; }

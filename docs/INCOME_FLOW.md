@@ -4,7 +4,15 @@ The dashboard and valuation page show an annual income statement as an interacti
 Sankey diagram. Users can choose among the latest four available fiscal years, inspect
 nodes with a mouse, keyboard or touch, and switch to an exact-dollar breakdown table.
 The diagram uses compact M/B/T amounts; details and tables use comma-separated dollars.
-It supports light and dark themes and scrolls inside the card on narrow screens.
+It supports light and dark themes.
+
+The card sits beside the financials card on the dashboard (a full-width row under the
+valuation and research panels) and on the valuation tab (under the valuation panel); the
+two stack below the `xl` breakpoint. When the card is narrower than the wide diagram needs,
+the flow switches to a compact top-to-bottom layout at the card's measured width: each
+subtotal is a horizontal bar, each cost drops straight down from its own slice into a
+labelled row, and widths stay exact. Loss-making periods likewise put each bridge label
+above a full-width bar. Neither view scrolls sideways.
 
 ## Accounting rules
 
