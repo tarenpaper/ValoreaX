@@ -115,3 +115,29 @@ html, body { overflow-x: clip; }
   .income-waterfall-carry { display: none; }
 }
 
+
+/* Sankey: ribbons are dollars on one scale; the selected node's ribbons stay emphasised, hover
+   only outlines a node, so moving the pointer never changes what is shown. */
+.income-flow-notice { margin: 0 var(--flow-space-4) var(--flow-space-3); font-size: .75rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
+.income-sankey-scroll { padding: var(--flow-space-2) var(--flow-space-4) var(--flow-space-3); scrollbar-width: thin; }
+.income-sankey { display: block; overflow: visible; }
+.income-sankey-link { fill-opacity: .28; transition: fill-opacity .2s ease; }
+.income-sankey-link.is-stage { fill: rgb(var(--color-primary)); }
+.income-sankey-link.is-cost { fill: rgb(var(--color-outline)); }
+.income-sankey-link.is-income { fill: rgb(var(--color-secondary)); }
+.income-sankey-link.is-loss { fill: rgb(var(--color-error)); }
+.income-sankey-link.is-related { fill-opacity: .55; }
+.income-sankey-bar { fill: rgb(var(--color-primary)); }
+.is-cost .income-sankey-bar { fill: rgb(var(--color-outline)); }
+.is-income .income-sankey-bar { fill: rgb(var(--color-secondary)); }
+.is-loss .income-sankey-bar { fill: rgb(var(--color-error)); }
+.income-sankey-node { cursor: pointer; outline: none; }
+.income-sankey-hit { fill: transparent; stroke: transparent; stroke-width: 1.5; pointer-events: all; }
+@media (hover: hover) { .income-sankey-node:hover .income-sankey-bar { stroke: rgb(var(--color-on-surface-variant)); stroke-width: 1.5; } }
+.income-sankey-node[aria-pressed="true"] .income-sankey-bar { stroke: rgb(var(--color-on-surface)); stroke-width: 2.5; }
+.income-sankey-node[aria-pressed="true"] .income-sankey-label { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.income-sankey-node:focus-visible .income-sankey-hit { stroke: rgb(var(--color-primary)); stroke-width: 2; }
+.income-sankey-label { font-family: var(--font-income-body); font-size: 12px; fill: rgb(var(--color-on-surface)); paint-order: stroke; stroke: rgb(var(--color-surface)); stroke-width: 3px; stroke-linejoin: round; }
+.income-sankey-amount { font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; fill: rgb(var(--color-on-surface-variant)); }
+.is-stage .income-sankey-label, .is-loss .income-sankey-label { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .income-sankey-link { transition: none; } }

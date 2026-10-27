@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import type { IncomeFlowPeriod, IncomeFlowResponse } from "../types";
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
 import { ErrorNote } from "./ui";
-import { incomeBridgeRows, incomeWaterfall, type WaterfallRow } from "./incomeFlowLayout";
+import { incomeBridgeRows, incomeSankey, incomeWaterfall, layoutSankey, type SankeyNode, type WaterfallRow } from "./incomeFlowLayout";
 import { useSegmentIndicator } from "./segmented";
 
 const colors = {
@@ -56,6 +56,78 @@ export function IncomeWaterfall({ period, selected, onSelect }: { period: Income
   </ol>;
 }
 
+/** Content width of an element, tracked across resizes; 0 until measured. */
+function useElementWidth<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, width] as const;
+}
+
+const SANKEY_HEIGHT = 420;
+/** Below this the Sankey keeps its width and scrolls sideways rather than squeezing its labels. */
+const SANKEY_MIN_WIDTH = 640;
+
+function nodeAmount(node: SankeyNode) {
+  const amount = formatCompactUSD(node.value);
+  return node.kind === "cost" || node.kind === "loss" ? `−${amount}` : node.kind === "income" ? `+${amount}` : amount;
+}
+
+/**
+ * The income statement as a Sankey, revenue on the left and net income on the right. Ribbon
+ * widths are dollars on one scale. In a loss year the loss enters as a red flow that covers what
+ * the business could not. Selection works as in the waterfall: hovering only outlines a node, and
+ * a click, tap, Enter or arrow key selects it; the selected node's ribbons stay emphasised.
+ */
+export function IncomeSankey({ period, width, selected, onSelect }: { period: IncomeFlowPeriod; width: number; selected: string; onSelect: (id: string) => void }) {
+  const graph = incomeSankey(period);
+  const svg = useRef<SVGSVGElement>(null);
+  if (!graph) return null;
+  const w = Math.max(SANKEY_MIN_WIDTH, width || 720);
+  const layout = layoutSankey(graph, w, SANKEY_HEIGHT);
+  const chosen = new Set(layout.nodes.filter(node => node.item.id === selected).map(node => node.id));
+  function move(event: KeyboardEvent<SVGGElement>, index: number) {
+    const last = layout.nodes.length - 1;
+    const next = event.key === "ArrowDown" || event.key === "ArrowRight" ? Math.min(last, index + 1)
+      : event.key === "ArrowUp" || event.key === "ArrowLeft" ? Math.max(0, index - 1)
+      : event.key === "Home" ? 0 : event.key === "End" ? last : null;
+    if (next === null) {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(layout.nodes[index].item.id); }
+      return;
+    }
+    event.preventDefault();
+    svg.current?.querySelectorAll<SVGGElement>(".income-sankey-node")[next]?.focus();
+    onSelect(layout.nodes[next].item.id);
+  }
+  return <div className="income-sankey-scroll relative overflow-x-auto" role="region" aria-label="Sankey diagram, scrolls sideways on narrow screens">
+    <svg ref={svg} viewBox={`0 0 ${w} ${SANKEY_HEIGHT}`} width={w} height={SANKEY_HEIGHT} className="income-sankey" role="group"
+      aria-label={`FY ${period.fiscal_year}, revenue on the left flowing to net income on the right. Select a node for details.`}>
+      {layout.links.map((link, i) => <path key={i} d={link.path} className={`income-sankey-link is-${link.kind}${chosen.has(link.source) || chosen.has(link.target) ? " is-related" : ""}`}>
+        <title>{`${layout.nodes.find(n => n.id === link.source)?.item.label} → ${layout.nodes.find(n => n.id === link.target)?.item.label}: ${formatUSD(link.value)}`}</title>
+      </path>)}
+      {layout.nodes.map((node, i) => {
+        const lines = [...node.lines, nodeAmount(node)];
+        const first = node.y + node.height / 2 - (lines.length - 1) * 6.5 + 4;
+        const textTop = first - 11, textBottom = first + (lines.length - 1) * 13 + 4;
+        return <g key={node.id} role="button" tabIndex={0} aria-pressed={chosen.has(node.id)} className={`income-sankey-node is-${node.kind}`}
+          aria-label={`${node.item.label}: ${node.kind === "cost" ? "costs " : node.kind === "income" ? "adds " : node.kind === "loss" ? "a loss of " : ""}${formatUSD(node.value)}`}
+          onClick={() => onSelect(node.item.id)} onKeyDown={event => move(event, i)}>
+          <rect className="income-sankey-hit" x={node.x - 4} y={Math.min(node.y, textTop) - 4} width={layout.nodeWidth + 140} height={Math.max(node.y + node.height, textBottom) - Math.min(node.y, textTop) + 8} rx={8} />
+          <rect className="income-sankey-bar" x={node.x} y={node.y} width={layout.nodeWidth} height={node.height} rx={2} />
+          <text className="income-sankey-label" y={first}>
+            {lines.map((line, j) => <tspan key={j} x={node.x + layout.nodeWidth + 6} dy={j ? 13 : 0} className={j === lines.length - 1 ? "income-sankey-amount" : undefined}>{line}</tspan>)}
+          </text>
+        </g>;
+      })}
+    </svg>
+  </div>;
+}
+
 /** What a line means for earnings, in one sentence. */
 function effectOf(row: WaterfallRow, revenue: number) {
   const share = revenue > 0 ? ` · ${formatPct(Math.abs(row.kind === "subtotal" ? row.end : row.item.value) / revenue)} of revenue` : "";
@@ -84,7 +156,8 @@ export function IncomeBreakdown({ period }: { period: IncomeFlowPeriod }) {
 
 export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
   const [year, setYear] = useState<number | null>(null);
-  const [view, setView] = useState<"flow" | "table">("flow");
+  const [view, setView] = useState<"sankey" | "waterfall" | "table">("sankey");
+  const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const period = data.periods.find(p => p.fiscal_year === year) ?? data.periods[0];
   const available = period?.status === "available" ? period : null;
@@ -92,6 +165,7 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
   // Net income is selected until the reader picks another line.
   const selected = waterfall ? waterfall.rows.find(row => row.item.id === selectedId) ?? waterfall.rows[waterfall.rows.length - 1] : null;
   const viewSwitch = useSegmentIndicator<HTMLDivElement>(view, "underline");
+  const sankeyable = available ? incomeSankey(available) !== null : false;
   return <>
     <header className="income-flow-header">
       <div className="income-flow-heading">
@@ -104,7 +178,7 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
         </select></label>}
         <div ref={viewSwitch.group} className="income-flow-switch" role="group" aria-label="Income statement display">
           <span ref={viewSwitch.indicator} className="seg-indicator seg-underline" aria-hidden="true" />
-          {(["flow", "table"] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v === "flow" ? "Flow" : "Breakdown"}</button>)}
+          {(["sankey", "waterfall", "table"] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v === "sankey" ? "Sankey" : v === "waterfall" ? "Waterfall" : "Breakdown"}</button>)}
         </div>
       </div>
     </header>
@@ -118,21 +192,27 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
         </div>
         <p className="income-flow-margin">Net margin <strong>{formatPct(available.net_margin)}</strong></p>
       </div>
-      <div className="income-flow-chart">
-        {view === "table" ? <IncomeBreakdown period={available} /> : <IncomeWaterfall key={available.fiscal_year} period={available} selected={selected.item.id} onSelect={setSelectedId} />}
+      <div className="income-flow-chart" ref={chartRef}>
+        {view === "table" ? <IncomeBreakdown period={available} />
+          : view === "sankey" && sankeyable ? <IncomeSankey key={available.fiscal_year} period={available} width={chartWidth} selected={selected.item.id} onSelect={setSelectedId} />
+          : <>
+            {view === "sankey" && <p className="income-flow-notice">This year has no positive revenue to flow from, so it is shown as a waterfall.</p>}
+            <IncomeWaterfall key={available.fiscal_year} period={available} selected={selected.item.id} onSelect={setSelectedId} />
+          </>}
       </div>
-      {view === "flow" && <div className="income-flow-inspector" aria-live="polite" aria-atomic="true">
+      {view !== "table" && <div className="income-flow-inspector" aria-live="polite" aria-atomic="true">
         <div className="income-flow-inspector-value"><span>{selected.item.label}</span><strong>{formatUSD(selected.kind === "subtotal" ? selected.end : -selected.item.value)}</strong></div>
         <p className="income-flow-inspector-effect">{effectOf(selected, available.stages[0].value)}</p>
         <p>{selected.item.basis === "derived" ? "Calculated" : "Reported"}. {selected.item.detail}</p>
       </div>}
       <footer className="income-flow-footer">
-        <span className="income-flow-hint">USD. Select a line for its details; arrow keys move between lines.</span>
+        <span className="income-flow-hint">USD. Select {view === "sankey" ? "a node" : "a line"} for its details; arrow keys move between them.</span>
         <details className="income-flow-notes">
           <summary>Sources & accounting notes{available.warnings.length > 0 ? ` (${available.warnings.length} notices)` : ""}</summary>
           <div className="income-flow-notes-body">
             <p>Annual period: {available.period_start} to {available.period_end}. {available.net_income_basis}</p>
-            <p>Bars share one scale. Subtotals start at zero; each cost or income line runs from the earnings before it to the earnings after it{waterfall.hasLoss ? ", and losses extend left of the zero line" : ""}.</p>
+            {view === "sankey" && sankeyable ? <p>Ribbon widths are dollars on one scale. Each subtotal splits into the costs it pays and the next subtotal; income joins the flow{waterfall.hasLoss ? ". From the step where costs exceed what flows in, the remaining steps are combined and the net loss enters in red to cover the costs left over; the waterfall shows each intermediate loss" : ""}.</p>
+              : <p>Bars share one scale. Subtotals start at zero; each cost or income line runs from the earnings before it to the earnings after it{waterfall.hasLoss ? ", and losses extend left of the zero line" : ""}.</p>}
             <p>Selected line: {selected.item.label}. {selected.item.evidence.map(s => `${s.concept ?? s.source}${s.accession_number ? ` (${s.accession_number})` : ""}`).join("; ")}</p>
             {available.warnings.map((warning, i) => <p key={i}>{warning}</p>)}
           </div>

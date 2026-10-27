@@ -73,23 +73,56 @@ test('the breakdown keeps every individual adjustment', () => {
   for (const text of ['Interest expense', '-$30,000,000', '+$80,000,000', 'test-2025']) assert.ok(html.includes(text), text);
 });
 
-test('the default view is one selectable waterfall with year choice, margin and net income selected', () => {
-  const html = renderToStaticMarkup(createElement(components.IncomeFlowContent, { data: { ticker: 'TEST', periods: [period(), {...period(), fiscal_year: 2024}] } }));
-  for (const text of ['From revenue to net income', 'FY 2025', 'FY 2024', 'income-waterfall', 'top to bottom', 'Revenue: $1,000,000,000',
-    'Cost of revenue: subtracts $400,000,000', '$1B', '−$400M', '29.0%', 'aria-live="polite"', 'arrow keys']) assert.ok(html.includes(text), text);
-  // Exactly one line is selected, and it is net income until the reader picks another.
-  assert.equal(html.match(/aria-pressed="true"/g).length, 2); // the Flow toggle and the selected line
-  assert.ok(html.includes('aria-pressed="true" aria-label="Net income: $290,000,000"'));
-  assert.ok(html.indexOf('Revenue') < html.indexOf('Gross profit') && html.indexOf('Pretax income') < html.indexOf('Net income:'));
+for (const options of [{}, {taxBenefit: true}, {loss: true}]) {
+  test(`every Sankey node balances, and losses enter as red flows: ${JSON.stringify(options)}`, () => {
+    const graph = layout.incomeSankey(period(options));
+    const inflow = new Map(), outflow = new Map();
+    for (const link of graph.links) {
+      assert.ok(link.value > 0);
+      outflow.set(link.source, (outflow.get(link.source) ?? 0) + link.value);
+      inflow.set(link.target, (inflow.get(link.target) ?? 0) + link.value);
+    }
+    for (const node of graph.nodes) {
+      const into = inflow.get(node.id) ?? 0, out = outflow.get(node.id) ?? 0;
+      // A pass-through node keeps every dollar; an end node's flows add up to its own value.
+      if (into && out) assert.ok(Math.abs(into - out) < 1, `${node.id} passes through`);
+      assert.ok(Math.abs(Math.max(into, out) - node.value) < 1, `${node.id} matches its value`);
+    }
+    assert.equal(graph.nodes[0].id, 'stage:revenue');
+    assert.equal(graph.nodes.some(node => node.kind === 'loss'), !!options.loss);
+    const net = graph.nodes.find(node => node.item.id === 'net_income');
+    assert.equal(net.kind, options.loss ? 'loss' : 'stage');
+    const placed = layout.layoutSankey(graph, 720, 420);
+    for (const node of placed.nodes) assert.ok(node.y >= 0 && node.y + node.height <= 420 + 1e-6, `${node.id} fits`);
+    for (const link of placed.links) assert.ok(!/NaN|Infinity/.test(link.path));
+  });
+}
+
+test('a loss that turns back into a profit still balances, ending at net income', () => {
+  const p = period({loss: true});
+  p.stages[4].value = 5e7;
+  p.transitions[3].adjustments = [item('tax', 'Income tax benefit', -1.7e8)];
+  const graph = layout.incomeSankey(p);
+  assert.ok(!graph.nodes.some(node => node.kind === 'loss'));
+  assert.equal(graph.nodes.find(node => node.item.id === 'net_income').kind, 'stage');
+  const into = graph.links.filter(l => l.target === 'stage:net_income').reduce((sum, l) => sum + l.value, 0);
+  assert.ok(Math.abs(into - 5e7) < 1);
 });
 
-test('a loss-making year uses the same waterfall, with a zero line and a loss key', () => {
+test('the default view is a selectable Sankey, with Waterfall and Breakdown alongside', () => {
+  const html = renderToStaticMarkup(createElement(components.IncomeFlowContent, { data: { ticker: 'TEST', periods: [period(), {...period(), fiscal_year: 2024}] } }));
+  for (const text of ['From revenue to net income', 'FY 2025', 'FY 2024', 'income-sankey', '>Sankey<', '>Waterfall<', '>Breakdown<',
+    'Revenue: $1,000,000,000', 'Cost of revenue: costs $400,000,000', '$1B', '29.0%', 'aria-live="polite"', 'arrow keys']) assert.ok(html.includes(text), text);
+  // One node is selected, net income, besides the pressed view toggle.
+  assert.equal(html.match(/aria-pressed="true"/g).length, 2);
+  assert.ok(html.includes('aria-pressed="true" class="income-sankey-node is-stage" aria-label="Net income: $290,000,000"'));
+});
+
+test('a loss-making year draws its losses as red Sankey flows with a loss key', () => {
   const p = period({loss: true});
-  const rows = layout.incomeBridgeRows(p);
-  assert.equal(rows.at(-1).end, -1.5e8);
+  assert.equal(layout.incomeBridgeRows(p).at(-1).end, -1.5e8);
   const html = renderToStaticMarkup(createElement(components.IncomeFlowContent, {data: {ticker: 'LOSS', periods: [p]}}));
-  for (const text of ['income-waterfall', 'income-waterfall-zero', '>Loss<', 'Net loss', '-$150M', '-15.0%', 'is-loss', 'losses extend left of the zero line']) assert.ok(html.includes(text), text);
-  assert.ok(!html.includes('<svg'));
+  for (const text of ['income-sankey', 'is-loss', '>Loss<', 'Net loss: a loss of $150,000,000', '−$150M', '-15.0%', 'net loss enters in red']) assert.ok(html.includes(text), text);
 });
 
 test('missing data has an honest empty state and never draws a zero-dollar company', () => {
