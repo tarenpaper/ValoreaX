@@ -1,7 +1,7 @@
 """Company profile — the root entity every other record hangs off of."""
 from __future__ import annotations
 
-from sqlalchemy import Boolean, String, UniqueConstraint
+from sqlalchemy import Boolean, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
@@ -32,6 +32,14 @@ class Company(TimestampMixin, db.Model):
     # daily price request, and the market-data plan bounds those. Unwatching keeps every
     # stored filing, drug model and valuation, so re-watching costs no provider call.
     watched: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    # Sidebar placement. Removing a company from the sidebar archives it: it leaves the
+    # sidebar, the watchlist and the peer set, but every stored filing, drug model, override
+    # and valuation is kept, so adding the ticker back costs no download or extraction.
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Order within the sidebar; NULL (never arranged) sorts after arranged rows, by ticker.
+    sidebar_position: Mapped[int | None] = mapped_column(Integer)
 
     # Provider that last populated this profile ("mock" | "sec_edgar" | "manual").
     source: Mapped[str] = mapped_column(String(32), default="manual")

@@ -24,8 +24,12 @@ Base URL (local): `http://localhost:5001/api/v1`. All bodies are JSON.
 
 | Method | Path                          | Description                                             |
 | ------ | ----------------------------- | ------------------------------------------------------- |
-| GET    | `/companies?query=`           | List ingested companies (+ mock suggestions). Relationship counts are omitted; use the detail endpoint. |
-| POST   | `/companies`                  | Ingest by ticker. Body `{ "ticker": "PFE" }`. → 201.    |
+| GET    | `/companies?query=`           | The sidebar: companies in display order (pinned first, then the saved order), each with `pinned` (+ mock suggestions). Removed companies are hidden. Relationship counts are omitted; use the detail endpoint. |
+| POST   | `/companies`                  | Ingest by ticker. Body `{ "ticker": "PFE" }`. → 201. A removed ticker is restored with its stored data. |
+| PATCH  | `/companies/{id}`             | Pin or unpin. Body `{ "pinned": true }`. Pinning joins the bottom of the pinned group; unpinning the top of the rest. Returns the sidebar. 409 if removed. |
+| PUT    | `/companies/order`            | Save the sidebar order. Body `{ "tickers": [...] }` naming every visible company once; pins stay on top. 409 `stale_order` otherwise. |
+| DELETE | `/companies/{id}`             | Remove from the sidebar and watchlist. Stored data is kept; re-adding restores it. |
+| DELETE | `/companies?all=true`         | Clear the sidebar (same removal for every company). 422 without `all=true`. |
 | GET    | `/companies/{id}`             | Company profile + counts.                               |
 | GET    | `/companies/{id}/summary`     | Dashboard: profile, latest key metrics, stage-aware `biotech_profile`, DQ warnings. |
 | POST   | `/companies/{id}/refresh`     | Invalidate cache and re-ingest.                         |
@@ -147,7 +151,9 @@ request and the market-data plan bounds those (`WATCHLIST_LIMIT`, default 7).
 | POST   | `/baskets/{id}/activate`  | Make this basket the watchlist. |
 
 Removing is **not** deleting: the company's filings, drug models and valuation stay, so
-re-adding it costs no provider call and `GET /companies` still lists it. At the cap,
+re-adding it costs no provider call and `GET /companies` still lists it. (Removing it from
+the *sidebar*, `DELETE /companies/{id}`, also takes it off the watchlist; watching it again
+puts it back in the sidebar.) At the cap,
 `POST /watchlist` returns **409** with `error.details.watching` naming what is in the way.
 
 A basket's name must be an **anagram of its members' initials** — MANGO over Moderna, Amgen,

@@ -321,7 +321,7 @@ def peer_valuation_multiples(session, company, cache=None, own=None) -> dict[str
 
     def compute() -> dict[str, float]:
         peers = session.execute(
-            select(Company).where(Company.owner_id == company.owner_id)
+            select(Company).where(Company.owner_id == company.owner_id, Company.archived.is_(False))
         ).scalars().all() if company.owner_id else [company]
         multiples: dict[str, float] = {}
         for peer in peers:

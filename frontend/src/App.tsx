@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./auth/supabase";
 import { api } from "./api/client";
@@ -6,11 +6,12 @@ import type { Meta } from "./types";
 import TickerSearch from "./components/TickerSearch";
 import CompanyBar from "./components/CompanyBar";
 import { useCompanySnapshot } from "./components/companySnapshot";
-import { ErrorNote, Icon } from "./components/ui";
+import { ErrorNote, Icon, Spinner } from "./components/ui";
 import Dashboard from "./pages/Dashboard";
-import Backtest from "./pages/Backtest";
-import Watchlist from "./pages/Watchlist";
-import News from "./pages/News";
+// The other pages load their code the first time they are opened.
+const Backtest = lazy(() => import("./pages/Backtest"));
+const Watchlist = lazy(() => import("./pages/Watchlist"));
+const News = lazy(() => import("./pages/News"));
 
 type Tab = "clinical" | "financials" | "dashboard" | "news" | "watchlist" | "backtest";
 
@@ -32,8 +33,23 @@ export default function App({ session }: { session: Session }) {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
-  const [ticker, setTicker] = useState<string | null>(null);
+  // Reopen the last company after a refresh or a new sign-in. Keyed by account, so another
+  // account on this browser never inherits it; storage is a convenience and may be absent.
+  const lastTickerKey = `valoreax-last-ticker:${session.user.id}`;
+  const [ticker, setTicker] = useState<string | null>(() => {
+    try { return localStorage.getItem(lastTickerKey); } catch { return null; }
+  });
+  useEffect(() => {
+    try {
+      if (ticker) localStorage.setItem(lastTickerKey, ticker);
+      else localStorage.removeItem(lastTickerKey);
+    } catch { /* Selection still works without storage. */ }
+  }, [ticker, lastTickerKey]);
   const [tab, setTab] = useState<Tab>("dashboard");
+  // A page is created the first time it is opened and then kept, so it keeps its state; until
+  // then it neither loads code nor requests data in the background.
+  const [opened, setOpened] = useState<Set<Tab>>(() => new Set([tab]));
+  useEffect(() => { setOpened(previous => previous.has(tab) ? previous : new Set(previous).add(tab)); }, [tab]);
 
   const [navigation, setNavigation] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -59,13 +75,19 @@ export default function App({ session }: { session: Session }) {
     let active = true;
     setRefreshing(true);
     setRefreshWarnings([]);
+    // Pages render stored data straight away. They reload only when the refresh actually fetched
+    // something new; a refresh served entirely from cache changes nothing, so reloading would just
+    // repeat every request.
+    let fresh = false;
     api.refreshNavigation(tab === "clinical" || tab === "financials" ? "dashboard" : tab, ticker).then(result => {
+      fresh = (result.results ?? []).some(source => source.cached !== true);
       if (active) setRefreshWarnings(result.warnings);
     }).catch(error => {
       if (active) setRefreshWarnings([`Unable to refresh sources: ${error.message}. Showing stored data.`]);
     }).finally(() => {
       if (active) {
         setRefreshing(false);
+        if (!fresh) return;
         setLoadedNavigation(value => value + 1);
         const view = tab === "clinical" || tab === "financials" ? "dashboard" : tab;
         if (view !== "backtest") setViewRevisions(previous => ({ ...previous, [view]: previous[view] + 1 }));
@@ -116,7 +138,8 @@ export default function App({ session }: { session: Session }) {
             </button>)}
           </nav>
           <div className="ticker-list mt-8"><p className="mb-3 px-4 text-[11px] font-semibold uppercase tracking-widest text-on-surface-variant">Your research universe</p>
-            <TickerSearch meta={meta} activeTicker={ticker} onSelect={selected => navigate(tab, selected)} refreshKey={loadedNavigation} />
+            <TickerSearch meta={meta} activeTicker={ticker} onSelect={selected => navigate(tab, selected)} refreshKey={loadedNavigation}
+              onListChange={tickers => { if (ticker && !tickers.includes(ticker)) navigate(tab, null); }} />
           </div>
         </div>
         <div className="sidebar-bottom mt-5 space-y-5">
@@ -144,9 +167,11 @@ export default function App({ session }: { session: Session }) {
           <div hidden={!(tab === "dashboard" || tab === "clinical" || tab === "financials")}>
             <Dashboard key={viewRevisions.dashboard} ticker={ticker} meta={meta} focus={tab === "clinical" || tab === "financials" ? tab : "dashboard"} snapshot={snapshot} onNavigate={navigate} />
           </div>
-          <div hidden={tab !== "news"}><News key={viewRevisions.news} ticker={ticker} meta={meta} /></div>
-          <div hidden={tab !== "watchlist"}><Watchlist key={viewRevisions.watchlist} onOpen={selected => navigate("dashboard", selected)} /></div>
-          <div hidden={tab !== "backtest"}><Backtest ticker={ticker} refreshKey={tab === "backtest" ? loadedNavigation : 0} /></div>
+          <Suspense fallback={<Spinner label="Loading page…" />}>
+            {opened.has("news") && <div hidden={tab !== "news"}><News key={viewRevisions.news} ticker={ticker} meta={meta} /></div>}
+            {opened.has("watchlist") && <div hidden={tab !== "watchlist"}><Watchlist key={viewRevisions.watchlist} onOpen={selected => navigate("dashboard", selected)} /></div>}
+            {opened.has("backtest") && <div hidden={tab !== "backtest"}><Backtest ticker={ticker} refreshKey={tab === "backtest" ? loadedNavigation : 0} /></div>}
+          </Suspense>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-5 text-[11px] text-on-surface-variant">
             <p>Educational research, not investment advice.</p>
             <p>{live.length > 0 && <>Live data: {live.join(", ")}</>}{live.length > 0 && sample.length > 0 && " · "}{sample.length > 0 && <span className="text-caution">Sample data: {sample.join(", ")}</span>}</p>

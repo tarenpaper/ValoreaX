@@ -11,6 +11,8 @@ export interface Company {
   currency: string;
   is_example: boolean;
   source: string;
+  /** Pinned to the top of the sidebar. */
+  pinned: boolean;
   updated_at: string | null;
   counts?: {
     filings: number;

@@ -40,6 +40,7 @@ def company_to_dict(c, include_counts: bool = False) -> dict:
         "description": c.description,
         "is_example": c.is_example,
         "source": c.source,
+        "pinned": bool(c.pinned),
         "updated_at": _iso(c.updated_at),
     }
     if include_counts:

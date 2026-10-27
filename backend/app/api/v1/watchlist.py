@@ -17,6 +17,7 @@ from app.api.schemas import BasketSchema, WatchRequestSchema
 from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import Company, WatchlistBasket
+from app.services import sidebar
 from app.services.baskets import MAX_MEMBERS, basket_to_dict, validate_basket_name
 from app.services.ingestion_service import ingest_company
 from app.services.watchlist import build_watchlist
@@ -90,6 +91,8 @@ def watch():
                                 owner_id=g.user_id)
         existing = result.company
         ingested = True
+    # Watching a company removed from the sidebar brings it back there too.
+    sidebar.restore(existing)
     existing.watched = True
     db.session.commit()
     return jsonify({"ticker": existing.ticker, "company_id": existing.id,

@@ -87,7 +87,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return body as T;
 }
 
-const navigationRequests = new Map<string, Promise<{ warnings: string[] }>>();
+/** What a sidebar refresh did: per source, whether it was served from cache. */
+type NavigationRefresh = { warnings: string[]; results?: Array<{ source?: string; cached?: boolean }> };
+const navigationRequests = new Map<string, Promise<NavigationRefresh>>();
 
 export const api = {
   incomeFlow: (ticker: string) => request<IncomeFlowResponse>(`/companies/${encodeURIComponent(ticker)}/income-flow`),
@@ -99,7 +101,7 @@ export const api = {
     const key = `${data.session?.user.id}:${view}:${ticker}`;
     const existing = navigationRequests.get(key);
     if (existing) return existing;
-    const pending = request<{ warnings: string[] }>("/navigation/refresh", {
+    const pending = request<NavigationRefresh>("/navigation/refresh", {
       method: "POST", body: JSON.stringify({ view, ticker }),
     }).finally(() => navigationRequests.delete(key));
     navigationRequests.set(key, pending);
@@ -117,6 +119,15 @@ export const api = {
       "/companies",
       { method: "POST", body: JSON.stringify({ ticker }) },
     ),
+
+  // Sidebar arrangement. Removing or clearing hides companies but keeps their stored data.
+  pinCompany: (ticker: string, pinned: boolean) =>
+    request<{ companies: Company[] }>(`/companies/${encodeURIComponent(ticker)}`, { method: "PATCH", body: JSON.stringify({ pinned }) }),
+  reorderCompanies: (tickers: string[]) =>
+    request<{ companies: Company[] }>("/companies/order", { method: "PUT", body: JSON.stringify({ tickers }) }),
+  removeCompany: (ticker: string) =>
+    request<{ ticker: string; removed: boolean }>(`/companies/${encodeURIComponent(ticker)}`, { method: "DELETE" }),
+  clearCompanies: () => request<{ removed: string[] }>("/companies?all=true", { method: "DELETE" }),
 
   summary: (ticker: string) => request<CompanySummary>(`/companies/${ticker}/summary`),
   refreshCompany: (ticker: string) => request(`/companies/${ticker}/refresh`, { method: "POST" }),

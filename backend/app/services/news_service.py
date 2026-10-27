@@ -125,7 +125,8 @@ def _sector_sentiment(session, owner_id: str | None = None) -> list[dict]:
     rows = session.execute(
         select(sector, NewsArticle.sentiment_score, func.count())
         .join(NewsArticle, NewsArticle.company_id == Company.id)
-        .where(Company.owner_id == owner_id, NewsArticle.sentiment_score.is_not(None))
+        .where(Company.owner_id == owner_id, Company.archived.is_(False),
+               NewsArticle.sentiment_score.is_not(None))
         .group_by(sector, NewsArticle.sentiment_score)
     ).all()
     buckets: dict[str, tuple[Fraction, int]] = {}
