@@ -1,12 +1,20 @@
 import { useState } from "react";
+import { arc, pie, type PieArcDatum } from "d3-shape";
 import type { ValuedAsset } from "../types";
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
 
 const MAX_SLICES = 6;
 const RADIUS = 76;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const RING = 35;
+const ACTIVE_RING = 40;
 
 type Slice = { key: string; label: string; value: number; assets: ValuedAsset[] };
+
+/** Slices keep the breakdown's order, clockwise from twelve o'clock, with a hairline gap between them. */
+const layoutSlices = pie<Slice>().value(slice => slice.value).sort(null).padAngle(0.012);
+const sliceArc = (ring: number) => arc<PieArcDatum<Slice>>().innerRadius(RADIUS - ring / 2).outerRadius(RADIUS + ring / 2).cornerRadius(1.5);
+const restingArc = sliceArc(RING);
+const activeArc = sliceArc(ACTIVE_RING);
 
 /** A pie can represent only positive contributions; negative rNPV is reconciled below it. */
 export function buildDrugValueBreakdown(assets: ValuedAsset[]) {
@@ -39,7 +47,6 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const selected = slices.find(slice => slice.key === selectedKey) ?? null;
   const active = slices.find(slice => slice.key === (hoveredKey ?? selectedKey)) ?? null;
-  let offset = 0;
 
   return <div className="valuation-drug-chart rounded-2xl border border-outline-variant bg-surface p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -50,20 +57,18 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
       <div className="valuation-chart-grid mt-5">
         <div className="valuation-donut-wrap">
           <svg className="valuation-donut" viewBox="0 0 220 220" aria-hidden="true">
-            <circle cx="110" cy="110" r={RADIUS} fill="none" stroke="rgb(var(--color-surface-container))" strokeWidth="35" />
-            {slices.map((slice, index) => {
-              const length = slice.value / positiveTotal * CIRCUMFERENCE;
-              const start = offset;
-              offset += length;
-              return <circle key={slice.key} className={`valuation-donut-slice valuation-slice-${index + 1}${active && active.key !== slice.key ? " is-muted" : ""}`}
-                cx="110" cy="110" r={RADIUS} fill="none" strokeWidth={active?.key === slice.key ? 40 : 35}
-                strokeDasharray={`${Math.max(0, length - Math.min(2, length / 5))} ${CIRCUMFERENCE}`}
-                strokeDashoffset={-start} transform="rotate(-90 110 110)"
-                onMouseEnter={() => setHoveredKey(slice.key)} onMouseLeave={() => setHoveredKey(null)}
-                onClick={() => setSelectedKey(selectedKey === slice.key ? null : slice.key)}>
-                <title>{`${slice.label}: ${formatCompactUSD(slice.value)} (${formatPct(slice.value / positiveTotal, 1)})`}</title>
-              </circle>;
-            })}
+            <circle cx="110" cy="110" r={RADIUS} fill="none" stroke="rgb(var(--color-surface-container))" strokeWidth={RING} />
+            <g transform="translate(110 110)">
+              {layoutSlices(slices).map(datum => {
+                const slice = datum.data;
+                return <path key={slice.key} className={`valuation-donut-slice valuation-slice-${datum.index + 1}${active && active.key !== slice.key ? " is-muted" : ""}`}
+                  d={(active?.key === slice.key ? activeArc : restingArc)(datum) ?? undefined}
+                  onMouseEnter={() => setHoveredKey(slice.key)} onMouseLeave={() => setHoveredKey(null)}
+                  onClick={() => setSelectedKey(selectedKey === slice.key ? null : slice.key)}>
+                  <title>{`${slice.label}: ${formatCompactUSD(slice.value)} (${formatPct(slice.value / positiveTotal, 1)})`}</title>
+                </path>;
+              })}
+            </g>
           </svg>
           <div className="valuation-donut-center" aria-live="polite">
             <span className="text-[11px] text-on-surface-variant">{active ? formatPct(active.value / positiveTotal, 1) + " of positive" : "Positive drug value"}</span>

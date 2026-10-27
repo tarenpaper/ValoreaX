@@ -10,6 +10,8 @@ import type {
   TrendingTopic,
 } from "../types";
 import { formatNumber, formatPrice, formatPct } from "../format";
+import { monthTicks, niceValueAxis } from "../chartAxes";
+import { scaleLinear } from "d3-scale";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "../components/ui";
 import SignalPanel from "../components/SignalPanel";
 
@@ -298,12 +300,12 @@ function ChartSvg({
   const n = series.length;
   const min = Math.min(...series.map(p => p.close));
   const max = Math.max(...series.map(p => p.close));
-  const padding = (max - min) * .12 || Math.max(Math.abs(max) * .02, 1);
-  const low = min - padding, high = max + padding;
-  const axisLabel = (v: number) => `$${formatNumber(v, high - low < 10 ? 2 : 0)}`;
-  const left = Math.max(60, ...[low, high].map(v => axisLabel(v).length * 7 + 12));
-  const x = (i: number) => left + i / (n - 1) * (480 - left);
-  const y = (v: number) => 440 - (v - low) / (high - low) * 400;
+  const padding = (max - min) * .05 || Math.max(Math.abs(max) * .02, 1);
+  const { scale: y, ticks, decimals } = niceValueAxis(min - padding, max + padding, [440, 40]);
+  const axisLabel = (v: number) => `$${formatNumber(v, decimals)}`;
+  const left = Math.max(60, ...ticks.map(v => axisLabel(v).length * 7 + 12));
+  // One step per trading day, so weekends and holidays leave no gaps in the line.
+  const x = scaleLinear().domain([0, n - 1]).range([left, 480]);
   const line = series.map((p, i) => `${x(i)},${y(p.close)}`).join(" ");
   // Group coincident events so no news item hides another dot on the same day.
   const groups = new Map<number, NewsMarker[]>();
@@ -318,12 +320,11 @@ function ChartSvg({
   return <div className="w-full min-w-0">
     <p className="mb-2 text-xs text-on-surface-variant">Daily close · Hover, focus, or tap a news dot to inspect events.</p>
     <svg viewBox="0 0 510 490" className="mx-auto aspect-square w-full max-w-[520px]" aria-label="Daily closing prices with news and catalyst markers">
-      {[0, 1, 2, 3, 4].map(t => {
-        const value = low + (high - low) * t / 4;
-        return <g key={t}><line x1={left} x2="480" y1={y(value)} y2={y(value)} stroke="currentColor" className="text-outline-variant" strokeDasharray="3 5" /><text x={left - 8} y={y(value)+4} textAnchor="end" fill="currentColor" className="text-on-surface-variant" fontSize="11">{axisLabel(value)}</text></g>;
+      {ticks.map(value => {
+        return <g key={value}><line x1={left} x2="480" y1={y(value)} y2={y(value)} stroke="currentColor" className="text-outline-variant" strokeDasharray="3 5" /><text x={left - 8} y={y(value)+4} textAnchor="end" fill="currentColor" className="text-on-surface-variant" fontSize="11">{axisLabel(value)}</text></g>;
       })}
       <polyline points={line} fill="none" stroke="currentColor" className="text-primary" strokeWidth="2.5" strokeLinejoin="round" />
-      {[0, Math.floor((n - 1) / 2), n - 1].map(i => <text key={i} x={x(i)} y="470" textAnchor={i === 0 ? "start" : i === n-1 ? "end" : "middle"} fill="currentColor" className="text-on-surface-variant" fontSize="11">{shortDate(series[i].date)}</text>)}
+      {monthTicks(series.map(p => p.date)).map(t => <text key={t.index} x={x(t.index)} y="470" textAnchor={t.anchor} fill="currentColor" className="text-on-surface-variant" fontSize="11">{t.label}</text>)}
       {[...groups].map(([i, events]) => <g key={i} role="button" tabIndex={0}
         aria-label={`${shortDate(series[i].date)}: ${events.length} events. ${events.map(m => m.label).join(". ")}`}
         onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}

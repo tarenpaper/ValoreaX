@@ -5,6 +5,8 @@ import GroupedNumberInput from "../components/GroupedNumberInput";
 import BacktestIssue from "../components/BacktestIssue";
 import { formatCompactUSD, formatNumber, formatPrice, formatPct } from "../format";
 import { numberInputError } from "../numberInput";
+import { monthTicks, niceValueAxis } from "../chartAxes";
+import { scaleLinear } from "d3-scale";
 import { ErrorNote, Panel, Icon } from "../components/ui";
 
 const money = formatPrice;
@@ -235,25 +237,24 @@ function ComparisonChart({ series, field, dates, selected, onSelect }: {
   const index = hover ?? selected;
   const values = series.flatMap(s => s.values.map(p => p[field]));
   const low = field === "value" ? Math.min(...values) : Math.min(0, ...values), high = Math.max(0, ...values);
-  const pad = Math.max((high - low) * .08, field === "value" ? 1 : .005);
-  const min = low - pad, max = high + pad;
-  const format = (v: number) => field === "value" ? formatCompactUSD(v) : pct(v);
-  const left = Math.max(80, ...[min, max].map(v => format(v).length * 8 + 16));
-  const plotWidth = 970 - left;
-  const x = (i: number) => left + i / Math.max(1, dates.length - 1) * plotWidth;
+  const pad = Math.max((high - low) * .03, field === "value" ? 1 : .005);
   const bottom = field === "drawdown" ? 150 : 290;
-  const y = (v: number) => bottom - (v - min) / (max - min) * (bottom - 25);
+  const { scale: y, ticks, decimals } = niceValueAxis(low - pad, high + pad, [bottom, 25], field === "drawdown" ? 3 : 5);
+  // Returns are fractions, so a 0.05 step is a whole percent.
+  const format = (v: number) => field === "value" ? formatCompactUSD(v) : formatPct(v, Math.max(0, decimals - 2));
+  const left = Math.max(80, ...ticks.map(v => format(v).length * 8 + 16));
+  const x = scaleLinear().domain([0, Math.max(1, dates.length - 1)]).range([left, 970]);
   return <>
     <div className="mb-3 flex flex-wrap gap-5 text-sm">{series.map((s, i) => <span key={i} className={s.color}>{i === 0 ? "━━" : i === 1 ? "┄┄" : "····"} {s.name}</span>)}</div>
     <svg viewBox={`0 0 1000 ${bottom + 40}`} role="img" aria-label={`${field === "drawdown" ? "Drawdown" : field === "value" ? "Investment value" : "Cumulative return"}: ${series.map(s => s.name).join(', ')}`} className="w-full touch-pan-y" onPointerMove={event => {
       const bounds = event.currentTarget.getBoundingClientRect();
-      setHover(Math.max(0, Math.min(dates.length - 1, Math.round(((event.clientX - bounds.left) / bounds.width * 1000 - left) / plotWidth * (dates.length - 1)))));
+      setHover(Math.max(0, Math.min(dates.length - 1, Math.round(x.invert((event.clientX - bounds.left) / bounds.width * 1000)))));
     }} onPointerLeave={() => setHover(null)} onClick={() => { if (hover != null) onSelect(hover); }}>
-      {[0,1,2,3,4].map(i => { const v = min + (max - min) * i / 4; return <g key={i}><line x1={left} x2="970" y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".12"/><text x={left - 10} y={y(v)+4} textAnchor="end" fill="currentColor" fontSize="12">{format(v)}</text></g>; })}
-      {min <= 0 && <line x1={left} x2="970" y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".3" />}
+      {ticks.map(v => { return <g key={v}><line x1={left} x2="970" y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".12"/><text x={left - 10} y={y(v)+4} textAnchor="end" fill="currentColor" fontSize="12">{format(v)}</text></g>; })}
+      {y.domain()[0] <= 0 && <line x1={left} x2="970" y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".3" />}
       {series.map((s, i) => <g key={i} className={s.color}><path d={s.values.map((p, j) => `${j ? 'L' : 'M'}${x(j)},${y(p[field])}`).join(' ')} stroke="currentColor" fill="none" strokeWidth="2.5" strokeDasharray={i === 1 ? "8 5" : i === 2 ? "2 4" : undefined}/><circle cx={x(index)} cy={y(s.values[index][field])} r="4" fill="currentColor"/></g>)}
       <line x1={x(index)} x2={x(index)} y1="25" y2={bottom} stroke="currentColor" opacity=".4"/>
-      <text x={left} y={bottom + 30} fontSize="12" fill="currentColor">{dates[0]}</text><text x="970" y={bottom + 30} textAnchor="end" fontSize="12" fill="currentColor">{dates[dates.length - 1]}</text>
+      {monthTicks(dates).map(t => <text key={t.index} x={x(t.index)} y={bottom + 30} textAnchor={t.anchor} fontSize="12" fill="currentColor">{t.label}</text>)}
     </svg>
   </>;
 }
