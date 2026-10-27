@@ -1,6 +1,6 @@
 import type { Metric } from "../types";
-import { conceptLabel, formatUSD } from "../format";
-import { Icon, TerminalPanel } from "./ui";
+import { conceptLabel, formatCompactUSD, formatUSD } from "../format";
+import { TerminalPanel } from "./ui";
 
 const ORDER = [
   "revenue", "cost_of_revenue", "gross_profit", "operating_income", "pretax_income", "income_tax_expense", "net_income",
@@ -11,15 +11,15 @@ const ORDER = [
 
 function provChip(source: string, status: string) {
   if (status === "missing") {
-    return { icon: "block", label: "MISSING", cls: "border-error/30 bg-error/10 text-error" };
+    return { label: "MISSING", cls: "border-error/30 bg-error/10 text-error" };
   }
   if (source === "derived" || status === "derived") {
-    return { icon: "calculate", label: "CALC", cls: "border-secondary-container/50 bg-secondary-container/20 text-secondary" };
+    return { label: "CALC", cls: "border-secondary-container/50 bg-secondary-container/20 text-secondary" };
   }
   if (source === "sec_edgar") {
-    return { icon: "database", label: "SEC", cls: "border-outline-variant bg-surface-container text-on-surface-variant" };
+    return { label: "SEC", cls: "border-outline-variant bg-surface-container text-on-surface-variant" };
   }
-  return { icon: "database", label: source.toUpperCase(), cls: "border-outline-variant bg-surface-container text-on-surface-variant" };
+  return { label: source.toUpperCase(), cls: "border-outline-variant bg-surface-container text-on-surface-variant" };
 }
 
 // Financial inputs pivoted to concept × fiscal-year, every row carrying its
@@ -45,13 +45,13 @@ export default function FinancialTable({ metrics, className = "" }: { metrics: M
       <table className="w-full whitespace-nowrap text-left font-data-tabular text-data-tabular">
         <thead className="sticky top-0 z-10 bg-surface-container font-label-caps text-[10px] text-on-surface-variant">
           <tr>
-            <th className="w-1/3 border-b border-outline-variant px-4 py-2 font-normal">CONCEPT</th>
+            <th className="border-b border-outline-variant py-2 pl-4 pr-2 font-normal">CONCEPT</th>
             {years.map((y) => (
-              <th key={y} className="border-b border-outline-variant px-4 py-2 text-right font-normal">
+              <th key={y} className="border-b border-outline-variant px-1.5 py-2 text-right font-normal">
                 FY {y}
               </th>
             ))}
-            <th className="w-24 border-b border-outline-variant px-4 py-2 text-center font-normal">PROV</th>
+            <th className="border-b border-outline-variant px-2 py-2 text-center font-normal">PROV</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-outline-variant/30 text-on-surface">
@@ -71,27 +71,30 @@ export default function FinancialTable({ metrics, className = "" }: { metrics: M
                     : undefined
                 }
               >
-                <td className="px-4 py-1 text-on-surface">{conceptLabel(concept)}</td>
+                <td className="min-w-[8rem] whitespace-normal py-1 pl-4 pr-2 leading-snug text-on-surface">{conceptLabel(concept)}</td>
                 {years.map((y, i) => {
                   const m = cell(concept, y);
                   const isLatest = i === 0;
                   return (
                     <td
                       key={y}
-                      className={`px-4 py-1 text-right ${
+                      className={`px-1.5 py-1 text-right ${
                         isLatest ? "font-bold text-primary" : "text-on-surface"
                       } ${m && m.value !== null && m.value < 0 ? "text-error" : ""}`}
                     >
-                      <span title={m?.quality.note ?? undefined}>{m && m.value !== null && m.quality.status !== "missing" ? formatUSD(m.value, m.unit) : "—"}</span>
+                      {m && m.value !== null && m.quality.status !== "missing"
+                        // Compact so all four years fit beside the income flow; the exact figure stays one hover
+                        // away. The share row's label already names its unit, so its cells drop " sh".
+                        ? <span title={[formatUSD(m.value, m.unit), m.quality.note].filter(Boolean).join(". ")}>{formatCompactUSD(m.value, m.unit, 2).replace(/ sh$/, "")}</span>
+                        : <span title={m?.quality.note ?? undefined}>—</span>}
                     </td>
                   );
                 })}
-                <td className="px-4 py-1 text-center">
+                <td className="px-2 py-1 text-center">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-sm border px-1 py-[2px] font-data-sm text-[9px] ${chip.cls}`}
+                    className={`inline-flex items-center rounded-sm border px-1 py-[2px] font-data-sm text-[9px] ${chip.cls}`}
                     title={lm!.quality.note ?? undefined}
                   >
-                    <Icon name={chip.icon} className="text-[9px]" size="xs" />
                     {chip.label}
                   </span>
                 </td>

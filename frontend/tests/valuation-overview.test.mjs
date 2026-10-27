@@ -122,15 +122,16 @@ test('missing shares and sample prices remain explicit', () => {
   assert.ok(!html.includes('Divided by'));
 });
 
-test('financial tables display full comma-separated dollars and shares', () => {
-  const metrics = ['cash', 'shares_outstanding'].map(concept => ({
-    concept, value: 1500000000, unit: concept === 'cash' ? 'USD' : 'shares', fiscal_year: 2025,
-    source: 'sec_edgar', quality: { status: 'reported' }, provenance: {},
+test('financial tables show compact aligned amounts with the exact figure on hover', () => {
+  const metrics = [['cash', 1500000000, 'USD'], ['shares_outstanding', 943357420, 'shares'], ['total_debt', -24000000, 'USD'],
+    ['capex', 512000, 'USD']].map(([concept, value, unit]) => ({
+    concept, value, unit, fiscal_year: 2025, source: 'sec_edgar', quality: { status: 'reported' }, provenance: {},
   }));
   const html = renderToStaticMarkup(createElement(FinancialTable, { metrics }));
-  assert.ok(html.includes('$1,500,000,000'));
-  assert.ok(html.includes('1,500,000,000 sh'));
-  assert.ok(!html.includes('$1.5B'));
+  // Fixed two decimals so a right-aligned column lines up.
+  for (const text of ['>$1.50B<', '>943.36M<', '>-$24.00M<', '>$512,000<']) assert.ok(html.includes(text), text);
+  for (const text of ['title="$1,500,000,000"', 'title="943,357,420 sh"']) assert.ok(html.includes(text), text);
+  assert.ok(!html.includes('>$1,500,000,000<'));
 });
 
 class FakeApiError extends Error {}

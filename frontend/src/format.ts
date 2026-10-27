@@ -14,8 +14,12 @@ export function formatUSD(value: number | null | undefined, unit = "USD"): strin
   return `${sign}$${formatNumber(abs)}`;
 }
 
-/** Compact card labels; tables and inputs continue to use full grouped amounts. */
-export function formatCompactUSD(value: number | null | undefined, unit = "USD"): string {
+/**
+ * Compact amounts ($65.18B). Pass `digits` to fix the decimals so a right-aligned column
+ * lines up; otherwise trailing zeros are dropped. Inputs keep full grouped amounts, and
+ * compact table cells carry the full figure in their tooltip.
+ */
+export function formatCompactUSD(value: number | null | undefined, unit = "USD", digits?: number): string {
   if (value == null || !Number.isFinite(value)) return "—";
   const abs = Math.abs(value);
   const scales = [{ divisor: 1e6, suffix: "M" }, { divisor: 1e9, suffix: "B" }, { divisor: 1e12, suffix: "T" }];
@@ -24,7 +28,8 @@ export function formatCompactUSD(value: number | null | undefined, unit = "USD")
   // Promote a rounded 1,000M to 1B (and 1,000B to 1T).
   if (index < scales.length - 1 && Math.round(abs / scales[index].divisor * 100) / 100 >= 1000) index++;
   const scale = scales[index];
-  const amount = (abs / scale.divisor).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const amount = (abs / scale.divisor).toLocaleString("en-US", digits === undefined
+    ? { maximumFractionDigits: 2 } : { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return `${value < 0 ? "-" : ""}${unit === "shares" ? "" : "$"}${amount}${scale.suffix}${unit === "shares" ? " sh" : ""}`;
 }
 
