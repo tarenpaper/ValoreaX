@@ -38,12 +38,12 @@ export default function FinancialTable({ metrics, className = "" }: { metrics: M
 
   return (
     <TerminalPanel
-      title="FINANCIALS (SEC NORMALIZED)"
+      title="Financial statements"
       className={className}
       bodyClassName="flex-1 min-h-0 overflow-auto p-0"
     >
       <table className="w-full whitespace-nowrap text-left font-data-tabular text-data-tabular">
-        <thead className="sticky top-0 z-10 bg-surface-container font-label-caps text-[10px] text-on-surface-variant">
+        <thead className="sticky top-0 z-10 bg-surface-container font-label-caps text-[11px] text-on-surface-variant">
           <tr>
             <th className="border-b border-outline-variant py-2 pl-4 pr-2 font-normal">CONCEPT</th>
             {years.map((y) => (
@@ -92,7 +92,7 @@ export default function FinancialTable({ metrics, className = "" }: { metrics: M
                 })}
                 <td className="px-2 py-1 text-center">
                   <span
-                    className={`inline-flex items-center rounded-sm border px-1 py-[2px] font-data-sm text-[9px] ${chip.cls}`}
+                    className={`inline-flex items-center rounded-sm border px-1 py-[2px] font-data-sm text-[11px] ${chip.cls}`}
                     title={lm!.quality.note ?? undefined}
                   >
                     {chip.label}

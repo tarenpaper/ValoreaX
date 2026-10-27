@@ -226,9 +226,10 @@ export default function ValuationPanel({
           <h2 className="text-lg font-semibold tracking-tight">{dcf ? "Discounted cash-flow valuation" : "Sum-of-the-parts valuation"}</h2>
           <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "The whole operating business, valued from its reported cash flows." : "Each drug’s future cash flows, brought together."}</p>
         </div>
-        <span role="status" aria-live="polite" className="flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant">
-          <Icon name={busy || status ? "sync" : "functions"} size="xs" />
-          {busy ? "Updating…" : status ? "Building model…" : dcf ? "Whole-company DCF" : "Risk-adjusted model"}
+        {/* The chip only appears while the model is changing; at rest the heading names the method. */}
+        <span role="status" aria-live="polite" className={busy || status ? "flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant" : "sr-only"}>
+          {(busy || status) && <Icon name="sync" size="xs" className="animate-spin" />}
+          {busy ? "Updating…" : status ? "Building model…" : ""}
         </span>
       </header>
       <div className="min-w-0 space-y-5 p-5 sm:p-6">
@@ -236,30 +237,25 @@ export default function ValuationPanel({
         {syncProblem && <p role="status" className="rounded-xl bg-caution/10 p-3 text-xs leading-relaxed text-caution">The latest 10-K could not be processed ({syncProblem}). The valuation uses the most recently stored drug models.</p>}
         {status && !result && <div className="rounded-2xl bg-surface-container-low p-6"><Spinner label={status} /></div>}
         {result && <>
-          <ValuationOverview result={result} busy={busy} />
-          <button type="button" onClick={() => setSection("assumptions")} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low px-4 py-3 text-left text-xs hover:bg-surface-container active:bg-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-            <span className="flex items-center gap-2"><Icon name="tune" size="xs" /><span>Discount rate <strong className="font-mono text-on-surface">{formatPct(discountRate, 2)}</strong> ({automatic ? result.wacc.status === "fallback" ? "fallback rate" : "automatic WACC" : "manual override"})</span></span>
-            <span className="flex items-center gap-1 whitespace-nowrap text-primary">Edit rate <Icon name="arrow_forward" size="xs" /></span>
-          </button>
+          <ValuationOverview result={result} />
           <div className="valuation-view-switch" role="group" aria-label="Valuation view">
             <button type="button" aria-pressed={section === "model"} onClick={() => setSection("model")}>{dcf ? "Cash-flow projection" : "Drug breakdown"} {!dcf && <span>{result.assets.length}</span>}</button>
             {dcf && <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug references <span>{result.assets.length}</span></button>}
-            <button type="button" aria-pressed={section === "assumptions"} onClick={() => setSection("assumptions")}>Assumptions & scenarios</button>
+            <button type="button" aria-pressed={section === "assumptions"} onClick={() => setSection("assumptions")}>Assumptions <span className="font-mono">{formatPct(discountRate, 2)}</span></button>
           </div>
           {section === "model" && dcf && <DcfDetails dcf={dcf} />}
           {(section === "drugs" || (section === "model" && !dcf)) && <div className="space-y-4">
             {dcf && <p className="rounded-xl bg-surface-container-low p-3 text-xs text-on-surface-variant">These partial drug estimates are reference information. They are not added to the DCF or used to infer company concentration.</p>}
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div><h3 className="text-sm font-semibold">What drives the drug value</h3><p className="mt-1 text-xs text-on-surface-variant">Explore each drug’s contribution to the modeled value.</p></div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
+                <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Chart</button>
+                <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> List</button>
+              </div>
               <label className="flex items-center gap-2 text-xs text-on-surface-variant">Show
                 <select aria-label="Filter drug contributions" value={kind} onChange={event => setKind(event.target.value)} className="rounded-lg border border-outline-variant bg-surface px-2 py-2 text-on-surface focus-visible:outline-primary">
                   <option value="all">All drugs</option><option value="marketed">Marketed</option><option value="pipeline">Pipeline</option><option value="royalty">Royalties</option>
                 </select>
               </label>
-            </div>
-            <div className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
-              <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Pie chart</button>
-              <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> Drug list</button>
             </div>
             {visibleAssets.length > 0 && breakdownView === "chart" && <DrugValueChart key={`${ticker}-${kind}`} assets={visibleAssets} filtered={kind !== "all"} onInspect={asset => {
               setOpen(asset.name);

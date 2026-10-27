@@ -96,11 +96,11 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
     </div>
   </div>;
 
-  // The financials page holds the full statements: the headline figures, the table, and the
-  // revenue-to-net-income flow beside it in its compact layout.
+  // The financials page answers "what is it worth?" first, then shows the figures and the
+  // statements behind it. The company bar names the company, so no name card repeats it.
   if (focus === "financials") return <div className="space-y-7">
-    {header(false)}
     <ValuationPanel ticker={ticker} />
+    {summary ? <CompanyHeader summary={summary} identity={false} /> : header(false)}
     <div className="grid items-start gap-6 xl:grid-cols-2">
       <FinancialTable metrics={metrics} className="min-w-0" />
       <IncomeFlowPanel ticker={ticker} />

@@ -48,11 +48,8 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
   const selected = slices.find(slice => slice.key === selectedKey) ?? null;
   const active = slices.find(slice => slice.key === (hoveredKey ?? selectedKey)) ?? null;
 
-  return <div className="valuation-drug-chart rounded-2xl border border-outline-variant bg-surface p-4 sm:p-5">
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h4 className="text-sm font-semibold">Drug value mix</h4><p className="mt-1 text-xs text-on-surface-variant">Share of positive risk-adjusted drug value</p></div>
-      <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">{assets.length} modeled drug{assets.length === 1 ? "" : "s"}</span>
-    </div>
+  return <div className="valuation-drug-chart">
+    <h4 className="text-sm font-semibold">Drug value mix <span className="font-normal text-on-surface-variant">· share of positive risk-adjusted value</span></h4>
     {positiveTotal > 0 ? <>
       <div className="valuation-chart-grid mt-5">
         <div className="valuation-donut-wrap">
@@ -95,10 +92,11 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
           : <div className="valuation-chart-other mt-2" role="list" aria-label="Other drug contributions">{selected.assets.map((asset, index) => <div key={asset.provenance?.id ?? `${asset.name}-${index}`} role="listitem" className="flex items-center justify-between gap-2 border-t border-outline-variant py-2 text-xs"><button type="button" className="valuation-text-button min-w-0 truncate text-left" onClick={() => onInspect(asset)}>{asset.name}</button><span className="shrink-0 font-mono" title={formatUSD(asset.rnpv)}>{formatCompactUSD(asset.rnpv)}</span></div>)}</div>}
       </div>}
     </> : <div className="mt-5 rounded-xl border border-dashed border-outline-variant px-4 py-8 text-center text-xs text-on-surface-variant">No positive drug rNPV to chart. Switch to the drug list to inspect individual models.</div>}
-    <div className="valuation-chart-reconcile mt-5 border-t border-outline-variant pt-4 text-xs">
+    {/* Positive, negative and net only differ when a drug subtracts value; otherwise the centre says it all. */}
+    {deductions > 0 && <div className="valuation-chart-reconcile mt-5 border-t border-outline-variant pt-4 text-xs">
       <div className="flex items-center justify-between gap-3 text-on-surface-variant"><span>Positive drug value</span><span className="font-mono text-on-surface" title={formatUSD(positiveTotal)}>{formatCompactUSD(positiveTotal)}</span></div>
       {deductions > 0 && <details className="mt-2"><summary className="flex cursor-pointer items-center justify-between gap-3 text-caution"><span>Negative rNPV · {negative.length} drug{negative.length === 1 ? "" : "s"}</span><span className="font-mono" title={formatUSD(-deductions)}>−{formatCompactUSD(deductions)}</span></summary><div className="mt-2 space-y-1.5 pl-3 text-on-surface-variant">{negative.map((asset, index) => <div key={asset.provenance?.id ?? `${asset.name}-${index}`} className="flex justify-between gap-2"><span className="min-w-0 truncate" title={asset.name}>{asset.name}</span><span className="shrink-0 font-mono" title={formatUSD(asset.rnpv)}>{formatCompactUSD(asset.rnpv)}</span></div>)}</div></details>}
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-outline-variant pt-3 font-semibold"><span>Net drug value{filtered ? " · selected filter" : ""}</span><span className="font-mono text-sm" title={formatUSD(net)}>{formatCompactUSD(net)}</span></div>
-    </div>
+    </div>}
   </div>;
 }

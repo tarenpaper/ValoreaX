@@ -4,7 +4,7 @@
 .valuation-estimate { padding: 22px; background: linear-gradient(135deg, rgb(var(--color-primary) / .09), rgb(var(--color-primary) / .03)), rgb(var(--color-surface)); }
 .valuation-market { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 20px 22px; background: rgb(var(--color-surface)); }
 .valuation-multiple { padding-left: 20px; border-left: 1px solid rgb(var(--color-outline-variant)); }
-.valuation-bridge { border: 1px solid rgb(var(--color-outline-variant)); border-radius: 18px; padding: 20px; }
+.valuation-bridge { border-top: 1px solid rgb(var(--color-outline-variant)); padding-top: 20px; }
 .valuation-bridge-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 16px; }
 .valuation-bridge-bar { height: 6px; border-radius: 8px; background: rgb(var(--color-surface-container)); overflow: hidden; }
 .valuation-bridge-bar span { display: block; height: 100%; border-radius: inherit; }
@@ -64,7 +64,7 @@
   .valuation-chart-grid { grid-template-columns: minmax(210px, .85fr) minmax(0, 1.15fr); gap: 24px; }
 }
 @container (max-width: 360px) {
-  .valuation-estimate, .valuation-market, .valuation-bridge { padding: 16px; }
+  .valuation-estimate, .valuation-market { padding: 16px; }
   .valuation-market { gap: 12px; }
   .valuation-multiple { padding-left: 12px; }
   .valuation-bridge-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }

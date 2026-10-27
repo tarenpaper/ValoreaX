@@ -56,7 +56,8 @@ function Tile({ label, value, status, source, confidence, note, inputs = [] }: T
         {notMeaningful ? <span className="text-on-surface-variant">N/A</span> : value === null ? <span className="text-on-surface-variant">No data</span> : value}
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-3 text-[11px] leading-4">
-        <span className={sourceClass}>{sourceText}{!missing && !notMeaningful && ` ${Math.round(confidence * 100)}%`}</span>
+        {/* Full confidence is the norm, so only a lower figure is worth stating. */}
+        <span className={sourceClass}>{sourceText}{!missing && !notMeaningful && confidence < 1 && ` ${Math.round(confidence * 100)}%`}</span>
         {(note || inputs.length > 0) && <details className="min-w-0 text-on-surface-variant">
           <summary className="cursor-pointer rounded text-primary hover:underline active:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{missing || notMeaningful ? "Why?" : "Sources"}<span className="sr-only"> for {label}</span></summary>
           <div className="mt-2 space-y-1 text-xs leading-relaxed text-on-surface-variant">
@@ -115,7 +116,12 @@ function MetricTiles({ metrics }: { metrics: Record<string, Metric> }) {
   );
 }
 
-export default function CompanyHeader({ summary, compact = false }: { summary: CompanySummary; compact?: boolean }) {
+/**
+ * The company card, its headline figures and data notes. Pages under the app's company bar
+ * pass `identity={false}`: the bar already names the company, so only the stage line, the
+ * figures and the notes remain.
+ */
+export default function CompanyHeader({ summary, compact = false, identity = true }: { summary: CompanySummary; compact?: boolean; identity?: boolean }) {
   const c = summary.company;
   const km = summary.key_metrics;
   const profile = summary.biotech_profile;
@@ -123,8 +129,12 @@ export default function CompanyHeader({ summary, compact = false }: { summary: C
   const isLive = c.source === "sec_edgar";
 
   return (
-    <section className={compact ? "space-y-2" : "space-y-4"}>
-      <div className={`rounded-3xl border border-outline-variant/60 bg-surface px-5 sm:px-6 ${compact ? "py-4" : "py-5"}`}>
+    <section className={compact ? "space-y-2" : "space-y-4"} aria-label={identity ? undefined : "Financial health"}>
+      {!identity && <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
+        <p className="min-w-0 text-sm"><span className="font-semibold text-on-surface">{profile?.stage_label ?? "Financial snapshot"}</span>{profile && <span className="ml-2 text-on-surface-variant">{profile.stage_reason}</span>}</p>
+        <p className="text-xs text-on-surface-variant">{summary.latest_fiscal_year ? `FY ${summary.latest_fiscal_year}` : ""}{filingDate ? ` · period ending ${filingDate}` : ""}</p>
+      </div>}
+      {identity && <div className={`rounded-3xl border border-outline-variant/60 bg-surface px-5 sm:px-6 ${compact ? "py-4" : "py-5"}`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
@@ -144,7 +154,7 @@ export default function CompanyHeader({ summary, compact = false }: { summary: C
           <span className="font-semibold text-on-surface">{profile.stage_label}</span>
           <span className="text-on-surface-variant">{profile.stage_reason}</span>
         </div>}
-      </div>
+      </div>}
 
       {!compact && <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         {profile ? <ProfileTiles profile={profile} /> : <MetricTiles metrics={km} />}
