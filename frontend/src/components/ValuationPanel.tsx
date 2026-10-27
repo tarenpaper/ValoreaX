@@ -68,17 +68,22 @@ export default function ValuationPanel({
   ticker,
   className = "",
   onChange,
+  onValuation,
 }: {
   ticker: string;
   className?: string;
   /** Fires when the models change, so research can re-read the same valuation. */
   onChange?: (discountRate: number, dcfAssumptions: DcfAssumptions) => void;
+  /** Told of each valuation shown, so a summary elsewhere matches this panel. */
+  onValuation?: (result: ValuationResponse) => void;
 }) {
   const [result, setResult] = useState<ValuationResponse | null>(null);
   const [drugs, setDrugs] = useState<DrugAsset[]>([]);
   const [automatic, setAutomatic] = useState(true);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onValuationRef = useRef(onValuation);
+  onValuationRef.current = onValuation;
   const [discountRate, setDiscountRate] = useState(DEFAULT_DISCOUNT_RATE);
   const [status, setStatus] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -107,6 +112,7 @@ export default function ValuationPanel({
       setDiscountRate(valuation.discount_rate);
       if (!includeSensitivity) onChangeRef.current?.(valuation.discount_rate, dcfOptions);
       setResult(valuation);
+      onValuationRef.current?.(valuation);
       setDrugs(listing.drugs);
     },
     [ticker],

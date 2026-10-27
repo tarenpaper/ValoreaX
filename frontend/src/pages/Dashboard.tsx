@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
-import type { CompanySummary, DcfAssumptions, Meta, Metric } from "../types";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api } from "../api/client";
+import type { DcfAssumptions, Meta, Metric, SignalResponse, ValuationResponse } from "../types";
 import ResearchPanel from "../components/ResearchPanel";
 import ClinicalMLPanel from "../components/ClinicalMLPanel";
 import CompanyHeader from "../components/CompanyHeader";
@@ -10,39 +10,59 @@ import ValuationPanel from "../components/ValuationPanel";
 import CatalystTimeline from "../components/CatalystTimeline";
 import SignalPanel from "../components/SignalPanel";
 import AnalystPanel from "../components/AnalystPanel";
+import KpiStrip, { type KpiDestination } from "../components/KpiStrip";
+import type { CompanySnapshot } from "../components/companySnapshot";
 import { ErrorNote, Icon, Spinner } from "../components/ui";
 
-export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticker: string | null; meta: Meta | null; focus?: "dashboard" | "clinical" | "financials" }) {
-  const [summary, setSummary] = useState<CompanySummary | null>(null);
+/** Extra height a column must gain before the flow moves, so it never flips back and forth. */
+const SWITCH_MARGIN = 200;
+
+/**
+ * Which of two stacks is shorter, for a panel that can sit under either. The panels above
+ * grow as their data loads, so the answer follows them, but only on a clear difference.
+ */
+function useShorterColumn(layoutKey: string) {
+  const left = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"left" | "right">("right");
+  useLayoutEffect(() => {
+    if (!left.current || !right.current || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const difference = left.current!.offsetHeight - right.current!.offsetHeight;
+      setSide(current => current === "right" && difference < -SWITCH_MARGIN ? "left"
+        : current === "left" && difference > SWITCH_MARGIN ? "right" : current);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(left.current);
+    observer.observe(right.current);
+    return () => observer.disconnect();
+  }, [layoutKey]);
+  return { left, right, side };
+}
+
+export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot, onNavigate }: {
+  ticker: string | null; meta: Meta | null; focus?: "dashboard" | "clinical" | "financials";
+  /** Summary, news and catalysts, read once by the app for the company bar and shared here. */
+  snapshot: CompanySnapshot | null;
+  onNavigate: (destination: KpiDestination) => void;
+}) {
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [clinicalRevision, setClinicalRevision] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // Bumped whenever the drug models change, so Plutus re-reads the same valuation the
   // user is looking at rather than a stale one.
   const [valuationDiscountRate, setValuationDiscountRate] = useState<number | null>(null);
   const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
   const [valuationRevision, setValuationRevision] = useState(0);
-
-  const load = useCallback(async (t: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [s, m] = await Promise.all([api.summary(t), api.metrics(t)]);
-      setSummary(s);
-      setMetrics(m.metrics);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
-      setSummary(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // What the valuation and signal panels are showing, for the KPI strip above them.
+  const [valuation, setValuation] = useState<ValuationResponse | null>(null);
+  const [signal, setSignal] = useState<SignalResponse | null>(null);
+  // Re-measured whenever the columns mount: a company is chosen or the page returns to the dashboard.
+  const columns = useShorterColumn(`${ticker}-${focus}`);
 
   useEffect(() => {
-    if (ticker) load(ticker);
-    else setSummary(null);
-  }, [ticker, load]);
+    setMetrics([]);
+    if (ticker) api.metrics(ticker).then(m => setMetrics(m.metrics)).catch(() => setMetrics([]));
+  }, [ticker]);
 
   if (!ticker) {
     return (
@@ -58,16 +78,15 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
     );
   }
 
-  const header = summary
-    ? <CompanyHeader summary={summary} compact={focus !== "dashboard"} />
-    : loading
-      ? <Spinner label={`Loading ${ticker}…`} />
-      : error
-        ? <ErrorNote message={error} />
-        : null;
+  const summary = snapshot?.summary ?? null;
+  const header = (compact: boolean) => summary
+    ? <CompanyHeader summary={summary} compact={compact} />
+    : snapshot?.summaryError
+      ? <ErrorNote message={snapshot.summaryError} />
+      : <Spinner label={`Loading ${ticker}…`} />;
 
   if (focus === "clinical") return <div className="space-y-7">
-    {header}
+    {header(true)}
     <div className="grid items-start gap-6 xl:grid-cols-12">
       <div className="min-w-0 xl:col-span-7"><ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} /></div>
       <div className="min-w-0 space-y-6 xl:col-span-5">
@@ -76,32 +95,46 @@ export default function Dashboard({ ticker, meta, focus = "dashboard" }: { ticke
       </div>
     </div>
   </div>;
-  // The financials card and the revenue-to-net-income flow read the same statements, so
-  // they sit side by side; the flow switches to its compact layout in the narrower card.
-  const financials = <div className="grid items-start gap-6 xl:grid-cols-2">
-    <FinancialTable metrics={metrics} className="min-w-0" />
-    <IncomeFlowPanel ticker={ticker} />
-  </div>;
 
-  if (focus === "financials") return <div className="space-y-7">{header}<ValuationPanel ticker={ticker} />{financials}</div>;
+  // The financials page holds the full statements: the headline figures, the table, and the
+  // revenue-to-net-income flow beside it in its compact layout.
+  if (focus === "financials") return <div className="space-y-7">
+    {header(false)}
+    <ValuationPanel ticker={ticker} />
+    <div className="grid items-start gap-6 xl:grid-cols-2">
+      <FinancialTable metrics={metrics} className="min-w-0" />
+      <IncomeFlowPanel ticker={ticker} />
+    </div>
+  </div>;
 
   const analystProvider = meta?.analyst_provider ?? null;
 
+  // The dashboard summarizes; each full table and list lives on its own page. The valuation
+  // panel's height depends on how many drugs a company has, so the income flow goes under
+  // whichever column is shorter to keep the two ending close together.
+  const flow = <IncomeFlowPanel ticker={ticker} />;
   return (
-    <div className="space-y-7">
-      {header}
+    <div className="space-y-6">
+      {snapshot?.summaryError && <ErrorNote message={snapshot.summaryError} />}
+      <KpiStrip snapshot={snapshot} onOpen={onNavigate}
+        valuation={valuation?.company.ticker === ticker ? valuation : null}
+        signal={signal?.company.ticker === ticker ? signal : null} />
       <div className="grid items-start gap-6 xl:grid-cols-12">
-        <div className="min-w-0 xl:col-span-7">
-          <ValuationPanel ticker={ticker} className="min-h-[440px]" onChange={(rate, assumptions) => { setValuationDiscountRate(rate); setDcfAssumptions(assumptions); setValuationRevision(value => value + 1); }} />
+        <div className="min-w-0 space-y-6 xl:col-span-7">
+          <div ref={columns.left}>
+            <ValuationPanel ticker={ticker} onValuation={setValuation} onChange={(rate, assumptions) => { setValuationDiscountRate(rate); setDcfAssumptions(assumptions); setValuationRevision(value => value + 1); }} />
+          </div>
+          {columns.side === "left" && flow}
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-5">
-          <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} dcfAssumptions={dcfAssumptions} />
-          <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
-          <CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[300px]" />
-          <SignalPanel ticker={ticker} />
+          <div ref={columns.right} className="space-y-6">
+            <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} dcfAssumptions={dcfAssumptions} />
+            <SignalPanel ticker={ticker} onResult={setSignal} />
+            <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
+          </div>
+          {columns.side === "right" && flow}
         </div>
       </div>
-      {financials}
     </div>
   );
 }

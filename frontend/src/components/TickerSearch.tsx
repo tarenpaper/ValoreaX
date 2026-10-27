@@ -83,7 +83,7 @@ export default function TickerSearch({ meta, activeTicker, onSelect, refreshKey 
       </div>
 
       {/* Watchlist items */}
-      <div className="flex flex-col gap-1">
+      <div className="ticker-list-items flex flex-col gap-1">
         {companies.length === 0 && !busy && (
           <p className="px-4 py-3 font-data-sm text-data-sm text-on-surface-variant">
             No companies loaded yet.

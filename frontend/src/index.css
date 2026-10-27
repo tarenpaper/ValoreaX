@@ -156,12 +156,23 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
 }
 @media (max-width: 640px) {
  .app-sidebar { position: relative !important; width: 100%; height: auto !important; }
- .app-sidebar .sidebar-bottom, .app-sidebar .ticker-list { display: none; }
+ .app-sidebar .sidebar-bottom { display: none; }
+ /* The sidebar search is the app's only ticker search, so phones keep it and drop the list. */
+ .app-sidebar .ticker-list { margin-top: 12px; }
+ .app-sidebar .ticker-list > p, .app-sidebar .ticker-list-items { display: none; }
  .app-sidebar nav { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
  .app-sidebar nav button { flex-shrink: 0; padding: 10px 14px; }
  .app-header { position: relative !important; left: 0; height: auto !important; padding: 12px 16px !important; }
  .app-main { margin-left: 0; padding-top: 20px !important; }
 }
+
+/* KPI cards lift a little and reveal where they lead; still for reduced motion. */
+.kpi-card { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.kpi-card:hover, .kpi-card:focus-visible { transform: translateY(-2px); border-color: rgb(var(--color-primary) / .45); box-shadow: 0 6px 18px -10px rgb(var(--color-ink, 0 0 0) / .35); }
+.kpi-card-open { opacity: 0; transform: translateX(-4px); transition: opacity .18s ease, transform .18s ease; }
+.kpi-card:hover .kpi-card-open, .kpi-card:focus-visible .kpi-card-open { opacity: 1; transform: none; }
+@media (hover: none) { .kpi-card-open { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .kpi-card, .kpi-card-open { transition: none; } .kpi-card:hover, .kpi-card:focus-visible { transform: none; } }
 
 .dark ::-webkit-scrollbar-thumb { background: #3D4C5D; }
 .dark button:focus-visible, .dark a:focus-visible { outline-color: #8DB5FF; }

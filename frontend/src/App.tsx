@@ -4,6 +4,8 @@ import { supabase } from "./auth/supabase";
 import { api } from "./api/client";
 import type { Meta } from "./types";
 import TickerSearch from "./components/TickerSearch";
+import CompanyBar from "./components/CompanyBar";
+import { useCompanySnapshot } from "./components/companySnapshot";
 import { ErrorNote, Icon } from "./components/ui";
 import Dashboard from "./pages/Dashboard";
 import Backtest from "./pages/Backtest";
@@ -27,9 +29,6 @@ export default function App({ session }: { session: Session }) {
     document.documentElement.classList.toggle("dark", darkMode);
     try { localStorage.setItem("valoreax-theme", darkMode ? "dark" : "light"); } catch { /* Theme still works without storage. */ }
   }, [darkMode]);
-  const [search, setSearch] = useState("");
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -41,6 +40,7 @@ export default function App({ session }: { session: Session }) {
   const [refreshWarnings, setRefreshWarnings] = useState<string[]>([]);
   const [loadedNavigation, setLoadedNavigation] = useState(0);
   const [viewRevisions, setViewRevisions] = useState({ dashboard: 0, news: 0, watchlist: 0 });
+  const snapshot = useCompanySnapshot(ticker, loadedNavigation);
 
   function navigate(next: Tab, selected = ticker) {
     setTab(next);
@@ -90,19 +90,6 @@ export default function App({ session }: { session: Session }) {
     { label: "News", live: meta?.news_provider === "finnhub" },
   ];
 
-  async function searchTicker(event: React.FormEvent) {
-    event.preventDefault();
-    const selected = search.trim().toUpperCase();
-    if (!selected || searching) return;
-    setSearching(true); setSearchError(null);
-    try {
-      const known = await api.listCompanies();
-      if (!known.companies.some(company => company.ticker === selected)) await api.ingestCompany(selected);
-      navigate("dashboard", selected); setSearch("");
-    } catch (error) { setSearchError(error instanceof Error ? error.message : "Unable to load ticker."); }
-    finally { setSearching(false); }
-  }
-
   return (
     <div className="min-h-screen bg-background text-on-surface">
       <aside className="app-sidebar fixed left-0 top-0 z-50 flex h-screen flex-col justify-between bg-surface-container-low p-5">
@@ -122,35 +109,27 @@ export default function App({ session }: { session: Session }) {
           </div>
         </div>
         <div className="sidebar-bottom mt-5 space-y-5">
-          <button onClick={() => navigate("watchlist")} className="w-full rounded-2xl bg-surface-container p-4 text-left">
-            <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant"><span className="h-2 w-2 rounded-full bg-primary" />Portfolio watch</span>
-            <p className="mt-2 text-sm font-medium">Your companies. In focus.</p><p className="mt-1 text-xs text-on-surface-variant">Prices · Clinical catalysts · Signals</p>
-          </button>
           <div className="flex items-center gap-3 px-1"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white"><Icon name="person" /></div>
             <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold" title={session.user.email}>{session.user.email}</p><button onClick={signOut} disabled={signingOut} className="mt-1 text-xs text-on-surface-variant hover:text-error">{signingOut ? "Signing out…" : "Sign out"}</button></div>
           </div>{signOutError && <ErrorNote message={signOutError} />}
         </div>
       </aside>
-      <header className="app-header fixed right-0 top-0 z-40 flex h-20 items-center justify-between gap-4 bg-surface-container-low/90 px-7 backdrop-blur-xl">
-        <form onSubmit={searchTicker} className="flex min-w-0 flex-1 max-w-xl items-center gap-3 rounded-full bg-surface px-5 py-3 shadow-sm">
-          <Icon name="search" /><input aria-label="Search company ticker" className="min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search a company ticker…" value={search} onChange={event => setSearch(event.target.value)} />
-          <button disabled={searching} type="submit" aria-label="Load ticker" className="rounded-full bg-surface-container px-2 py-1 text-xs">{searching ? "Loading…" : "↵"}</button>
-        </form>
+      <header className="app-header fixed right-0 top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-outline-variant/50 bg-surface-container-low/90 px-7 backdrop-blur-xl">
+        <CompanyBar ticker={ticker} snapshot={snapshot} />
         <div className="ml-auto flex shrink-0 items-center gap-3">
-        <button className="sm:hidden" onClick={signOut} disabled={signingOut} aria-label="Sign out"><Icon name="logout" /></button>
-        <div className="hidden items-center gap-3 md:flex"><span className="flex h-10 items-center rounded-full bg-surface px-4 text-xs shadow-sm"><span className="mr-2 inline-block h-2 w-2 rounded-full bg-blue-500" />Plutus · Gemini</span><span className="flex h-10 items-center rounded-full bg-surface-container px-3 font-mono text-xs">{ticker ?? "Select ticker"}</span></div>
-        <button type="button" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-pressed={darkMode} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface text-on-surface shadow-sm hover:bg-surface-container">
-          <Icon name={darkMode ? "light_mode" : "dark_mode"} size="base" />
-        </button>
+          <button className="sm:hidden" onClick={signOut} disabled={signingOut} aria-label="Sign out"><Icon name="logout" /></button>
+          <span className="hidden h-8 items-center rounded-full bg-surface px-3 text-xs shadow-sm md:flex"><span className="mr-2 inline-block h-2 w-2 rounded-full bg-blue-500" />Plutus · Gemini</span>
+          <button type="button" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-pressed={darkMode} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface text-on-surface shadow-sm hover:bg-surface-container">
+            <Icon name={darkMode ? "light_mode" : "dark_mode"} size="base" />
+          </button>
         </div>
       </header>
-      <main className="app-main min-h-screen px-5 pb-8 pt-28 lg:px-8">
+      <main className="app-main min-h-screen px-5 pb-8 pt-20 lg:px-8">
         <div className="mx-auto max-w-[1600px] space-y-6">
-          {searchError && <ErrorNote message={searchError} />}
           {refreshWarnings.map((warning, i) => <ErrorNote key={i} message={warning} />)}
           {refreshing && <p className="text-xs text-on-surface-variant">Checking for updated data…</p>}
           <div hidden={!(tab === "dashboard" || tab === "clinical" || tab === "financials")}>
-            <Dashboard key={viewRevisions.dashboard} ticker={ticker} meta={meta} focus={tab === "clinical" || tab === "financials" ? tab : "dashboard"} />
+            <Dashboard key={viewRevisions.dashboard} ticker={ticker} meta={meta} focus={tab === "clinical" || tab === "financials" ? tab : "dashboard"} snapshot={snapshot} onNavigate={navigate} />
           </div>
           <div hidden={tab !== "news"}><News key={viewRevisions.news} ticker={ticker} meta={meta} /></div>
           <div hidden={tab !== "watchlist"}><Watchlist key={viewRevisions.watchlist} onOpen={selected => navigate("dashboard", selected)} /></div>

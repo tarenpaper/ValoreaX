@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { SignalResponse, SignalRun } from "../types";
 import { signalColor } from "../format";
@@ -47,10 +47,15 @@ function fromSavedRun(run: SignalRun, ticker: string): SignalResponse {
   };
 }
 
-export default function SignalPanel({ ticker, className = "", reuseSaved = false }: {
+export default function SignalPanel({ ticker, className = "", reuseSaved = false, onResult }: {
   ticker: string; className?: string; reuseSaved?: boolean;
+  /** Told of every verdict shown, so a summary elsewhere matches this panel. */
+  onResult?: (result: SignalResponse | null) => void;
 }) {
   const [result, setResult] = useState<SignalResponse | null>(null);
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
+  useEffect(() => { onResultRef.current?.(result); }, [result]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
