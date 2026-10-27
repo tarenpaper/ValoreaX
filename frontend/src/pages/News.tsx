@@ -1,34 +1,23 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type {
-  CatalystMatrixRow,
-  Meta,
-  NewsArticle,
-  NewsMarker,
-  NewsView,
-  SectorSentiment,
-  TrendingTopic,
-} from "../types";
+import type { CatalystMatrixRow, Meta, NewsArticle, NewsMarker, NewsView } from "../types";
 import { formatNumber, formatPrice, formatPct } from "../format";
 import { monthTicks, niceValueAxis } from "../chartAxes";
 import { scaleLinear } from "d3-scale";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "../components/ui";
-import SignalPanel from "../components/SignalPanel";
 
-const IMPACTS = ["critical", "high", "medium", "low"];
+/** Critical and high are the impacts worth flagging; medium and low stay unlabelled. */
+const NOTABLE_IMPACT = new Set(["critical", "high"]);
 
-const IMPACT_STYLE: Record<string, string> = {
-  critical: "border-error/30 bg-error-container/20 text-error",
-  high: "border-tertiary-fixed-dim/40 bg-tertiary-fixed-dim/10 text-tertiary-fixed-dim",
-  medium: "border-outline-variant bg-surface-variant text-on-surface-variant",
-  low: "border-outline-variant bg-surface-container text-on-surface-variant",
+// "Positive" and "negative" describe tone, matching the dashboard; they are not price calls.
+const TONE: Record<string, { text: string; icon: string; word: string }> = {
+  bullish: { text: "text-primary", icon: "trending_up", word: "Positive" },
+  bearish: { text: "text-error", icon: "trending_down", word: "Negative" },
+  neutral: { text: "text-on-surface-variant", icon: "remove", word: "Neutral" },
 };
 
-const SENTIMENT: Record<string, { text: string; bar: string; icon: string; word: string }> = {
-  bullish: { text: "text-primary", bar: "bg-primary", icon: "trending_up", word: "Bullish" },
-  bearish: { text: "text-error", bar: "bg-error", icon: "trending_down", word: "Bearish" },
-  neutral: { text: "text-on-surface-variant", bar: "bg-outline-variant", icon: "remove", word: "Neutral" },
-};
+const signedPct = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value * 100).toFixed(0)}%`;
+const chip = (on: boolean) => `inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${on ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface hover:bg-surface-container-high"}`;
 
 function fmtTime(iso: string | null): string {
   if (!iso) return "—";
@@ -42,7 +31,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
   const [loading, setLoading] = useState(false);
   const [ingesting, setIngesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [impactFilter, setImpactFilter] = useState<Set<string>>(new Set(IMPACTS));
+  const [notableOnly, setNotableOnly] = useState(false);
   const [clinicalOnly, setClinicalOnly] = useState(false);
 
   const canIngest = meta?.news_provider === "finnhub" || meta?.news_provider === "mock";
@@ -78,24 +67,14 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
     }
   }
 
-  function toggleImpact(i: string) {
-    setImpactFilter((prev) => {
-      const next = new Set(prev);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
-    });
-  }
-
+  const all = view?.articles ?? [];
   const articles = useMemo(
-    () =>
-      (view?.articles ?? []).filter(
-        (a) => impactFilter.has(a.impact) && (!clinicalOnly || a.is_clinical),
-      ),
-    [view, impactFilter, clinicalOnly],
+    () => all.filter(a => (!notableOnly || NOTABLE_IMPACT.has(a.impact)) && (!clinicalOnly || a.is_clinical)),
+    [all, notableOnly, clinicalOnly],
   );
-  const latestArticleAt = view?.articles.reduce<string | null>((latest, article) =>
-    article.published_at && (!latest || article.published_at > latest) ? article.published_at : latest, null) ?? null;
+  const notableCount = all.filter(a => NOTABLE_IMPACT.has(a.impact)).length;
+  const latestArticleAt = all.reduce<string | null>((latest, article) =>
+    article.published_at && (!latest || article.published_at > latest) ? article.published_at : latest, null);
 
   if (!ticker) {
     return (
@@ -103,142 +82,103 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
         <div className="flex flex-col items-center gap-3">
           <Icon name="article" className="text-4xl text-outline" size="base" />
           <p className="font-body-main text-lg text-on-surface">Select a company to see its news.</p>
-          <p className="font-data-sm text-data-sm">Load a ticker in the sidebar, then fetch its news stream.</p>
+          <p className="font-data-sm text-data-sm">Choose a ticker in the sidebar.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(230px,0.65fr)]">
-      {/* Column 1 — Intelligence Stream */}
-      <section className="relative min-h-0 min-w-0">
-        <TerminalPanel
-          className="h-[760px] lg:absolute lg:inset-0 lg:h-full"
-          bodyClassName="flex-1 min-h-0 overflow-y-auto overscroll-contain p-1 space-y-1"
-          title={
-            <span className="flex items-center gap-2">
-              <Icon name="rss_feed" size="xs" className="text-primary" />
-              News stream: {ticker}
-            </span>
-          }
-          action={
-            <div className="flex items-center gap-2">
-              {latestArticleAt && <span className="hidden text-xs text-on-surface-variant sm:inline">Latest {fmtTime(latestArticleAt)}</span>}
+    <div className="min-w-0 space-y-5">
+      {view && view.summary.total > 0 && <NewsSummary view={view} />}
+      <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <section className="relative min-h-0 min-w-0">
+          <TerminalPanel
+            className="h-[720px] lg:absolute lg:inset-0 lg:h-full"
+            // `relative` keeps visually hidden link text inside the scroll area, not the page.
+            bodyClassName="relative flex-1 min-h-0 overflow-y-auto overscroll-contain"
+            title={<span className="flex flex-col">
+              News
+              <span className="text-xs font-normal text-on-surface-variant">{all.length ? `${all.length} article${all.length === 1 ? "" : "s"}${latestArticleAt ? ` · latest ${fmtTime(latestArticleAt)}` : ""}` : "No articles yet"}</span>
+            </span>}
+            action={
               <button
                 type="button"
                 onClick={ingest}
                 disabled={!canIngest || ingesting}
-                title={canIngest ? `Fetch news (${meta?.news_provider})` : "Set NEWS_PROVIDER to enable"}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:opacity-40"
+                title={canIngest ? `Fetch the latest articles (${meta?.news_provider})` : "No news provider is configured"}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Icon name={ingesting ? "progress_activity" : "download"} size="sm" className={ingesting ? "animate-spin" : ""} />
+                <Icon name={ingesting ? "progress_activity" : "refresh"} size="sm" className={ingesting ? "animate-spin" : ""} />
                 {ingesting ? "Fetching…" : "Refresh"}
               </button>
-            </div>
-          }
-        >
-          {error && <ErrorNote message={error} />}
-          {loading && !view ? (
-            <Spinner label="Loading news…" />
-          ) : articles.length === 0 ? (
-            <p className="grid h-full place-items-center px-4 text-center font-data-sm text-data-sm text-on-surface-variant">
-              {view && view.summary.total > 0
-                ? "No articles match the impact filter."
-                : canIngest
-                  ? "No news yet. Fetch the latest articles to build the stream."
-                  : "Enable a news provider to fetch the stream."}
-            </p>
-          ) : (
-            articles.map((a) => <NewsCard key={a.id} a={a} />)
-          )}
-        </TerminalPanel>
-      </section>
+            }
+          >
+            {all.length > 0 && <div className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-outline-variant/60 bg-surface px-4 py-3" role="group" aria-label="Filter articles">
+              <button type="button" aria-pressed={clinicalOnly} onClick={() => setClinicalOnly(v => !v)} className={chip(clinicalOnly)}>Clinical <span className="font-mono">{view?.summary.clinical ?? 0}</span></button>
+              <button type="button" aria-pressed={notableOnly} onClick={() => setNotableOnly(v => !v)} className={chip(notableOnly)}>High impact <span className="font-mono">{notableCount}</span></button>
+            </div>}
+            {error && <div className="p-4"><ErrorNote message={error} /></div>}
+            {loading && !view ? (
+              <Spinner label="Loading news…" />
+            ) : articles.length > 0 ? (
+              articles.map(a => <NewsCard key={a.id} a={a} />)
+            ) : (
+              <div className="grid h-full min-h-48 place-items-center px-6 text-center text-sm text-on-surface-variant">
+                {all.length > 0 ? <div className="space-y-3">
+                  <p>No articles match these filters.</p>
+                  <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => { setClinicalOnly(false); setNotableOnly(false); }}>Show all articles</button>
+                </div> : canIngest
+                  ? <p>No news stored for {ticker} yet. Select Refresh to fetch recent articles.</p>
+                  : <p>No news provider is configured, so articles can’t be fetched.</p>}
+              </div>
+            )}
+          </TerminalPanel>
+        </section>
 
-      {/* Column 2 — Impact Analysis */}
-      <section className="flex min-w-0 flex-col gap-5">
-        <div className="min-w-0 flex-1">
+        <section className="flex min-w-0 flex-col gap-5">
           <ReactionChart view={view} loading={loading} />
-        </div>
-        <div className="min-w-0">
           <CatalystMatrix rows={view?.catalyst_matrix ?? []} />
-        </div>
-      </section>
-
-      {/* Column 3 — Intelligence & Filters */}
-      <section className="flex min-w-0 flex-col gap-5 lg:col-span-2 2xl:col-span-1">
-        <TerminalPanel title="Intelligence & Filters" className="shrink-0" bodyClassName="divide-y divide-outline-variant px-5 pb-3">
-        <TrendingTopicsPanel topics={view?.trending_topics ?? []} />
-        <SectorSentimentPanel sectors={view?.sector_sentiment ?? []} />
-        <FiltersPanel
-          impactFilter={impactFilter}
-          onToggle={toggleImpact}
-          clinicalOnly={clinicalOnly}
-          onClinicalToggle={() => setClinicalOnly((v) => !v)}
-          summary={view?.summary}
-        />
-        <p className="py-3 text-xs text-on-surface-variant">Filters apply to the intelligence stream. Chart and sentiment summaries reflect the full dataset.</p>
-        </TerminalPanel>
-        <SignalPanel key={ticker} ticker={ticker} className="min-h-[300px] flex-1" reuseSaved />
-      </section>
+        </section>
+      </div>
     </div>
   );
 }
 
+/** One line of context for the whole page: how much news, its tone, what it is about. */
+function NewsSummary({ view }: { view: NewsView }) {
+  const s = view.summary;
+  return <section aria-label="News summary" className="space-y-2">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-outline-variant/60 bg-surface px-5 py-3 text-sm shadow-sm">
+      <p className="flex flex-wrap items-baseline gap-x-3"><span><strong className="font-mono">{s.total}</strong> articles</span>
+        <span className="text-primary">{s.bullish} positive</span><span className="text-error">{s.bearish} negative</span><span className="text-on-surface-variant">{s.neutral} neutral</span></p>
+      {/* Plain text, not pills: topics describe the coverage and are not filters. */}
+      {view.trending_topics.length > 0 && <p className="text-xs text-on-surface-variant">Topics: {view.trending_topics.slice(0, 5).map((t, i) => <span key={t.topic}>{i > 0 && ", "}<span className="text-on-surface">{t.topic}</span> <span className="font-mono">{t.count}</span></span>)}</p>}
+      {view.sector_sentiment.map(sector => <p key={sector.sector} className="text-xs text-on-surface-variant">{sector.sector} news tone <span className={`font-mono ${sector.avg_score >= 0 ? "text-primary" : "text-error"}`}>{signedPct(sector.avg_score)}</span></p>)}
+    </div>
+    <p className="px-1 text-[11px] text-on-surface-variant">Tone, impact and clinical tags are keyword estimates, not verified. News shown next to prices does not mean it caused a move.</p>
+  </section>;
+}
+
 function NewsCard({ a }: { a: NewsArticle }) {
-  const s = SENTIMENT[a.sentiment.label] ?? SENTIMENT.neutral;
+  const tone = TONE[a.sentiment.label] ?? TONE.neutral;
+  const notable = NOTABLE_IMPACT.has(a.impact);
   return (
-    <article className="group relative border-b border-outline-variant bg-surface p-4 pl-5 transition-colors hover:bg-surface-container">
-      <div className={`absolute bottom-0 left-0 top-0 w-1 ${s.bar} opacity-40`} />
-      <div className="mb-1 flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-on-surface-variant">{fmtTime(a.published_at)}</span>
-          {a.source && (
-            <span className="rounded border border-outline-variant bg-surface-container-high px-1.5 py-0.5 text-xs text-secondary">
-              {a.source}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          {a.is_clinical && (
-            <span
-              className="flex items-center gap-0.5 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary"
-              title={`Clinical relevance ${(a.clinical_relevance * 100).toFixed(0)}% (heuristic)`}
-            >
-              <Icon name="science" className="text-[10px]" size="xs" />
-              Clinical
-            </span>
-          )}
-          <span className={`rounded border px-1.5 py-0.5 text-xs capitalize ${IMPACT_STYLE[a.impact] ?? IMPACT_STYLE.medium}`}>
-            {a.impact}
-          </span>
-        </div>
-      </div>
-      <h3 className="mb-1 font-headline-panel text-headline-panel text-on-surface transition-colors group-hover:text-primary">
-        {a.url ? (
-          <a href={a.url} target="_blank" rel="noopener noreferrer">
-            {a.headline}
-          </a>
-        ) : (
-          a.headline
-        )}
+    <article className="border-b border-outline-variant/60 px-4 py-4 transition-colors hover:bg-surface-container-low">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-on-surface-variant">
+        <time dateTime={a.published_at ?? undefined}>{fmtTime(a.published_at)}</time>
+        {a.source && <span>· {a.source}</span>}
+        {a.is_clinical && <span className="text-primary" title={`Clinical relevance ${(a.clinical_relevance * 100).toFixed(0)}% (keyword estimate)`}>· Clinical</span>}
+        {notable && <span className={a.impact === "critical" ? "font-medium text-error" : "font-medium text-caution"}>· {a.impact === "critical" ? "Critical" : "High"} impact</span>}
+      </p>
+      <h3 className="mt-1 text-[15px] font-semibold leading-snug text-on-surface">
+        {a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">{a.headline}<span className="sr-only"> (opens in a new tab)</span></a> : a.headline}
       </h3>
-      {a.summary && <p className="mb-2 line-clamp-2 text-sm leading-relaxed text-on-surface-variant">{a.summary}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={`flex items-center gap-1 rounded border border-outline-variant bg-surface-container px-2 py-0.5 text-xs ${s.text}`}
-          title={`${a.sentiment.method === "heuristic" ? "Heuristic (not verified)" : "Provider"} · score ${a.sentiment.score}`}
-        >
-          <Icon name={s.icon} className="text-[12px]" size="xs" />
-          {s.word}
-          {a.sentiment.method === "heuristic" && <span className="opacity-60">(heuristic)</span>}
-        </span>
-        {a.tags.slice(0, 3).map((t) => (
-          <span key={t} className="text-xs text-on-surface-variant">
-            #{t}
-          </span>
-        ))}
-      </div>
+      {a.summary && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-on-surface-variant">{a.summary}</p>}
+      <p className={`mt-2 flex flex-wrap items-center gap-1 text-xs ${tone.text}`} title={`${a.sentiment.method === "heuristic" ? "Keyword estimate" : "Provider score"} · ${a.sentiment.score}`}>
+        <Icon name={tone.icon} size="xs" />{tone.word}
+        {a.tags.slice(0, 2).map(t => <span key={t} className="text-on-surface-variant">· {t}</span>)}
+      </p>
     </article>
   );
 }
@@ -249,38 +189,26 @@ function ReactionChart({ view, loading }: { view: NewsView | null; loading: bool
   const last = series.length ? series[series.length - 1].close : null;
   const first = series.length ? series[0].close : null;
   const chg = last !== null && first ? last / first - 1 : null;
+  const since = series.length ? new Date(`${series[0].date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
 
   return (
     <TerminalPanel
-      className="h-full"
-      bodyClassName="flex-1 min-h-0 p-3"
-      title={
-        <span className="flex items-center gap-2">
-          <Icon name="candlestick_chart" size="xs" className="text-primary" />
-          Market Reaction {view ? `· ${view.company.ticker}` : ""}
-        </span>
-      }
+      bodyClassName="flex-1 min-h-0 px-5 pb-5"
+      title="Price and news events"
       action={
         last !== null ? (
-          <span className="flex items-center gap-3 font-data-sm text-data-sm">
-            <span className="text-on-surface-variant">
-              Last <span className="text-on-surface">{formatPrice(last)}</span>
-            </span>
-            {chg !== null && (
-              <span className={chg >= 0 ? "text-primary" : "text-error"}>
-                {chg >= 0 ? "+" : ""}
-                {formatPct(chg)}
-              </span>
-            )}
+          <span className="flex items-baseline gap-2 font-data-sm text-data-sm">
+            <span className="text-on-surface">{formatPrice(last)}</span>
+            {chg !== null && <span className={chg >= 0 ? "text-primary" : "text-error"}>{chg >= 0 ? "+" : "−"}{formatPct(Math.abs(chg))} since {since}</span>}
           </span>
         ) : undefined
       }
     >
       {loading && !view ? (
-        <Spinner label="Loading…" />
+        <Spinner label="Loading prices…" />
       ) : series.length < 2 ? (
-        <p className="grid h-full place-items-center text-center font-data-sm text-data-sm text-on-surface-variant">
-          No price history. Sync prices for this company to plot the reaction chart.
+        <p className="py-10 text-center text-sm text-on-surface-variant">
+          No price history stored for this company yet, so there is nothing to chart.
         </p>
       ) : (
         <ChartSvg key={view?.company.ticker} series={series} markers={markers} />
@@ -288,6 +216,9 @@ function ReactionChart({ view, loading }: { view: NewsView | null; loading: bool
     </TerminalPanel>
   );
 }
+
+// A wide, short plot: the line and its event dots carry the story, not the height.
+const CHART = { width: 720, height: 330, top: 16, bottom: 286, right: 700, labels: 312 };
 
 function ChartSvg({
   series,
@@ -301,11 +232,11 @@ function ChartSvg({
   const min = Math.min(...series.map(p => p.close));
   const max = Math.max(...series.map(p => p.close));
   const padding = (max - min) * .05 || Math.max(Math.abs(max) * .02, 1);
-  const { scale: y, ticks, decimals } = niceValueAxis(min - padding, max + padding, [440, 40]);
+  const { scale: y, ticks, decimals } = niceValueAxis(min - padding, max + padding, [CHART.bottom, CHART.top]);
   const axisLabel = (v: number) => `$${formatNumber(v, decimals)}`;
-  const left = Math.max(60, ...ticks.map(v => axisLabel(v).length * 7 + 12));
+  const left = Math.max(56, ...ticks.map(v => axisLabel(v).length * 7 + 12));
   // One step per trading day, so weekends and holidays leave no gaps in the line.
-  const x = scaleLinear().domain([0, n - 1]).range([left, 480]);
+  const x = scaleLinear().domain([0, n - 1]).range([left, CHART.right]);
   const line = series.map((p, i) => `${x(i)},${y(p.close)}`).join(" ");
   // Group coincident events so no news item hides another dot on the same day.
   const groups = new Map<number, NewsMarker[]>();
@@ -318,225 +249,68 @@ function ChartSvg({
   const selected = active === null ? [] : groups.get(active) ?? [];
   const shortDate = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {month: "short", day: "numeric"});
   return <div className="w-full min-w-0">
-    <p className="mb-2 text-xs text-on-surface-variant">Daily close · Hover, focus, or tap a news dot to inspect events.</p>
-    <svg viewBox="0 0 510 490" className="mx-auto aspect-square w-full max-w-[520px]" aria-label="Daily closing prices with news and catalyst markers">
-      {ticks.map(value => {
-        return <g key={value}><line x1={left} x2="480" y1={y(value)} y2={y(value)} stroke="currentColor" className="text-outline-variant" strokeDasharray="3 5" /><text x={left - 8} y={y(value)+4} textAnchor="end" fill="currentColor" className="text-on-surface-variant" fontSize="11">{axisLabel(value)}</text></g>;
-      })}
+    <div className="mb-2 flex flex-wrap items-center gap-4 text-xs text-on-surface-variant">
+      <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-full bg-primary" aria-hidden="true" />Daily close</span>
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-secondary" aria-hidden="true" />News</span>
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-caution" aria-hidden="true" />Catalyst</span>
+    </div>
+    <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} className="w-full" aria-label="Daily closing prices with news and catalyst markers">
+      {ticks.map(value => <g key={value}><line x1={left} x2={CHART.right} y1={y(value)} y2={y(value)} stroke="currentColor" className="text-outline-variant" strokeDasharray="3 5" /><text x={left - 8} y={y(value)+4} textAnchor="end" fill="currentColor" className="text-on-surface-variant" fontSize="11">{axisLabel(value)}</text></g>)}
       <polyline points={line} fill="none" stroke="currentColor" className="text-primary" strokeWidth="2.5" strokeLinejoin="round" />
-      {monthTicks(series.map(p => p.date)).map(t => <text key={t.index} x={x(t.index)} y="470" textAnchor={t.anchor} fill="currentColor" className="text-on-surface-variant" fontSize="11">{t.label}</text>)}
+      {monthTicks(series.map(p => p.date)).map(t => <text key={t.index} x={x(t.index)} y={CHART.labels} textAnchor={t.anchor} fill="currentColor" className="text-on-surface-variant" fontSize="11">{t.label}</text>)}
       {[...groups].map(([i, events]) => <g key={i} role="button" tabIndex={0}
-        aria-label={`${shortDate(series[i].date)}: ${events.length} events. ${events.map(m => m.label).join(". ")}`}
+        aria-label={`${shortDate(series[i].date)}: ${events.length} event${events.length === 1 ? "" : "s"}. ${events.map(m => m.label).join(". ")}`}
         onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}
         onKeyDown={event => { if (event.key === "Enter" || event.key === " ") {event.preventDefault(); setActive(i);} if(event.key === "Escape") setActive(null); }}
         className="cursor-pointer outline-none group">
-        {active === i && <line x1={x(i)} x2={x(i)} y1="40" y2="440" stroke="currentColor" className="text-outline" strokeDasharray="4 4" />}
+        {active === i && <line x1={x(i)} x2={x(i)} y1={CHART.top} y2={CHART.bottom} stroke="currentColor" className="text-outline" strokeDasharray="4 4" />}
         <circle cx={x(i)} cy={y(series[i].close)} r="14" fill="transparent" />
-        <circle cx={x(i)} cy={y(series[i].close)} r={active === i ? 8 : 6} fill="currentColor" className={`${events.some(m => m.kind !== "catalyst") ? "text-secondary" : "text-caution"} group-focus:stroke-current`} stroke="white" strokeWidth="2" />
+        <circle cx={x(i)} cy={y(series[i].close)} r={active === i ? 8 : 6} fill="currentColor" className={`${events.some(m => m.kind !== "catalyst") ? "text-secondary" : "text-caution"} group-focus:stroke-current`} stroke="rgb(var(--color-surface))" strokeWidth="2" />
         <title>{events.map(m => m.label).join("\n")}</title>
       </g>)}
     </svg>
-    <div className="mb-3 flex flex-wrap gap-4 text-xs text-on-surface-variant"><span><span className="text-secondary">●</span> News</span><span><span className="text-caution">●</span> Catalyst</span><span>Line: daily close</span></div>
-    <div className="h-36 overflow-y-auto overscroll-contain rounded-xl border border-outline-variant bg-surface-container-low p-3 text-xs" aria-live="polite">
-      {active !== null && selected.length ? <><p className="mb-2 font-semibold">{shortDate(series[active].date)} · Close {formatPrice(series[active].close)} · {selected.length} event{selected.length === 1 ? "" : "s"}</p><ul className="space-y-3">{selected.map((m, i) => <li key={i}><p className="font-medium">{m.label}</p><p className="mt-1 text-on-surface-variant">{m.date} · {m.kind === "catalyst" ? "Clinical catalyst" : "News"}{m.sentiment ? ` · ${m.sentiment} sentiment` : ""}</p></li>)}</ul></> : <p className="text-on-surface-variant">{groups.size ? "Select a dot to see its headlines and event dates here. Events on non-trading days align to the preceding close." : "No news or catalyst events fall within this price window."}</p>}
-    </div>
-    <p className="mt-2 text-[11px] text-on-surface-variant">Events shown alongside prices do not establish that they caused a price move.</p>
+    {groups.size > 0 ? <div className="mt-3 max-h-36 overflow-y-auto overscroll-contain rounded-xl bg-surface-container-low p-3 text-xs" aria-live="polite">
+      {active !== null && selected.length ? <><p className="mb-2 font-semibold">{shortDate(series[active].date)} · close {formatPrice(series[active].close)}</p><ul className="space-y-2">{selected.map((m, i) => <li key={i}><p className="font-medium">{m.label}</p><p className="mt-0.5 text-on-surface-variant">{m.kind === "catalyst" ? "Clinical catalyst" : "News"} · {m.date}</p></li>)}</ul></>
+        : <p className="text-on-surface-variant">Select a dot to see that day’s events.</p>}
+    </div> : <p className="mt-3 text-xs text-on-surface-variant">No news or catalyst events fall in this price window.</p>}
   </div>;
 }
 
 function CatalystMatrix({ rows }: { rows: CatalystMatrixRow[] }) {
   return (
     <TerminalPanel
-      className="max-h-[260px]"
+      className="max-h-[320px]"
       bodyClassName="flex-1 min-h-0 overflow-auto overscroll-contain p-0"
-      title={
-        <span className="flex items-center gap-2">
-          <Icon name="hub" size="xs" className="text-on-surface-variant" />
-          Catalyst Correlation Matrix
-        </span>
-      }
+      title="News by pipeline asset"
     >
       {rows.length === 0 ? (
-        <p className="p-4 text-center font-data-sm text-data-sm text-on-surface-variant">
-          No catalysts to correlate. Ingest trials for this company first.
+        <p className="px-6 pb-6 text-sm text-on-surface-variant">
+          No pipeline assets to match news against yet. Fetch trials on the Clinical Pipeline page.
         </p>
       ) : (
-        <table className="w-full min-w-[520px] text-left">
+        <table className="w-full min-w-[480px] text-left">
           <thead className="sticky top-0 border-b border-outline-variant bg-surface text-xs text-on-surface-variant">
             <tr>
-              <th className="px-3 py-1.5 font-medium">Pipeline Asset</th>
-              <th className="px-3 py-1.5 font-medium">Indication</th>
-              <th className="px-3 py-1.5 font-medium">News Vol</th>
-              <th className="px-3 py-1.5 font-medium">Sentiment</th>
-              <th className="px-3 py-1.5 text-right font-medium">Conf.</th>
+              <th className="px-4 py-2 font-medium">Asset</th>
+              <th className="px-3 py-2 font-medium">Indication</th>
+              <th className="px-3 py-2 text-right font-medium">Articles</th>
+              <th className="px-3 py-2 text-right font-medium">Tone</th>
+              <th className="px-4 py-2 text-right font-medium">Match confidence</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-outline-variant font-data-tabular text-data-tabular">
-            {rows.map((r) => {
-              const pos = r.sentiment_score >= 0;
-              return (
-                <tr key={r.asset} className="h-14 hover:bg-surface-container">
-                  <td
-                    className="max-w-[160px] truncate px-3 py-2 text-on-surface"
-                    title={r.match_terms.length ? `Matched on: ${r.match_terms.join(", ")}` : r.asset}
-                  >
-                    {r.asset}
-                  </td>
-                  <td className="max-w-[140px] truncate px-3 py-2 text-on-surface-variant">{r.indication ?? "—"}</td>
-                  <td className="px-3 py-2 text-on-surface">{r.news_volume}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <div className="h-1 w-16 overflow-hidden rounded-full bg-surface-container-high">
-                        <div className={`h-full ${pos ? "bg-primary" : "bg-error"}`} style={{ width: `${Math.min(100, Math.abs(r.sentiment_score) * 100)}%` }} />
-                      </div>
-                      <span className={pos ? "text-primary" : "text-error"}>{r.sentiment_score.toFixed(2)}</span>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <span className="rounded border border-outline-variant bg-surface-variant px-1.5 py-0.5 text-xs text-on-surface-variant">
-                      {r.confidence}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
+          <tbody className="divide-y divide-outline-variant/60 font-data-tabular text-data-tabular">
+            {rows.map((r) => (
+              <tr key={r.asset} className="hover:bg-surface-container-low">
+                <td className="max-w-[180px] truncate px-4 py-2.5 text-on-surface" title={r.match_terms.length ? `Matched on: ${r.match_terms.join(", ")}` : r.asset}>{r.asset}</td>
+                <td className="max-w-[160px] truncate px-3 py-2.5 text-on-surface-variant">{r.indication ?? "—"}</td>
+                <td className="px-3 py-2.5 text-right text-on-surface">{r.news_volume}</td>
+                <td className={`px-3 py-2.5 text-right ${r.sentiment_score > 0 ? "text-primary" : r.sentiment_score < 0 ? "text-error" : "text-on-surface-variant"}`}>{signedPct(r.sentiment_score)}</td>
+                <td className="px-4 py-2.5 text-right capitalize text-on-surface-variant">{r.confidence}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       )}
     </TerminalPanel>
-  );
-}
-
-function InsightsSection({ title, children, bodyClassName }: { title: ReactNode; children: ReactNode; bodyClassName: string }) {
-  return <section className="py-4"><h3 className="mb-3 text-sm font-semibold">{title}</h3><div className={bodyClassName}>{children}</div></section>;
-}
-
-function TrendingTopicsPanel({ topics }: { topics: TrendingTopic[] }) {
-  return (
-    <InsightsSection
-      bodyClassName="flex flex-wrap gap-2 content-start overflow-y-auto"
-      title={
-        <span className="flex items-center gap-2">
-          <Icon name="local_fire_department" size="xs" className="text-tertiary-fixed-dim" />
-          Trending Topics
-        </span>
-      }
-    >
-      {topics.length === 0 ? (
-        <span className="font-data-sm text-data-sm text-on-surface-variant">No topics yet.</span>
-      ) : (
-        topics.map((t, i) => (
-          <span
-            key={t.topic}
-            className={`cursor-default rounded-sm border px-2 py-1 font-data-sm text-data-sm ${
-              i === 0
-                ? "border-primary/30 bg-primary/10 text-primary"
-                : "border-outline-variant bg-surface-container-high text-on-surface"
-            }`}
-          >
-            {t.topic} ({t.count})
-          </span>
-        ))
-      )}
-    </InsightsSection>
-  );
-}
-
-function SectorSentimentPanel({ sectors }: { sectors: SectorSentiment[] }) {
-  return (
-    <InsightsSection
-      bodyClassName="flex flex-col gap-2 overflow-y-auto"
-      title={
-        <span className="flex items-center gap-2">
-          <Icon name="grid_view" size="xs" className="text-secondary" />
-          Sector Sentiment
-        </span>
-      }
-    >
-      {sectors.length === 0 ? (
-        <span className="font-data-sm text-data-sm text-on-surface-variant">No news across sectors yet.</span>
-      ) : (
-        sectors.map((s) => {
-          const pos = s.avg_score >= 0;
-          return (
-            <div key={s.sector} className="flex items-center justify-between gap-2 font-data-sm text-data-sm">
-              <span className="text-on-surface">{s.sector}</span>
-              <div
-                className={`flex h-4 w-20 shrink-0 items-center justify-center rounded-sm border ${
-                  pos ? "border-primary/40 bg-primary/20" : "border-error/40 bg-error/20"
-                }`}
-              >
-                <span className={pos ? "text-primary" : "text-error"}>
-                  {pos ? "+" : ""}
-                  {(s.avg_score * 100).toFixed(0)}%
-                </span>
-              </div>
-            </div>
-          );
-        })
-      )}
-    </InsightsSection>
-  );
-}
-
-function FiltersPanel({
-  impactFilter,
-  onToggle,
-  clinicalOnly,
-  onClinicalToggle,
-  summary,
-}: {
-  impactFilter: Set<string>;
-  onToggle: (i: string) => void;
-  clinicalOnly: boolean;
-  onClinicalToggle: () => void;
-  summary?: NewsView["summary"];
-}) {
-  return (
-    <InsightsSection
-      bodyClassName="space-y-3 overflow-y-auto"
-      title={
-        <span className="flex items-center gap-2">
-          <Icon name="tune" size="xs" className="text-on-surface-variant" />
-          Filters
-        </span>
-      }
-    >
-      <label className="flex cursor-pointer items-center justify-between rounded-lg border border-outline-variant bg-surface px-3 py-2">
-        <span className="flex items-center gap-1.5 text-xs text-on-surface">
-          <Icon name="science" size="xs" className="text-primary" />
-          Clinical only
-          {summary && <span className="text-on-surface-variant">({summary.clinical})</span>}
-        </span>
-        <input
-          type="checkbox"
-          checked={clinicalOnly}
-          onChange={onClinicalToggle}
-          className="h-4 w-4 rounded border-outline-variant bg-surface text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        />
-      </label>
-
-      <div>
-        <div className="mb-2 text-xs font-medium text-on-surface-variant">Impact</div>
-        <div className="space-y-1.5">
-          {IMPACTS.map((i) => (
-            <label key={i} className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={impactFilter.has(i)}
-                onChange={() => onToggle(i)}
-                className="h-4 w-4 rounded border-outline-variant bg-surface text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              />
-              <span className="text-xs capitalize text-on-surface">{i}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-      {summary && (
-        <div className="border-t border-outline-variant pt-2 text-xs text-on-surface-variant">
-          {summary.total} articles: <span className="text-primary">{summary.bullish} bullish</span>, <span className="text-error">{summary.bearish} bearish</span>, {summary.neutral} neutral
-        </div>
-      )}
-    </InsightsSection>
   );
 }

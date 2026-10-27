@@ -111,7 +111,7 @@ export default function AnalystPanel({
           <TargetRange consensus={consensus} />
 
           {/* Institution list */}
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-sm border border-outline-variant bg-surface">
+          <div className="relative min-h-0 flex-1 overflow-y-auto rounded-sm border border-outline-variant bg-surface">
             <table className="w-full text-left font-data-tabular text-[11px]">
               <thead className="sticky top-0 bg-surface-container font-label-caps text-[11px] text-on-surface-variant">
                 <tr>
