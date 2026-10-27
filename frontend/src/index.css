@@ -155,9 +155,12 @@ input, textarea { caret-color: rgb(var(--color-primary)); }
 button, a, input, select { transition: background-color .15s, color .15s, box-shadow .15s; }
 button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
 @media (max-width: 900px) {
- .app-sidebar { width: 216px; }
- .app-header { left: 216px; }
- .app-main { margin-left: 216px; }
+ /* A compact sidebar: tighter items so page names stay on one line, no decorative caption. */
+ .app-sidebar { width: 232px; padding-inline: 16px; }
+ .app-header { left: 232px; }
+ .app-main { margin-left: 232px; }
+ .app-sidebar nav button { padding-inline: 12px; gap: 10px; font-size: 13px; }
+ .app-sidebar .sidebar-caption { display: none; }
 }
 @media (max-width: 640px) {
  .app-sidebar { position: relative !important; width: 100%; height: auto !important; }

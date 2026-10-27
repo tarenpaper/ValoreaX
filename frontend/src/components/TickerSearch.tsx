@@ -55,18 +55,20 @@ export default function TickerSearch({ meta, activeTicker, onSelect, refreshKey 
             e.preventDefault();
             ingest(input);
           }}
-          className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-2 py-1 focus-within:border-primary"
+          role="search"
+          className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-3 py-2 focus-within:border-primary"
         >
           <Icon name="search" size="xs" className="text-on-surface-variant" />
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={meta?.provider === "mock" ? "Ticker, e.g. VALX" : "Any US ticker, e.g. PFE"}
-            className="w-full bg-transparent p-0 font-data-tabular text-data-tabular uppercase tracking-wide text-on-surface placeholder:normal-case placeholder:text-on-surface-variant/50 focus:ring-0 focus:outline-none"
+            aria-label="Add or open a company by ticker"
+            placeholder={meta?.provider === "mock" ? "Add a ticker, e.g. VALX" : "Add a ticker, e.g. PFE"}
+            className="w-full bg-transparent p-0 font-data-tabular text-data-tabular uppercase tracking-wide text-on-surface placeholder:font-sans placeholder:text-xs placeholder:normal-case placeholder:tracking-normal placeholder:text-on-surface-variant focus:ring-0 focus:outline-none"
           />
           {busy && <Icon name="progress_activity" size="xs" className="animate-spin text-primary" />}
         </form>
-        {error && <p className="mt-1 font-data-sm text-data-sm text-error">{error}</p>}
+        {error && <p role="alert" className="mt-2 text-xs text-error">{error}</p>}
         {suggestions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1">
             {suggestions.map((t) => (
@@ -85,38 +87,28 @@ export default function TickerSearch({ meta, activeTicker, onSelect, refreshKey 
       {/* Watchlist items */}
       <div className="ticker-list-items flex flex-col gap-1">
         {companies.length === 0 && !busy && (
-          <p className="px-4 py-3 font-data-sm text-data-sm text-on-surface-variant">
-            No companies loaded yet.
+          <p className="px-4 py-3 text-xs text-on-surface-variant">
+            No companies yet. Type a ticker above and press Enter to add one.
           </p>
         )}
         {companies.map((c) => {
           const active = activeTicker === c.ticker;
+          const sample = c.source === "mock" || c.is_example;
+          // The active company sits on a pill like the active page, not behind a coloured edge.
           return (
             <button
               key={c.id}
               onClick={() => onSelect(c.ticker)}
-              className={`flex items-center justify-between px-4 py-2 text-left transition-colors hover:bg-surface-container-high ${
-                active
-                  ? "border-l-2 border-primary bg-surface-container"
-                  : "border-l-2 border-transparent"
+              aria-current={active ? "true" : undefined}
+              className={`mx-2 flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                active ? "bg-surface-container-highest" : "hover:bg-surface-container"
               }`}
             >
-              <div className="flex flex-col overflow-hidden">
-                <span
-                  className={`font-data-tabular text-data-tabular ${active ? "text-primary" : "text-on-surface"}`}
-                >
-                  {c.ticker}
-                </span>
-                <span className="w-28 truncate font-data-sm text-data-sm text-on-surface-variant">
-                  {c.name}
-                </span>
-              </div>
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  c.source === "mock" || c.is_example ? "bg-outline" : "bg-primary"
-                }`}
-                title={c.source}
-              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`font-data-tabular text-data-tabular ${active ? "font-semibold text-on-surface" : "text-on-surface"}`}>{c.ticker}</span>
+                <span className="truncate text-xs text-on-surface-variant" title={c.name}>{c.name}</span>
+              </span>
+              {sample && <span className="shrink-0 text-[11px] text-caution">Sample</span>}
             </button>
           );
         })}
