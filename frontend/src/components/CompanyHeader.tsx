@@ -129,7 +129,7 @@ export default function CompanyHeader({ summary, compact = false, identity = tru
   const isLive = c.source === "sec_edgar";
 
   return (
-    <section className={compact ? "space-y-2" : "space-y-4"} aria-label={identity ? undefined : "Financial health"}>
+    <section className={compact ? "space-y-2" : "space-y-4"} aria-label={identity ? undefined : "Financial health"} data-vt={identity ? undefined : "funding"}>
       {!identity && <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
         <p className="min-w-0 text-sm"><span className="font-semibold text-on-surface">{profile?.stage_label ?? "Financial snapshot"}</span>{profile && <span className="ml-2 text-on-surface-variant">{profile.stage_reason}</span>}</p>
         <p className="text-xs text-on-surface-variant">{summary.latest_fiscal_year ? `FY ${summary.latest_fiscal_year}` : ""}{filingDate ? ` · period ending ${filingDate}` : ""}</p>

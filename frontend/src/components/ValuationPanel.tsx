@@ -7,6 +7,7 @@ import type {
   ValuationResponse,
   ValuedAsset,
 } from "../types";
+import { useSegmentIndicator } from "./segmented";
 import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
 import { Badge, ErrorNote, Icon, Spinner } from "./ui";
 import ValuationOverview from "./ValuationOverview";
@@ -95,6 +96,8 @@ export default function ValuationPanel({
   const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
   const dcfOptionsRef = useRef<DcfAssumptions>({});
   const [breakdownView, setBreakdownView] = useState<"chart" | "list">("chart");
+  const viewSwitch = useSegmentIndicator<HTMLDivElement>(`${!!result}-${section}`);
+  const breakdownSwitch = useSegmentIndicator<HTMLDivElement>(`${!!result}-${section}-${breakdownView}`);
   const [kind, setKind] = useState("all");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestVersion = useRef(0);
@@ -220,7 +223,7 @@ export default function ValuationPanel({
   }
 
   return (
-    <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Company valuation">
+    <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Company valuation" data-vt="valuation">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-6 sm:px-6">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold tracking-tight">{dcf ? "Discounted cash-flow valuation" : "Sum-of-the-parts valuation"}</h2>
@@ -238,7 +241,8 @@ export default function ValuationPanel({
         {status && !result && <div className="rounded-2xl bg-surface-container-low p-6"><Spinner label={status} /></div>}
         {result && <>
           <ValuationOverview result={result} />
-          <div className="valuation-view-switch" role="group" aria-label="Valuation view">
+          <div ref={viewSwitch.group} className="valuation-view-switch" role="group" aria-label="Valuation view">
+            <span ref={viewSwitch.indicator} className="seg-indicator seg-pill" aria-hidden="true" />
             <button type="button" aria-pressed={section === "model"} onClick={() => setSection("model")}>{dcf ? "Cash-flow projection" : "Drug breakdown"} {!dcf && <span>{result.assets.length}</span>}</button>
             {dcf && <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug references <span>{result.assets.length}</span></button>}
             <button type="button" aria-pressed={section === "assumptions"} onClick={() => setSection("assumptions")}>Assumptions <span className="font-mono">{formatPct(discountRate, 2)}</span></button>
@@ -247,7 +251,8 @@ export default function ValuationPanel({
           {(section === "drugs" || (section === "model" && !dcf)) && <div className="space-y-4">
             {dcf && <p className="rounded-xl bg-surface-container-low p-3 text-xs text-on-surface-variant">These partial drug estimates are reference information. They are not added to the DCF or used to infer company concentration.</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
+              <div ref={breakdownSwitch.group} className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
+                <span ref={breakdownSwitch.indicator} className="seg-indicator seg-pill" aria-hidden="true" />
                 <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Chart</button>
                 <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> List</button>
               </div>
@@ -257,7 +262,7 @@ export default function ValuationPanel({
                 </select>
               </label>
             </div>
-            {visibleAssets.length > 0 && breakdownView === "chart" && <DrugValueChart key={`${ticker}-${kind}`} assets={visibleAssets} filtered={kind !== "all"} onInspect={asset => {
+            {visibleAssets.length > 0 && breakdownView === "chart" && <DrugValueChart key={ticker} assets={visibleAssets} filtered={kind !== "all"} onInspect={asset => {
               setOpen(asset.name);
               setBreakdownView("list");
             }} />}
@@ -486,9 +491,10 @@ function Unvalued({ assets, drugs, busy, onEdit }: { assets: ValuedAsset[]; drug
   if (!assets.length) return null;
   return <details className="valuation-disclosure"><summary>{assets.length} programme{assets.length === 1 ? "" : "s"} without a standalone value</summary>
     <p className="mt-3 text-xs leading-relaxed text-on-surface-variant">These programmes do not contribute to the drug total. Any separate pipeline estimate is shown in the company breakdown above.</p>
-    <div className="mt-3 space-y-3">{assets.map(asset => {
+    <div className="mt-3 space-y-3">{assets.map((asset, index) => {
       const drug = drugs.find(drug => drug.id === asset.provenance?.id);
-      return <div key={asset.name} className="rounded-xl bg-surface-container-low p-3"><p className="text-sm font-medium">{asset.name}</p><p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{asset.provenance?.phase && `${phaseLabel(asset.provenance.phase)} · `}{asset.unvalued_reason ?? "Additional model inputs are needed."}</p>{drug && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-primary">Review inputs</summary><div className="mt-3"><Overrides key={`${drug.id}-${JSON.stringify(drug.overrides)}`} drug={drug} busy={busy} onEdit={onEdit} /></div></details>}</div>;
+      // Two programmes can share a name (different indications), so the model id keys the row.
+      return <div key={asset.provenance?.id ?? `${asset.name}-${index}`} className="rounded-xl bg-surface-container-low p-3"><p className="text-sm font-medium">{asset.name}</p><p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{asset.provenance?.phase && `${phaseLabel(asset.provenance.phase)} · `}{asset.unvalued_reason ?? "Additional model inputs are needed."}</p>{drug && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-primary">Review inputs</summary><div className="mt-3"><Overrides key={`${drug.id}-${JSON.stringify(drug.overrides)}`} drug={drug} busy={busy} onEdit={onEdit} /></div></details>}</div>;
     })}</div>
   </details>;
 }

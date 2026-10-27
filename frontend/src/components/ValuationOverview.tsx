@@ -1,9 +1,29 @@
+import { useEffect, useRef, useState } from "react";
 import type { ValuationResponse } from "../types";
 import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
+
+/**
+ * How much the per-share value moved on the last re-valuation, shown for a moment and then
+ * cleared. A new company starts fresh rather than reporting the jump between companies.
+ */
+function useValueChange(value: number | null, company: string) {
+  const previous = useRef<{ company: string; value: number | null } | null>(null);
+  const [change, setChange] = useState<number | null>(null);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { company, value };
+    if (!before || before.company !== company || before.value == null || value == null || Math.abs(value - before.value) < 0.005) return;
+    setChange(value - before.value);
+    const timer = window.setTimeout(() => setChange(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [value, company]);
+  return change;
+}
 
 /** Keep the modeled estimate separate from the observed market price. */
 export default function ValuationOverview({ result }: { result: ValuationResponse }) {
   const continuing = result.continuing_value?.value ?? 0;
+  const change = useValueChange(result.value_per_share, result.company?.ticker ?? "");
   const coverage = result.coverage;
   const dcf = result.valuation_method === "dcf" && result.dcf?.status === "available" ? result.dcf : null;
   const incomplete = !dcf && coverage?.company_value_allowed === false;
@@ -25,7 +45,9 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
     <div className="valuation-summary">
       <div className="valuation-estimate">
         <p className="valuation-eyebrow">{dcf ? "DCF value per share" : incomplete ? "Company valuation unavailable" : "Modeled value per share"}</p>
-        <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-primary">{formatPrice(result.value_per_share)}</p>
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-3 font-mono text-3xl font-semibold tracking-tight text-primary">{formatPrice(result.value_per_share)}
+          <span aria-live="polite" className="text-sm font-medium">{change != null && <span key={change} className={`valuation-change ${change > 0 ? "text-primary" : "text-error"}`}>{change > 0 ? "+" : "−"}{formatPrice(Math.abs(change))} a share</span>}</span>
+        </p>
         <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{dcf ? "Whole-company cash flows and terminal value, adjusted for net cash or debt." : incomplete ? "The included drugs do not support a whole-company estimate." : result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : "Sum of the parts, after overhead and net cash."}</p>
       </div>
       <div className="valuation-market">
@@ -65,7 +87,7 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-semibold">How the total is built</h3><span className="text-[11px] text-on-surface-variant">Company value (USD)</span></div>
       <dl className="space-y-3">{parts.map(part => <div key={part.label} className="valuation-bridge-row">
         <dt><span className="block text-xs font-medium">{part.label}</span><span className="mt-1 block text-[11px] text-on-surface-variant">{part.note}</span></dt>
-        <dd className="valuation-bridge-bar" aria-hidden="true"><span className={part.amount != null && part.amount < 0 ? "bg-caution" : part.label === "Additional pipeline estimate" ? "bg-secondary" : "bg-primary"} style={{ width: `${Math.abs(part.amount ?? 0) / scale * 100}%` }} /></dd>
+        <dd className="valuation-bridge-bar" aria-hidden="true"><span className={part.amount != null && part.amount < 0 ? "bg-caution" : part.label === "Additional pipeline estimate" ? "bg-secondary" : "bg-primary"} style={{ transform: `scaleX(${Math.abs(part.amount ?? 0) / scale})` }} /></dd>
         <dd className="text-right font-mono text-xs" title={formatUSD(part.amount)}>{part.amount == null ? "—" : `${part.amount > 0 ? "+" : part.amount < 0 ? "−" : ""}${formatCompactUSD(Math.abs(part.amount))}`}</dd>
       </div>)}</dl>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant pt-4"><span className="text-sm font-semibold">Total equity value</span><span className="font-mono text-lg font-semibold" title={formatUSD(result.equity_value)}>{formatCompactUSD(result.equity_value)}</span></div>

@@ -4,6 +4,7 @@ import type { IncomeFlowItem, IncomeFlowPeriod, IncomeFlowResponse } from "../ty
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
 import { ErrorNote } from "./ui";
 import { incomeBridgeRows, verticalIncomeFlowLayout } from "./incomeFlowLayout";
+import { useSegmentIndicator } from "./segmented";
 
 const colors = {
   subtotal: "rgb(var(--color-primary))",
@@ -116,6 +117,7 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
   const available = period?.status === "available" ? period : null;
   const inspect = inspected ?? (available ? available.stages[available.stages.length - 1] : null);
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
+  const viewSwitch = useSegmentIndicator<HTMLDivElement>(view, "underline");
   return <>
     <header className="income-flow-header">
       <div className="income-flow-heading">
@@ -126,7 +128,8 @@ export function IncomeFlowContent({ data }: { data: IncomeFlowResponse }) {
         {data.periods.length > 0 && <label className="income-flow-year">Fiscal year <select value={period?.fiscal_year} onChange={e => { setYear(Number(e.target.value)); setInspected(null); }}>
           {data.periods.map(p => <option key={p.fiscal_year} value={p.fiscal_year}>FY {p.fiscal_year}</option>)}
         </select></label>}
-        <div className="income-flow-switch" role="group" aria-label="Income statement display">
+        <div ref={viewSwitch.group} className="income-flow-switch" role="group" aria-label="Income statement display">
+          <span ref={viewSwitch.indicator} className="seg-indicator seg-underline" aria-hidden="true" />
           {(["flow", "table"] as const).map(v => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v === "flow" ? "Flow" : "Breakdown"}</button>)}
         </div>
       </div>

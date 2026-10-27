@@ -26,9 +26,9 @@ html, body { overflow-x: clip; }
 .income-flow-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--flow-space-4); }
 .income-flow-year { display: flex; align-items: center; gap: var(--flow-space-2); font-size: .75rem; color: rgb(var(--color-on-surface-variant)); }
 .income-flow-year select { min-height: 44px; border: 1px solid rgb(var(--color-outline-variant)); border-radius: 9px; background: rgb(var(--color-surface)); color: rgb(var(--color-on-surface)); padding: var(--flow-space-2); font: inherit; cursor: pointer; }
-.income-flow-switch { display: flex; align-items: center; gap: var(--flow-space-1); }
+.income-flow-switch { position: relative; display: flex; align-items: center; gap: var(--flow-space-1); }
 .income-flow-switch button { min-height: 44px; padding: var(--flow-space-2) var(--flow-space-3); font-size: .75rem; font-weight: 500; color: rgb(var(--color-on-surface-variant)); border-bottom: 2px solid transparent; }
-.income-flow-switch button[aria-pressed="true"] { color: rgb(var(--color-on-surface)); border-bottom-color: rgb(var(--color-primary)); }
+.income-flow-switch button[aria-pressed="true"] { color: rgb(var(--color-on-surface)); }
 .income-flow-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--flow-space-3); margin: 0 var(--flow-space-6); border-top: 1px solid rgb(var(--color-outline-variant) / .6); padding-top: var(--flow-space-4); }
 .income-flow-legend { display: flex; flex-wrap: wrap; gap: var(--flow-space-3) var(--flow-space-5); font-size: .6875rem; color: rgb(var(--color-on-surface-variant)); }
 .income-flow-legend > span { display: inline-flex; align-items: center; gap: var(--flow-space-2); }

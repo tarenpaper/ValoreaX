@@ -8,6 +8,8 @@ import { numberInputError } from "../numberInput";
 import { monthTicks, niceValueAxis } from "../chartAxes";
 import { scaleLinear } from "d3-scale";
 import { drawdownSpan, gapAreas, sessionForDate } from "../components/backtestChart";
+import { useSegmentIndicator } from "../components/segmented";
+import { useMorph } from "../components/motion";
 import { ErrorNote, Panel, Icon } from "../components/ui";
 
 const money = formatPrice;
@@ -111,7 +113,7 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
     setStart(priorDate(366)); setEnd(priorDate(1)); setAmount("10000"); setQuestion(""); setExplain(false);
   }
   return <div className="backtest-page space-y-6">
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="flex flex-wrap items-end justify-between gap-4" data-vt="backtest">
       <div className="min-w-0 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Backtest</h1>
         <p className="max-w-3xl text-sm text-on-surface-variant">What a one-time investment{ticker ? ` in ${ticker}` : ""} would have become, next to the same amount in SPY and XLV.</p>
@@ -202,6 +204,7 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
   const [page, setPage] = useState(0);
   const row = r.curve[selected];
   const [mode, setMode] = useState<"value" | "return_pct">("value");
+  const modeSwitch = useSegmentIndicator<HTMLDivElement>(mode);
   // A card shows its figure on the chart while hovered or focused; a click pins it.
   const [hovered, setHovered] = useState<Highlight | null>(null);
   const [pinned, setPinned] = useState<Highlight | null>(null);
@@ -250,7 +253,10 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-on-surface-variant">{formatNumber(r.trading_sessions)} trading days</p>
         <div className="flex flex-wrap gap-2">
-          {([['value', 'Dollar value'], ['return_pct', 'Return %']] as const).map(([value, name]) => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)} className={`rounded-full px-3 py-2 text-sm ${mode === value ? "bg-primary text-on-primary" : "bg-surface-container"}`}>{name}</button>)}
+          <div ref={modeSwitch.group} className="relative flex rounded-full bg-surface-container p-1" role="group" aria-label="Chart units">
+            <span ref={modeSwitch.indicator} className="seg-indicator seg-pill is-round" aria-hidden="true" />
+            {([['value', 'Dollar value'], ['return_pct', 'Return %']] as const).map(([value, name]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)} className={`relative z-[1] rounded-full px-3 py-1.5 text-sm transition-colors ${mode === value ? "font-medium text-on-surface" : "text-on-surface-variant hover:text-on-surface"}`}>{name}</button>)}
+          </div>
           <button type="button" aria-pressed={measuring} onClick={() => { setMeasuring(value => !value); setRange(null); }} className={`flex items-center gap-1 rounded-full px-3 py-2 text-sm ${measuring ? "bg-ink text-white" : "bg-surface-container"}`}><Icon name="straighten" size="xs" />Measure</button>
         </div>
       </div>
@@ -341,6 +347,9 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
   const showSpan = span && (field === "drawdown" || highlight === "drawdown");
   const spanEnd = span ? span.recovery ?? dates.length - 1 : 0;
   const measured = range && range[0] !== range[1] ? [Math.min(...range), Math.max(...range)] : null;
+  // Each line's screen positions glide to the new units when the field changes.
+  const morph = useMorph(series.map((s, i) => ({ key: String(i), value: s.values.map(p => y(p[field])) })), field);
+  const py = series.map((_, i) => morph.values.get(String(i))!);
   return <>
     <div className="mb-3 flex flex-wrap gap-5 text-sm">{series.map((s, i) => <span key={i} className={s.color}>{i === 0 ? "━━" : i === 1 ? "┄┄" : "····"} {s.name}</span>)}</div>
     <svg viewBox={`0 0 1000 ${bottom + 40}`} role="img" aria-label={`${field === "drawdown" ? "Drawdown" : field === "value" ? "Investment value" : "Cumulative return"}: ${series.map(s => s.name).join(', ')}`}
@@ -361,6 +370,8 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
       }}
       onPointerUp={() => { anchor.current = null; }}
       onPointerLeave={() => setHover(null)} onClick={() => { if (!measuring && hover != null) onSelect(hover); }}>
+      {/* Annotations hold still at their new places, so they step aside while the lines move. */}
+      <g className={`backtest-overlays ${morph.morphing ? "is-morphing" : ""}`}>
       {showSpan && <g className="backtest-span text-error">
         <rect x={x(span.peak)} y={top} width={Math.max(2, x(spanEnd) - x(span.peak))} height={bottom - top} fill="currentColor" opacity={field === "drawdown" && highlight !== "drawdown" ? .06 : .12} />
         <line x1={x(span.trough)} x2={x(span.trough)} y1={top} y2={bottom} stroke="currentColor" strokeDasharray="3 4" opacity=".6" />
@@ -368,8 +379,10 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
           {pct(span.depth)} · {span.recovery === null ? "not recovered by the end" : `recovered in ${formatNumber(span.recovery - span.peak)} sessions`}
         </text>
       </g>}
-      {ticks.map(v => { return <g key={v}><line x1={left} x2="970" y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".12"/><text x={left - 10} y={y(v)+4} textAnchor="end" fill="currentColor" fontSize="12">{format(v)}</text></g>; })}
+      </g>
+      <g key={field} className="backtest-axis">{ticks.map(v => { return <g key={v}><line x1={left} x2="970" y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".12"/><text x={left - 10} y={y(v)+4} textAnchor="end" fill="currentColor" fontSize="12">{format(v)}</text></g>; })}</g>
       {y.domain()[0] <= 0 && <line x1={left} x2="970" y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".3" />}
+      <g className={`backtest-overlays ${morph.morphing ? "is-morphing" : ""}`}>
       {benchmark > 0 && <g className="backtest-gap" aria-hidden="true">{gapAreas(series[0].values.map(p => p[field]), series[benchmark].values.map(p => p[field]), x, y).map((area, i) =>
         <path key={i} d={area.d} className={area.ahead ? "text-primary" : "text-error"} fill="currentColor" opacity=".18" />)}</g>}
       {measured && <g className="text-primary">
@@ -379,7 +392,8 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
           {(() => { const v = series[0].values; const change = v[measured[1]].value / v[measured[0]].value - 1; return `${change > 0 ? "+" : ""}${pct(change)} · ${formatNumber(measured[1] - measured[0])} sessions`; })()}
         </text>
       </g>}
-      {series.map((s, i) => <g key={i} className={s.color} opacity={benchmark > 0 && i !== 0 && i !== benchmark ? .3 : 1}><path d={s.values.map((p, j) => `${j ? 'L' : 'M'}${x(j)},${y(p[field])}`).join(' ')} stroke="currentColor" fill="none" strokeWidth="2.5" strokeDasharray={i === 1 ? "8 5" : i === 2 ? "2 4" : undefined}/><circle cx={x(index)} cy={y(s.values[index][field])} r="4" fill="currentColor"/></g>)}
+      </g>
+      {series.map((s, i) => <g key={i} className={s.color} opacity={benchmark > 0 && i !== 0 && i !== benchmark ? .3 : 1}><path d={py[i].map((v, j) => `${j ? 'L' : 'M'}${x(j)},${v}`).join(' ')} stroke="currentColor" fill="none" strokeWidth="2.5" strokeDasharray={i === 1 ? "8 5" : i === 2 ? "2 4" : undefined}/><circle cx={x(index)} cy={py[i][index]} r="4" fill="currentColor"/></g>)}
       <line x1={x(index)} x2={x(index)} y1={top} y2={bottom} stroke="currentColor" opacity=".4"/>
       {markers.map(m => <g key={m.number} role="button" tabIndex={0} className={`backtest-marker ${m.sourced ? "text-primary" : "text-error"}`}
         aria-label={`Plutus marker ${m.number}, ${dates[m.index]}${m.sourced ? "" : ", unverified"}: ${m.text}`}

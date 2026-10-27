@@ -2,6 +2,7 @@ import { useState } from "react";
 import { arc, pie, type PieArcDatum } from "d3-shape";
 import type { ValuedAsset } from "../types";
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
+import { useMorph } from "./motion";
 
 const MAX_SLICES = 6;
 const RADIUS = 76;
@@ -47,6 +48,14 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const selected = slices.find(slice => slice.key === selectedKey) ?? null;
   const active = slices.find(slice => slice.key === (hoveredKey ?? selectedKey)) ?? null;
+  // When the model is re-valued, each slice glides from its old angles to its new ones; a new
+  // slice grows out of its own start angle.
+  const pies = positiveTotal > 0 ? layoutSlices(slices) : [];
+  const angles = useMorph(
+    pies.map(datum => ({ key: datum.data.key, value: [datum.startAngle, datum.endAngle] })),
+    pies.map(datum => `${datum.data.key}:${datum.startAngle.toFixed(4)}:${datum.endAngle.toFixed(4)}`).join("|"),
+    ([start]) => [start, start],
+  );
 
   return <div className="valuation-drug-chart">
     <h4 className="text-sm font-semibold">Drug value mix <span className="font-normal text-on-surface-variant">· share of positive risk-adjusted value</span></h4>
@@ -56,10 +65,12 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
           <svg className="valuation-donut" viewBox="0 0 220 220" aria-hidden="true">
             <circle cx="110" cy="110" r={RADIUS} fill="none" stroke="rgb(var(--color-surface-container))" strokeWidth={RING} />
             <g transform="translate(110 110)">
-              {layoutSlices(slices).map(datum => {
+              {pies.map(datum => {
                 const slice = datum.data;
+                const [startAngle, endAngle] = angles.values.get(slice.key) ?? [datum.startAngle, datum.endAngle];
+                const shown = { ...datum, startAngle, endAngle };
                 return <path key={slice.key} className={`valuation-donut-slice valuation-slice-${datum.index + 1}${active && active.key !== slice.key ? " is-muted" : ""}`}
-                  d={(active?.key === slice.key ? activeArc : restingArc)(datum) ?? undefined}
+                  d={(active?.key === slice.key ? activeArc : restingArc)(shown) ?? undefined}
                   onMouseEnter={() => setHoveredKey(slice.key)} onMouseLeave={() => setHoveredKey(null)}
                   onClick={() => setSelectedKey(selectedKey === slice.key ? null : slice.key)}>
                   <title>{`${slice.label}: ${formatCompactUSD(slice.value)} (${formatPct(slice.value / positiveTotal, 1)})`}</title>

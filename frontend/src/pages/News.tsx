@@ -92,7 +92,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
     <div className="min-w-0 space-y-5">
       {view && view.summary.total > 0 && <NewsSummary view={view} />}
       <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section className="relative min-h-0 min-w-0">
+        <section className="relative min-h-0 min-w-0" data-vt="news">
           <TerminalPanel
             className="h-[720px] lg:absolute lg:inset-0 lg:h-full"
             // `relative` keeps visually hidden link text inside the scroll area, not the page.

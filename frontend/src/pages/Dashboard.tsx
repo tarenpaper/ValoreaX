@@ -91,7 +91,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
       <div className="min-w-0 xl:col-span-7"><ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} /></div>
       <div className="min-w-0 space-y-6 xl:col-span-5">
         <ResearchPanel key={`clinical-${ticker}-${clinicalRevision}`} ticker={ticker} scope="clinical" />
-        <CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[440px]" />
+        <div data-vt="catalysts"><CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[440px]" /></div>
       </div>
     </div>
   </div>;

@@ -19,7 +19,7 @@ function loadModule(path, imports = {}) {
 const layout = loadModule('../src/components/incomeFlowLayout.ts');
 const components = loadModule('../src/components/IncomeFlowPanel.tsx', {
   '../format': loadModule('../src/format.ts'), './ui': loadModule('../src/components/ui.tsx'),
-  './incomeFlowLayout': layout, '../api/client': { api: {} },
+  './incomeFlowLayout': layout, '../api/client': { api: {} }, './segmented': loadModule('../src/components/segmented.tsx'),
 });
 const item = (id, label, value) => ({ id, label, value, basis: 'reported', detail: 'Annual SEC filing.',
   evidence: [{ concept: id, source: 'sec_edgar', accession_number: 'test-2025', period_end: '2025-12-31' }] });
