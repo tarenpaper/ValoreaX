@@ -37,19 +37,7 @@ html, body { overflow-x: clip; }
 .income-flow-margin strong { color: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; font-size: .875rem; font-weight: 500; }
 .income-flow-chart { padding: var(--flow-space-4) var(--flow-space-2) 0; }
 .income-flow-scroll { overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: rgb(var(--color-outline)) transparent; }
-.income-flow-ribbon { transition: fill-opacity 140ms ease; }
-.income-flow-label { fill: rgb(var(--color-on-surface-variant)); font-size: 11px; font-family: var(--font-income-body); }
-.income-flow-label-main { fill: rgb(var(--color-on-surface)); font-size: 12px; font-weight: 500; }
-.income-flow-total, .income-flow-amount { fill: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; }
-.income-flow-total { font-size: 20px; font-weight: 500; }
-.income-flow-amount { font-size: 12px; font-weight: 400; }
-.income-flow-node, .income-flow-bridge-node { cursor: pointer; }
-.income-flow-node-hit { fill: transparent; stroke: transparent; stroke-width: 1; pointer-events: all; }
-.income-flow-node:focus { outline: none; }
-.income-flow-node:focus-visible .income-flow-node-hit { stroke: rgb(var(--color-primary)); stroke-width: 2; }
-.income-flow-bridge-node:focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: -2px; }
-.income-flow-node:active .income-flow-node-hit { fill: rgb(var(--color-primary) / .04); }
-.income-flow-inspector { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--flow-space-6); row-gap: var(--flow-space-2); margin: 0 var(--flow-space-6); padding: var(--flow-space-3) 0; min-height: 56px; border-top: 1px solid rgb(var(--color-outline-variant) / .6); }
+.income-flow-inspector { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--flow-space-6); row-gap: var(--flow-space-2); margin: 0 var(--flow-space-6); padding: var(--flow-space-3) 0; min-height: 96px; border-top: 1px solid rgb(var(--color-outline-variant) / .6); }
 .income-flow-inspector-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--flow-space-3); font-size: .75rem; }
 .income-flow-inspector-value > span { font-weight: 600; }
 .income-flow-inspector-value strong { font-family: var(--font-income-numbers); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -60,7 +48,6 @@ html, body { overflow-x: clip; }
 .income-flow-notes summary { cursor: pointer; min-height: 36px; padding: var(--flow-space-2) 0; color: rgb(var(--color-on-surface)); text-align: right; }
 .income-flow-notes-body { padding-top: var(--flow-space-2); overflow-wrap: anywhere; }
 .income-flow-notes-body p + p { margin-top: var(--flow-space-2); }
-.income-flow-notice { margin: 0 var(--flow-space-4) var(--flow-space-3); font-size: .75rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
 .income-flow-empty { padding: var(--flow-space-6); font-size: .875rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
 .income-flow-empty h2 { margin-bottom: var(--flow-space-4); color: rgb(var(--color-on-surface)); }
 .income-flow-retry { min-height: 44px; margin-top: var(--flow-space-3); padding: 0 var(--flow-space-3); border: 1px solid rgb(var(--color-outline-variant)); border-radius: 9px; color: rgb(var(--color-on-surface)); font-size: .75rem; }
@@ -84,9 +71,6 @@ html, body { overflow-x: clip; }
   .income-flow-heading h2 { font-size: 1rem; }
   .income-flow-skeleton { gap: var(--flow-space-2); padding: var(--flow-space-5); min-height: 260px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .income-flow-ribbon { transition: none; }
-}
 /* Preview helpers exercise interaction states without changing production behavior. */
 .income-flow-preview-hover .income-flow-switch button:first-child { background: rgb(var(--color-surface-container-low)); }
 .income-flow-preview-focus .income-flow-switch button:first-child { outline: 2px solid rgb(var(--color-primary)); outline-offset: 3px; }
@@ -97,16 +81,37 @@ html, body { overflow-x: clip; }
 .income-flow-preview-shell { max-width: 1320px; margin-inline: auto; padding: var(--flow-space-6); }
 @media (max-width: 640px) { .income-flow-preview-shell { padding: var(--flow-space-4); } }
 
-/* A fine edge keeps subpixel income flows visible without widening their data bands. */
-.income-flow-ribbon[data-role="income"] { stroke: rgb(var(--color-secondary)); stroke-width: .5; stroke-opacity: .65; }
+/* Waterfall: one row per statement line. Hover only tints a row; the selected line stays tinted
+   and stays in the details box until another is chosen. */
+.income-waterfall { list-style: none; margin: 0; padding: var(--flow-space-2) var(--flow-space-4) var(--flow-space-3); }
+.income-waterfall-row.is-subtotal:not(:first-child) { border-top: 1px solid rgb(var(--color-outline-variant) / .6); }
+.income-waterfall-row button { display: grid; grid-template-columns: minmax(7.5rem, 14rem) minmax(0, 1fr) 6.5rem; align-items: stretch; column-gap: var(--flow-space-4); width: 100%; min-height: 40px; padding: 0 var(--flow-space-3); border-radius: 10px; text-align: left; cursor: pointer; }
+.income-waterfall-row button > :not(.income-waterfall-track) { align-self: center; padding-block: var(--flow-space-2); }
+@media (hover: hover) { .income-waterfall-row button:hover { background: rgb(var(--color-surface-container)); } }
+.income-waterfall-row button[aria-pressed="true"], .income-waterfall-row button[aria-pressed="true"]:hover { background: rgb(var(--color-primary) / .1); box-shadow: inset 0 0 0 1px rgb(var(--color-primary) / .45); }
+.income-waterfall-row button:focus-visible { outline: 2px solid rgb(var(--color-primary)); outline-offset: -2px; }
+.income-waterfall-label { min-width: 0; font-size: .8125rem; line-height: 1.35; color: rgb(var(--color-on-surface-variant)); }
+.is-subtotal .income-waterfall-label { font-weight: 600; color: rgb(var(--color-on-surface)); }
+:is(.is-cost, .is-income) .income-waterfall-label { padding-left: var(--flow-space-3); }
+.income-waterfall-amount { text-align: right; font-family: var(--font-income-numbers); font-size: .8125rem; font-variant-numeric: tabular-nums; color: rgb(var(--color-on-surface)); }
+.is-subtotal .income-waterfall-amount { font-weight: 600; }
+.income-waterfall-track { position: relative; min-height: 40px; }
+.income-waterfall-bar { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 3px; background: rgb(var(--color-outline)); }
+.is-subtotal .income-waterfall-bar { height: 12px; background: rgb(var(--color-primary)); }
+.is-income .income-waterfall-bar { background: rgb(var(--color-secondary)); }
+.income-waterfall-bar.is-loss { background: rgb(var(--color-error)); }
+/* Dashed connectors carry each running total down into the next line. */
+.income-waterfall-carry { position: absolute; width: 0; border-left: 1px dashed rgb(var(--color-outline)); }
+.income-waterfall-carry.is-in { top: -1px; bottom: 50%; }
+.income-waterfall-carry.is-out { top: 50%; bottom: -1px; }
+.income-waterfall-zero { position: absolute; top: -1px; bottom: -1px; width: 0; border-left: 1px solid rgb(var(--color-on-surface-variant) / .55); }
+/* Narrow cards: label and amount share a line, the bar runs full width beneath them. */
+@container (max-width: 560px) {
+  .income-waterfall { padding-inline: var(--flow-space-2); }
+  .income-waterfall-row button { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label amount" "track track"; padding-bottom: var(--flow-space-2); }
+  .income-waterfall-label { grid-area: label; }
+  .income-waterfall-amount { grid-area: amount; }
+  .income-waterfall-track { grid-area: track; min-height: 14px; }
+  .income-waterfall-carry { display: none; }
+}
 
-/* Vertical ledger flow: one row per statement line, text column beside a flow column. */
-.income-flow-ledger { display: block; width: 100%; height: auto; overflow: visible; }
-/* The ledger's text column lines up with the header and footer copy. */
-.income-flow-chart-ledger { padding-inline: var(--flow-space-6); }
-@container (max-width: 640px) { .income-flow-chart-ledger { padding-inline: var(--flow-space-5); } }
-.income-flow-baseline { stroke: rgb(var(--color-outline-variant)); stroke-width: 1; }
-.income-flow-rule { stroke: rgb(var(--color-outline-variant) / .7); stroke-width: 1; }
-.income-flow-value-main { fill: rgb(var(--color-on-surface)); font-family: var(--font-income-numbers); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 500; }
-.income-flow-ledger .income-flow-node[data-active="true"] .income-flow-node-hit,
-.income-flow-preview-hover .income-flow-ledger .income-flow-node:first-of-type .income-flow-node-hit { fill: rgb(var(--color-primary) / .05); }
