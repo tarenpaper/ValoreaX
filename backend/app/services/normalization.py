@@ -45,15 +45,23 @@ CONCEPT_MAP: dict[str, list[tuple[str, str]]] = {
         ("us-gaap", "DepreciationAndAmortization"),
     ],
     "income_tax_expense": [("us-gaap", "IncomeTaxExpenseBenefit")],
+    # Debt tags differ in what they include, so total debt is built from their definitions
+    # (see the derivation below). Noncurrent only: Charles River and Cigna tag their notes as
+    # LongTermDebtAndCapitalLeaseObligations, which also carries finance leases.
     "debt_noncurrent": [
         ("us-gaap", "LongTermDebtNoncurrent"),
-        ("us-gaap", "LongTermDebt"),
+        ("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
     ],
+    # LongTermDebt includes current maturities by definition (Thermo Fisher's $39.2B does).
+    "debt_long_term_total": [("us-gaap", "LongTermDebt")],
+    # Current maturities only, then DebtCurrent, which may also hold short-term borrowings.
     "debt_current": [
         ("us-gaap", "LongTermDebtCurrent"),
+        ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),
         ("us-gaap", "DebtCurrent"),
-        ("us-gaap", "ShortTermBorrowings"),
     ],
+    # Borrowings that are not maturities of long-term debt.
+    "short_term_borrowings": [("us-gaap", "ShortTermBorrowings")],
     "shares_outstanding": [
         ("dei", "EntityCommonStockSharesOutstanding"),
         ("us-gaap", "CommonStockSharesOutstanding"),
@@ -139,7 +147,7 @@ _FLOW_CONCEPTS = {
     "net_income_common", "premiums", "medical_costs",
 }
 # Bump when normalized concepts change so unchanged SEC payloads are re-normalized.
-NORMALIZATION_VERSION = 7
+NORMALIZATION_VERSION = 8
 # Must match `FinancialMetric.xbrl_concept` (tests/test_normalization.py asserts this).
 XBRL_CONCEPT_MAX_LENGTH = 128
 
@@ -347,6 +355,42 @@ def _pick_concept(rows: list[dict], norm_concept: str, candidates: list[tuple[st
     return merged[latest_year].get("taxonomy"), merged[latest_year].get("concept"), merged
 
 
+_MATURITIES_ONLY = {"LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"}
+
+
+def _debt_parts(noncurrent, long_term_total, current, short_term):
+    """(rows to sum, note, confidence) for one year's total debt; no rows when none is tagged.
+
+    Each tag is added only where its definition does not already cover the others:
+    noncurrent debt takes its current maturities; LongTermDebt already includes them; and
+    short-term borrowings are separate from maturities but may sit inside DebtCurrent.
+    """
+    maturities_only = current is not None and current["concept"] in _MATURITIES_ONLY
+    if noncurrent is not None:
+        parts = [noncurrent, *([current] if current else []),
+                 *([short_term] if short_term and (current is None or maturities_only) else [])]
+        note = "Sum of " + " + ".join(row["concept"] for row in parts) + "."
+        confidence = 1.0
+        if current is None:
+            confidence = 0.8
+            note += " Current portion not found; total debt may be understated."
+    elif long_term_total is not None:
+        parts = [long_term_total, *([short_term] if short_term else [])]
+        note = ("Sum of " + " + ".join(row["concept"] for row in parts) + ". LongTermDebt includes "
+                "current maturities, so the current portion is not added again.")
+        confidence = 0.9
+    elif current is not None or short_term is not None:
+        parts = [row for row in (current, short_term if (current is None or maturities_only) else None) if row]
+        note = ("Only current borrowings are tagged (" + " + ".join(row["concept"] for row in parts) +
+                "); no long-term debt tag was found, so total debt may be understated.")
+        confidence = 0.5
+    else:
+        return [], None, 0.0
+    if noncurrent is not None and noncurrent["concept"] == "LongTermDebtAndCapitalLeaseObligations":
+        note += " Includes finance lease obligations."
+    return parts, note, confidence
+
+
 def _debt_free_years(rows: list[dict], liabilities_by_year: dict[int, dict]) -> dict[int, dict]:
     """{year: total-liabilities row} for years whose 10-Ks tag no positive borrowing or interest."""
     disqualified = set()
@@ -528,7 +572,7 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
     # Determine which fiscal years we have data for, keep the most recent N.
     # Helper-only concepts (GP/OpEx/Costs) don't drive year selection on their own.
     year_driving = ("revenue", "cash", "shares_outstanding", "debt_noncurrent",
-                    "debt_current", "depreciation_amortization")
+                    "debt_long_term_total", "debt_current", "depreciation_amortization")
     candidate_years = {fy for c in year_driving for fy in resolved.get(c, {})}
     candidate_years |= set(oi_by_year)
     all_years = sorted(candidate_years, reverse=True)[:max_years]
@@ -592,26 +636,17 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
         else:
             metrics.append(_missing_metric("operating_income", fy, source))
 
-        # --- Derived: total debt = noncurrent + current portion ---
-        nc = resolved.get("debt_noncurrent", {}).get(fy)
-        cur = resolved.get("debt_current", {}).get(fy)
+        # --- Derived: total debt, assembled from what each tag includes ---
+        parts, note, confidence = _debt_parts(
+            resolved.get("debt_noncurrent", {}).get(fy), resolved.get("debt_long_term_total", {}).get(fy),
+            resolved.get("debt_current", {}).get(fy), resolved.get("short_term_borrowings", {}).get(fy))
         total_debt = None
-        note = None
         status = MetricStatus.DERIVED
-        confidence = 1.0
-        if nc is not None or cur is not None:
-            total_debt = (nc["val"] if nc else 0.0) + (cur["val"] if cur else 0.0)
-            parts = []
-            if nc:
-                parts.append(f"{nc['concept']}")
-            if cur:
-                parts.append(f"{cur['concept']}")
-            note = "Sum of " + " + ".join(parts) + "."
-            if cur is None:
-                confidence = 0.8
-                note += " Current portion not found; total debt may be understated."
-            accn = (nc or cur).get("accn")
-            form = (nc or cur).get("form")
+        if parts:
+            total_debt = sum(row["val"] for row in parts)
+            accn, form = parts[0].get("accn"), parts[0].get("form")
+            if confidence < 0.8:
+                warnings.append(f"FY{fy}: only current borrowings are tagged; total debt may be understated.")
         elif fy in debt_free:
             total_debt = 0.0
             confidence = 0.9
@@ -625,15 +660,14 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
             note = "No debt concepts reported (treated as ~0 for net-debt calc)."
             accn = None
             form = None
-        evidence_row = nc or cur or debt_free.get(fy)
+        evidence_row = parts[0] if parts else debt_free.get(fy)
         metrics.append(
             NormalizedMetric(
                 concept="total_debt", value=total_debt, unit="USD",
                 fiscal_year=fy, fiscal_period="FY", period_start=None,
                 period_end=_parse_date(evidence_row.get("end")) if evidence_row else None,
-                xbrl_concept=("+".join(p for p in (
-                    used_concept.get("debt_noncurrent"), used_concept.get("debt_current")) if p)
-                    if (nc or cur) else DEBT_FREE_CONCEPT if fy in debt_free else None),
+                xbrl_concept=("+".join(row["concept"] for row in parts) if parts
+                              else DEBT_FREE_CONCEPT if fy in debt_free else None),
                 taxonomy="derived", form=form, accession_number=accn,
                 source="derived", status=status, confidence=confidence, quality_note=note,
             )

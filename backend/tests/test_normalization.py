@@ -394,3 +394,38 @@ def test_any_borrowing_interest_or_untagged_balance_sheet_leaves_debt_missing(ex
         del payload["facts"]["us-gaap"]["Liabilities"]
     debt = _by_concept(normalize_company_facts(payload, source="sec_edgar"), "total_debt", 2025)
     assert debt.value is None and debt.status == MetricStatus.MISSING
+
+
+def _debt(**tags):
+    concepts = {"Revenues": [_flow(100e9, 2025, 2025, "a")]}
+    concepts.update({name: [_instant(value, 2025, 2025, "a")] for name, value in tags.items()})
+    return _by_concept(normalize_company_facts(_payload("DEBTOR", concepts), source="sec_edgar"), "total_debt", 2025)
+
+
+def test_lease_inclusive_noncurrent_debt_is_read_with_its_current_maturities():
+    # Charles River: notes under LongTermDebtAndCapitalLeaseObligations, a sliver current.
+    debt = _debt(LongTermDebtAndCapitalLeaseObligations=2136e6, LongTermDebtCurrent=0.2e6)
+    assert debt.value == pytest.approx(2136.2e6) and debt.confidence == 1.0
+    assert debt.xbrl_concept == "LongTermDebtAndCapitalLeaseObligations+LongTermDebtCurrent"
+    assert "finance lease" in debt.quality_note
+
+
+def test_long_term_debt_already_includes_current_maturities():
+    # Thermo Fisher tags LongTermDebt as the total; its DebtCurrent is inside it.
+    debt = _debt(LongTermDebt=39.17e9, DebtCurrent=3.53e9)
+    assert debt.value == pytest.approx(39.17e9) and "not added again" in debt.quality_note
+    assert _debt(LongTermDebt=3.05e9, ShortTermBorrowings=0.3e9).value == pytest.approx(3.35e9)
+
+
+def test_noncurrent_tag_wins_over_the_total_and_short_term_borrowings_add_to_maturities_only():
+    elevance = _debt(LongTermDebtNoncurrent=30.8e9, LongTermDebt=31.9e9, LongTermDebtCurrent=1.1e9,
+                     ShortTermBorrowings=0.15e9)
+    assert elevance.value == pytest.approx(32.05e9)
+    # DebtCurrent may already hold short-term borrowings, so they are not added to it.
+    assert _debt(LongTermDebtNoncurrent=72e9, DebtCurrent=6e9, ShortTermBorrowings=1e9).value == pytest.approx(78e9)
+
+
+def test_current_borrowings_alone_are_kept_but_flagged_as_likely_understated():
+    debt = _debt(LongTermDebtCurrent=0.2e6)
+    assert debt.value == pytest.approx(0.2e6) and debt.confidence == 0.5
+    assert "may be understated" in debt.quality_note
