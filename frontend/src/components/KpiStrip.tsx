@@ -97,7 +97,7 @@ export default function KpiStrip({ snapshot, valuation, signal, onOpen }: {
   const news = snapshot?.news?.summary;
   const newsTone = !news ? null : news.total === 0 ? "No news"
     : news.bullish > news.bearish * 1.5 ? "Positive" : news.bearish > news.bullish * 1.5 ? "Negative" : "Mixed";
-  const multiple = valuation ? (valuation.valuation_method === "dcf" ? valuation.price_to_value : valuation.price_to_sotp) : null;
+  const multiple = valuation ? (valuation.valuation_method === "dcf" || valuation.valuation_method === "residual_income" ? valuation.price_to_value : valuation.price_to_sotp) : null;
   // A sum of the parts carries no terminal value, so price sits above it almost everywhere; the
   // signal judges the multiple against the stock's usual one (or its peers'), and so does this card.
   const used = signal?.inputs_used;

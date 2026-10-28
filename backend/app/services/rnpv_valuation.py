@@ -24,6 +24,7 @@ from app.services.dcf import supplement_interest, value_dcf
 from app.services.derivations import annual_metrics_by_year, latest_annual_metrics
 from app.services.drug_assets import CONTINUING_VALUE_ELIGIBLE, ESTABLISHED_YEARS
 from app.services.product_revenue import non_drug_reason
+from app.services.residual_income import value_residual_income
 from app.services.rnpv import Asset, Economics, aggregate, project_asset, sensitivity
 from app.services.rnpv_benchmarks import (
     CONTINUING_VALUE_HAIRCUT,
@@ -37,7 +38,7 @@ from app.services.rnpv_benchmarks import (
     YEARS_TO_PEAK,
     development_cost_for,
 )
-from app.services.subgroup import DCF, classify
+from app.services.subgroup import DCF, RESIDUAL_INCOME, classify
 from app.services.valuation_coverage import assess_coverage, gap_fill_value
 
 
@@ -263,12 +264,13 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
 
 SOTP_CACHE_TTL = 3600
 SOTP_CACHE_NS = "sotp_valuation"
-SOTP_MODEL_VERSION = 6
+SOTP_MODEL_VERSION = 7
 
 
 def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
                     include_sensitivity, include_continuing_value, history, raw_id,
-                    dcf_growth_rate, dcf_terminal_growth_rate, subgroup=None) -> str:
+                    dcf_growth_rate, dcf_terminal_growth_rate, subgroup=None,
+                    cost_of_equity=None) -> str:
     """Hash of every input that changes the projection, fits in cache_entries.key."""
     payload = {
         "model_version": SOTP_MODEL_VERSION,
@@ -284,6 +286,7 @@ def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
         "sensitivity": include_sensitivity,
         "continuing": include_continuing_value,
         "subgroup": subgroup,
+        "cost_of_equity": None if cost_of_equity is None else round(cost_of_equity, 6),
         "assets": [
             [row.id, bool(row.included), row.name, row.kind, row.xbrl_member,
              row.phase, row.modality, row.extracted or "", row.overrides or ""]
@@ -306,11 +309,14 @@ def value_company(session, company, discount_rate: float | None = None,
 
     Drug developers get the sum-of-the-parts rNPV, falling back to a whole-company DCF when
     the drugs cannot support a value. Medtech, tools and services get the DCF as their
-    headline; drug rNPV is never substituted for it. `subgroup` overrides the classifier.
+    headline, and managed care gets residual income; drug rNPV is never substituted for
+    either. `subgroup` overrides the classifier.
     """
     start_year = start_year or date.today().year
     metrics = latest_annual_metrics(session, company.id)
-    history = annual_metrics_by_year(session, company.id, latest_n=3)
+    # Four years: residual income needs an opening balance for each of three returns on
+    # equity. The DCF reads only the latest three.
+    history = annual_metrics_by_year(session, company.id, latest_n=4)
     raw_id = session.execute(select(Filing.raw_response_id).where(
         Filing.company_id == company.id, Filing.raw_response_id.is_not(None)
     ).order_by(Filing.fiscal_year.desc(), Filing.id.desc()).limit(1)).scalar_one_or_none()
@@ -321,10 +327,12 @@ def value_company(session, company, discount_rate: float | None = None,
     wacc = company_wacc(session, company, metrics, quote)
     rate_mode = "automatic" if discount_rate is None else "manual"
     discount_rate = wacc["rate"] if discount_rate is None else discount_rate
+    # Residual income discounts at the cost of equity, not WACC. A manual rate is taken as it.
+    cost_of_equity = wacc["cost_of_equity"] if rate_mode == "automatic" else discount_rate
     key = _sotp_cache_key(
         company, metrics, quote, discount_rate, start_year, horizon,
         include_sensitivity, include_continuing_value, history, raw_id,
-        dcf_growth_rate, dcf_terminal_growth_rate, subgroup,
+        dcf_growth_rate, dcf_terminal_growth_rate, subgroup, cost_of_equity,
     )
 
     def compute() -> dict:
@@ -334,6 +342,7 @@ def value_company(session, company, discount_rate: float | None = None,
 
         classification = classify(company, metrics, company.drug_assets, subgroup)
         dcf_primary = classification["method"] == DCF
+        residual_primary = classification["method"] == RESIDUAL_INCOME
         built = [build_asset(row, start_year) for row in rows]
         assets = [asset for asset, _ in built]
         economics, economics_detail = company_economics(metrics)
@@ -382,15 +391,31 @@ def value_company(session, company, discount_rate: float | None = None,
             entry["provenance"] = built[position][1]
 
         dcf = None
-        if dcf_primary or outcome.value_per_share is None:
+        if dcf_primary or (not residual_primary and outcome.value_per_share is None):
             dcf = value_dcf(supplement_interest(session, history, raw_id, company.id), discount_rate,
                             growth_rate=dcf_growth_rate, terminal_growth_rate=dcf_terminal_growth_rate,
                             include_sensitivity=include_sensitivity, industry=company.industry)
         using_dcf = dcf is not None and dcf["status"] == "available"
-        if dcf_primary and not using_dcf:
+        residual = (value_residual_income(history, cost_of_equity, growth_rate=dcf_terminal_growth_rate,
+                                          include_sensitivity=include_sensitivity,
+                                          cost_of_equity_basis="capm" if rate_mode == "automatic" else "override")
+                    if residual_primary else None)
+        using_residual = residual is not None and residual["status"] == "available"
+        # The headline is a whole-company model rather than the sum of the drugs.
+        whole_company = using_dcf or using_residual
+        if (dcf_primary and not using_dcf) or (residual_primary and not using_residual):
             outcome.equity_value = outcome.value_per_share = None
-        valuation_method = "dcf" if using_dcf else "drug_rnpv" if outcome.equity_value is not None else "unavailable"
-        if using_dcf:
+        valuation_method = ("dcf" if using_dcf else "residual_income" if using_residual
+                            else "drug_rnpv" if outcome.equity_value is not None else "unavailable")
+        if using_residual:
+            outcome.equity_value, outcome.value_per_share = residual["equity_value"], residual["value_per_share"]
+            shares = residual["shares_outstanding"]
+            outcome.note = (f"{classification['label']} is valued on residual income: book equity plus "
+                            f"earnings above the cost of equity. Drug values are not added.")
+        elif residual_primary:
+            outcome.note = (f"{classification['label']} is valued on residual income, which is unavailable: "
+                            f"{residual['reason']} Neither drug rNPV nor a cash-flow DCF is used in its place.")
+        elif using_dcf:
             outcome.equity_value, outcome.value_per_share = dcf["equity_value"], dcf["value_per_share"]
             net_cash, shares = dcf["net_cash"], dcf["shares_outstanding"]
             outcome.note = (f"{classification['label']} is valued as a whole company on free cash flow; drug values are not added."
@@ -408,7 +433,7 @@ def value_company(session, company, discount_rate: float | None = None,
                          and math.isfinite(outcome.value_per_share) and outcome.value_per_share > 0 else None)
 
         grid = None
-        if include_sensitivity and outcome.equity_value is not None and not using_dcf:
+        if include_sensitivity and outcome.equity_value is not None and not whole_company:
             def scenario_continuing_value(scaled, scenario_results, rate):
                 # Use the scenario's marketed revenue to derive its analog, then re-project
                 # development costs and the abandonment floor at the scenario's discount rate.
@@ -433,23 +458,26 @@ def value_company(session, company, discount_rate: float | None = None,
 
         return {
             "company": {"id": company.id, "ticker": company.ticker, "name": company.name},
+            # The rate the headline was discounted at, so the rate control edits the right one.
+            "discount_rate": cost_of_equity if residual_primary else discount_rate,
             "valuation_method": valuation_method, "classification": classification, "dcf": dcf,
-            "discount_rate": discount_rate, "start_year": start_year, "horizon_years": horizon,
+            "residual_income": residual,
+            "start_year": start_year, "horizon_years": horizon,
             "assets": outcome.assets, "unvalued": outcome.unvalued, "excluded": excluded,
             "asset_value": outcome.asset_value, "continuing_value": continuing,
-            "comparables_value": gap if gap and not using_dcf else None,
-            "overhead_present_value": (outcome.overhead_present_value if overhead is not None and not using_dcf else None),
-            "overhead_per_year": overhead if not using_dcf else None, "net_cash": net_cash, "equity_value": outcome.equity_value,
+            "comparables_value": gap if gap and not whole_company else None,
+            "overhead_present_value": (outcome.overhead_present_value if overhead is not None and not whole_company else None),
+            "overhead_per_year": overhead if not whole_company else None, "net_cash": net_cash, "equity_value": outcome.equity_value,
             "value_per_share": outcome.value_per_share, "shares_outstanding": shares,
             "current_price": current_price,
             "price_as_of": quote.date.isoformat() if quote else None,
             "price_source": quote.source if quote else None,
-            "price_to_sotp": price_to_sotp if not using_dcf else None,
+            "price_to_sotp": price_to_sotp if not whole_company else None,
             "price_to_value": price_to_sotp,
             "coverage": coverage,
             "note": outcome.note, "economics": {**economics_detail, **economics.__dict__},
             "sensitivity": grid,
-            "method": dcf["method"] if using_dcf else ("Each drug is valued on its own: sales ramp to peak, hold, then erode when "
+            "method": dcf["method"] if using_dcf else residual["method"] if using_residual else ("Each drug is valued on its own: sales ramp to peak, hold, then erode when "
                        "exclusivity ends. There is no terminal value. Pipeline drugs are weighted by "
                        "the published probability of reaching market for their phase. Programmes the "
                        "filing gives no patient population for are carried on a separate continuing "

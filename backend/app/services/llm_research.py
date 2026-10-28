@@ -95,6 +95,7 @@ def _valuation_evidence(session, company, discount_rate=None, **dcf_assumptions)
         'coverage': result.get('coverage'),
         'valuation_method': result.get('valuation_method'),
         'dcf': result.get('dcf'),
+        'residual_income': result.get('residual_income'),
         'value_per_share': (None if result['value_per_share'] is None
                             else round(result['value_per_share'], 4)),
         'equity_value': result['equity_value'], 'drug_value': result['asset_value'],
@@ -143,8 +144,8 @@ def evidence_for(session, company, discount_rate=None, **dcf_assumptions):
         add('Deterministic signal score', signal)
     valuation = _valuation_evidence(session, company, discount_rate, **dcf_assumptions)
     if valuation:
-        add('Whole-company DCF valuation' if valuation.get('valuation_method') == 'dcf'
-            else 'Sum-of-the-parts drug valuation', valuation)
+        add({'dcf': 'Whole-company DCF valuation', 'residual_income': 'Residual income valuation'}.get(
+            valuation.get('valuation_method'), 'Sum-of-the-parts drug valuation'), valuation)
     return evidence
 
 

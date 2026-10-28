@@ -335,3 +335,28 @@ def test_absent_cost_concepts_raise_no_missing_rows():
     result = normalize_company_facts(payload, source="sec_edgar")
     assert not [m for m in result.metrics if m.concept in ("cost_of_revenue", "pretax_income")]
     assert not any("cost_of_revenue" in w or "pretax_income" in w for w in result.warnings)
+
+
+def test_managed_care_concepts_normalize_and_fall_back_to_equity_including_nci():
+    # UnitedHealth tags only equity including noncontrolling interests.
+    payload = _payload("HEALTH PLAN", {
+        "Revenues": [_flow(400e9, 2025, 2025, "a")],
+        "PremiumsEarnedNet": [_flow(350e9, 2025, 2025, "a")],
+        "PolicyholderBenefitsAndClaimsIncurredNet": [_flow(310e9, 2025, 2025, "a")],
+        "NetIncomeLoss": [_flow(12e9, 2025, 2025, "a")],
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": [
+            _instant(100e9, 2025, 2025, "a")],
+    })
+    result = normalize_company_facts(payload, source="sec_edgar")
+    assert _by_concept(result, "premiums", 2025).value == 350e9
+    assert _by_concept(result, "medical_costs", 2025).value == 310e9
+    assert _by_concept(result, "net_income_common", 2025).value == 12e9
+    equity = _by_concept(result, "common_equity", 2025)
+    assert equity.value == 100e9
+    assert equity.xbrl_concept == "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+
+
+def test_absent_managed_care_concepts_raise_no_missing_rows():
+    result = normalize_company_facts(MockSecProvider().get_company_facts("VALX").payload, source="mock")
+    concepts = {m.concept for m in result.metrics}
+    assert not {"premiums", "medical_costs"} & concepts

@@ -110,6 +110,19 @@ CONCEPT_MAP: dict[str, list[tuple[str, str]]] = {
         ("us-gaap", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"),
         ("us-gaap", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"),
     ],
+    # --- Managed care residual income (see app/services/residual_income.py) -------
+    # Common equity, parent-only first. UnitedHealth tags only the total including
+    # noncontrolling interests, so that is a fallback and is paired with `net_income`
+    # (ProfitLoss, which also includes them) rather than with income to common.
+    "common_equity": [
+        ("us-gaap", "StockholdersEquity"),
+        ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+    ],
+    "net_income_common": [("us-gaap", "NetIncomeLoss"), ("us-gaap", "ProfitLoss")],
+    # Medical loss ratio inputs. Centene tags no premium line and Molina no medical cost
+    # line, so the ratio is unavailable for them rather than estimated.
+    "premiums": [("us-gaap", "PremiumsEarnedNet")],
+    "medical_costs": [("us-gaap", "PolicyholderBenefitsAndClaimsIncurredNet")],
 }
 
 # Concepts surfaced to the dashboard as first-class financial inputs.
@@ -120,9 +133,10 @@ _FLOW_CONCEPTS = {
     "gross_profit", "net_income", "operating_expenses", "costs_and_expenses",
     "operating_cash_flow", "capex", "research_development", "sga",
     "cost_of_revenue", "pretax_income", "interest_expense", "interest_paid", "interest_income",
+    "net_income_common", "premiums", "medical_costs",
 }
 # Bump when normalized concepts change so unchanged SEC payloads are re-normalized.
-NORMALIZATION_VERSION = 4
+NORMALIZATION_VERSION = 5
 # Must match `FinancialMetric.xbrl_concept` (tests/test_normalization.py asserts this).
 XBRL_CONCEPT_MAX_LENGTH = 128
 
@@ -133,7 +147,8 @@ _SECURITIES_CONCEPTS = ("marketable_securities_current", "marketable_securities_
 # pre-revenue company has no cost of goods and no income tax expense, so absence is not a
 # data-quality gap and must not raise a MISSING row or warning.
 _OPTIONAL_CONCEPTS = (*_SECURITIES_CONCEPTS, "cost_of_revenue", "pretax_income", "interest_expense",
-                      "income_tax_expense", "interest_paid", "interest_income", "gross_profit", "net_income")
+                      "income_tax_expense", "interest_paid", "interest_income", "gross_profit", "net_income",
+                      "common_equity", "net_income_common", "premiums", "medical_costs")
 # Concepts keyed by report fiscal year (`fy`) rather than period-end year. DEI
 # cover-page shares are dated at the filing date, not the fiscal year end.
 _YEAR_FROM_FY = {"shares_outstanding"}

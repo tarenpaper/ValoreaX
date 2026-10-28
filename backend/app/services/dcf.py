@@ -188,7 +188,8 @@ def value_dcf(history, rate, *, growth_rate=None, terminal_growth_rate=0.02,
 
     if not history:
         return unavailable("Annual financial statements are required for DCF.")
-    if any(term in (industry or "").casefold() for term in ("bank", "insurance", "credit institution")):
+    if any(term in (industry or "").casefold()
+           for term in ("bank", "insurance", "credit institution", "medical service plans")):
         return unavailable("This operating-company DCF does not support financial institutions.")
     latest_year = max(history)
     metrics = history[latest_year]

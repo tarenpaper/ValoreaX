@@ -7,6 +7,9 @@ The subgroups differ in where their value comes from, so they are valued differe
 * Medtech, life-science tools and healthcare services own franchises that iterate rather
   than expire: devices are replaced by the next generation, consumables recur. They are
   valued as a whole company on free cash flow, with a terminal value (`dcf`).
+* Managed care insurers hold float and regulated capital, so their cash flow follows claims
+  reserves rather than the business. They are valued on earnings above their cost of
+  equity (`residual_income`).
 
 SIC codes are only a starting hint. The SEC assigns them once and they are coarse: Amgen and
 a pre-revenue startup share SIC 2836, and many clinical-stage biotechs file under 8731
@@ -24,6 +27,7 @@ from app.services.product_revenue import non_drug_reason
 
 DRUG_RNPV = "drug_rnpv"
 DCF = "dcf"
+RESIDUAL_INCOME = "residual_income"
 
 # R&D above this share of revenue marks a company still reinvesting like a biotech rather
 # than harvesting a portfolio like a pharma. Large pharma runs at roughly 15-30%.
@@ -36,6 +40,7 @@ SUBGROUPS = {
     "medtech": {"label": "Medical devices & diagnostics", "family": "medtech", "method": DCF},
     "life_science_tools": {"label": "Life-science tools & services", "family": "tools", "method": DCF},
     "healthcare_services": {"label": "Healthcare services", "family": "services", "method": DCF},
+    "managed_care": {"label": "Managed care", "family": "insurance", "method": RESIDUAL_INCOME},
 }
 
 METHOD_RATIONALE = {
@@ -43,11 +48,17 @@ METHOD_RATIONALE = {
                 "risk-weighted by phase, with no terminal value."),
     DCF: ("Products iterate rather than expire and revenue recurs, so the whole company is "
           "valued on normalized free cash flow with a terminal value."),
+    RESIDUAL_INCOME: ("An insurer's cash flow follows claims reserves and regulated capital, so it "
+                      "is valued on book equity plus the earnings it makes above its cost of equity."),
 }
 
 # Keyword hints in the SEC SIC description (or a provider's industry label), checked in
-# order. Research labs are ambiguous on purpose: the economics decide.
+# order. Research labs are ambiguous on purpose: the economics decide. Managed care goes
+# first: SIC 6324 reads "Hospital & Medical Service Plans", which would otherwise match
+# hospitals.
 _INDUSTRY_HINTS = (
+    ("managed_care", ("medical service plans", "accident & health insurance", "health insurance",
+                      "managed care", "healthcare plans")),
     ("research", ("commercial physical & biological research", "commercial physical and biological research")),
     ("tools", ("laboratory analytical", "laboratory apparatus", "medical laboratories",
                "testing laboratories", "measuring & controlling", "life science tools")),
@@ -97,7 +108,7 @@ def _drug_assets(rows) -> tuple[int, int]:
 def _result(key, basis, reason, evidence):
     subgroup = SUBGROUPS[key]
     return {"subgroup": key, "label": subgroup["label"], "family": subgroup["family"],
-            "method": subgroup["method"], "terminal_value": subgroup["method"] == DCF,
+            "method": subgroup["method"], "terminal_value": subgroup["method"] != DRUG_RNPV,
             "method_rationale": METHOD_RATIONALE[subgroup["method"]],
             "basis": basis, "reason": reason, "evidence": evidence}
 
@@ -149,8 +160,9 @@ def classify(company, metrics, drug_rows, override: str | None = None) -> dict:
     if hint == "drug":
         key, reason = _drug_stage(evidence)
         return _result(key, "economics", reason, evidence)
-    if hint in ("medtech", "tools", "services"):
-        key = {"medtech": "medtech", "tools": "life_science_tools", "services": "healthcare_services"}[hint]
+    if hint in ("medtech", "tools", "services", "managed_care"):
+        key = {"medtech": "medtech", "tools": "life_science_tools", "services": "healthcare_services",
+               "managed_care": "managed_care"}[hint]
         return _result(key, "industry", f"SEC industry: {company.industry}.", evidence)
     if pipeline or selling:
         key, reason = _drug_stage(evidence)

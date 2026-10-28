@@ -76,6 +76,7 @@ BASIS_MANUAL = "manual_upside"
 BASIS_PEER = "peer_median"
 BASIS_OWN_RANGE = "own_range"
 BASIS_DCF = "dcf_value"
+BASIS_RESIDUAL_INCOME = "residual_income_value"
 
 
 def _clamp(x: float, lo: float, hi: float) -> float:
@@ -174,13 +175,17 @@ def _valuation_component(inputs: SignalInputs) -> SignalComponent | None:
     premium = multiple / reference - 1.0
     stance = "above" if premium >= 0 else "below"
     detail = f", {inputs.valuation_basis_detail}" if inputs.valuation_basis_detail else ""
+    residual = inputs.valuation_basis == BASIS_RESIDUAL_INCOME
     where = ("the peer median" if inputs.valuation_basis == BASIS_PEER
-             else "the DCF estimate" if inputs.valuation_basis == BASIS_DCF else "its own trailing median")
+             else "the DCF estimate" if inputs.valuation_basis == BASIS_DCF
+             else "the residual income estimate" if residual else "its own trailing median")
     tail = ("" if inputs.valuation_basis == BASIS_PEER else
             " DCF depends on the assumed growth, cash conversion and WACC." if inputs.valuation_basis == BASIS_DCF else
+            " Residual income depends on the normalized return on equity, cost of equity and growth." if residual else
             " Sum-of-the-parts value is near-constant between 10-Ks, so this reads as price"
             " mean reversion.")
-    method = "DCF" if inputs.valuation_basis == BASIS_DCF else "sum-of-the-parts"
+    method = ("DCF" if inputs.valuation_basis == BASIS_DCF
+              else "residual income" if residual else "sum-of-the-parts")
     return SignalComponent(
         name="valuation", input_value=round(multiple, 3), weight=W_VALUATION,
         contribution=round(contribution, 2), basis=inputs.valuation_basis,

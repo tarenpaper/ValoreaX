@@ -28,7 +28,7 @@ from app.services.derivations import (
 )
 from app.services.evaluation import METHODOLOGY, evaluate_company
 from app.services.rnpv_valuation import value_company
-from app.services.signals import BASIS_DCF
+from app.services.signals import BASIS_DCF, BASIS_RESIDUAL_INCOME
 
 bp = Blueprint("signals", __name__)
 
@@ -80,7 +80,8 @@ def run_signal(identifier: str):
                 valuation=own_valuation, price_history=price_history)
             if valuation:
                 kwargs.update(valuation)
-                model = "dcf" if valuation["valuation_basis"] == BASIS_DCF else "sum_of_the_parts"
+                model = {BASIS_DCF: "dcf", BASIS_RESIDUAL_INCOME: "residual_income"}.get(
+                    valuation["valuation_basis"], "sum_of_the_parts")
                 derived_from["valuation"] = (
                     f"{model} ({valuation['valuation_basis']}: {valuation['valuation_basis_detail']})")
 

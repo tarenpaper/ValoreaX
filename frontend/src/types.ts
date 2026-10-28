@@ -253,6 +253,31 @@ export type DcfValuation = DcfAvailable | {
   status: "unavailable"; reason: string; warnings: string[]; history: DcfHistory[]; method: string;
 };
 
+type MetricSources = Record<string, { value: number | null; source: string; concept: string | null;
+  fiscal_year: number; period_end: string; accession_number: string | null }>;
+
+export interface MedicalLossRatio { fiscal_year: number; premiums: number; medical_costs: number; ratio: number }
+
+/** Managed care: book equity plus earnings above the cost of equity. */
+export interface ResidualIncomeAvailable {
+  status: "available"; reason: null; warnings: string[]; method: string;
+  history: Array<{ fiscal_year: number; net_income: number; opening_equity: number;
+    closing_equity: number; roe: number; sources: MetricSources }>;
+  medical_loss_ratio: MedicalLossRatio[];
+  fiscal_year: number; book_value: number; normalized_roe: number; latest_roe: number;
+  cost_of_equity: number; cost_of_equity_basis: "capm" | "override"; growth_rate: number;
+  implied_payout: number; shares_outstanding: number; earnings_per_share: number;
+  implied_pe: number | null; income_basis: string;
+  excess_return_value: number; equity_value: number; value_per_share: number;
+  justified_price_to_book: number;
+  sensitivity: { discount_rates: number[]; terminal_growth_rates: number[]; value_per_share: (number | null)[][] } | null;
+}
+
+export type ResidualIncomeValuation = ResidualIncomeAvailable | {
+  status: "unavailable"; reason: string; warnings: string[]; method: string;
+  history: ResidualIncomeAvailable["history"]; medical_loss_ratio: MedicalLossRatio[];
+};
+
 /** Revenue the drug models do not cover, valued at the company's own products' multiple. */
 export interface ComparablesValue {
   revenue: number; multiple: number; value: number; basis: string;
@@ -261,10 +286,10 @@ export interface ComparablesValue {
 
 /** The industry subgroup a company is placed in, and the valuation method it routes to. */
 export interface ValuationClassification {
-  subgroup: "clinical_biotech" | "commercial_biotech" | "pharma" | "medtech" | "life_science_tools" | "healthcare_services" | null;
+  subgroup: "clinical_biotech" | "commercial_biotech" | "pharma" | "medtech" | "life_science_tools" | "healthcare_services" | "managed_care" | null;
   label: string;
-  family: "drug" | "medtech" | "tools" | "services" | null;
-  method: "drug_rnpv" | "dcf";
+  family: "drug" | "medtech" | "tools" | "services" | "insurance" | null;
+  method: "drug_rnpv" | "dcf" | "residual_income";
   terminal_value: boolean;
   method_rationale: string;
   basis: "economics" | "industry" | "override" | "default";
@@ -273,9 +298,10 @@ export interface ValuationClassification {
 
 export interface ValuationResponse {
   comparables_value?: ComparablesValue | null;
-  valuation_method: "drug_rnpv" | "dcf" | "unavailable";
+  valuation_method: "drug_rnpv" | "dcf" | "residual_income" | "unavailable";
   classification?: ValuationClassification;
   dcf: DcfValuation | null;
+  residual_income?: ResidualIncomeValuation | null;
   price_to_value: number | null;
   coverage: {
     status: "covered" | "pre_revenue" | "pre_commercial" | "gap_filled" | "incomplete" | "inconsistent" | "unknown";

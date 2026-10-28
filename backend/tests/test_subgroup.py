@@ -27,7 +27,8 @@ def company(industry):
     ("In Vitro & In Vivo Diagnostic Substances", "medtech"),
     ("Laboratory Analytical Instruments", "tools"),
     ("Services-Commercial Physical & Biological Research", "research"),
-    ("Hospital & Medical Service Plans", "services"),
+    ("Hospital & Medical Service Plans", "managed_care"),
+    ("Services-Hospitals", "services"),
     ("Medical Devices", "medtech"),
     ("Biotechnology", "drug"),
     (None, None),
@@ -119,3 +120,11 @@ def test_a_device_maker_is_valued_on_dcf_even_when_its_drug_lines_could_be(app, 
     # The override is part of the cache key, so the drug view is not served for the device.
     assert drug_view["classification"]["subgroup"] == "pharma"
     assert client.post(url, json={"subgroup": "bogus"}).status_code == 422
+
+
+def test_managed_care_routes_to_residual_income_and_is_refused_by_the_dcf():
+    from app.services.dcf import value_dcf
+    from app.services.subgroup import RESIDUAL_INCOME
+    result = classify(company("Hospital & Medical Service Plans"), metrics(revenue=400e9), [])
+    assert (result["subgroup"], result["method"], result["terminal_value"]) == ("managed_care", RESIDUAL_INCOME, True)
+    assert "financial institutions" in value_dcf({2025: {}}, .1, industry="Hospital & Medical Service Plans")["reason"]

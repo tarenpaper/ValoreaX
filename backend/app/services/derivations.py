@@ -22,7 +22,7 @@ from app.models import (
     NewsArticle,
 )
 from app.services.biotech_profile import build_profile, runway_quarters
-from app.services.signals import BASIS_DCF, BASIS_OWN_RANGE, BASIS_PEER
+from app.services.signals import BASIS_DCF, BASIS_OWN_RANGE, BASIS_PEER, BASIS_RESIDUAL_INCOME
 
 
 def latest_annual_metrics(session, company_id: int) -> dict[str, FinancialMetric]:
@@ -398,6 +398,13 @@ def derive_valuation_signal_inputs(session, company, cache=None,
         return {"valuation_multiple": multiple, "valuation_reference": 1.0,
                 "valuation_basis": BASIS_DCF,
                 "valuation_basis_detail": "whole-company DCF, sensitive to growth and WACC assumptions"}
+    if own.get("valuation_method") == "residual_income":
+        multiple = own.get("price_to_value")
+        if not multiple or multiple <= 0:
+            return {}
+        return {"valuation_multiple": multiple, "valuation_reference": 1.0,
+                "valuation_basis": BASIS_RESIDUAL_INCOME,
+                "valuation_basis_detail": "residual income, sensitive to return on equity and cost of equity"}
     if not own.get("coverage", {}).get("company_value_allowed", True):
         return {}
     multiple, value_per_share = own["price_to_sotp"], own["value_per_share"]
@@ -430,7 +437,8 @@ def derive_structural_signal_inputs(session, company, valuation=None) -> dict:
             result = value_company(session, company, include_sensitivity=False)
         except (TypeError, ValueError, KeyError, ZeroDivisionError):
             return {}
-    if result.get("valuation_method") == "dcf" or not result.get("coverage", {}).get("company_value_allowed", True):
+    if (result.get("valuation_method") in ("dcf", "residual_income")
+            or not result.get("coverage", {}).get("company_value_allowed", True)):
         return {}
     valued = [a for a in result["assets"] if a["rnpv"]]
     total = result["asset_value"]

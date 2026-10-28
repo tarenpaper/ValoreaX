@@ -14,6 +14,7 @@ import ValuationOverview from "./ValuationOverview";
 import DrugValueChart from "./DrugValueChart";
 import GroupedNumberInput from "./GroupedNumberInput";
 import DcfDetails, { DcfAssumptionForm, DcfSensitivity } from "./DcfDetails";
+import ResidualIncomeDetails, { ResidualIncomeSensitivity } from "./ResidualIncomeDetails";
 import { syncForValuation } from "./valuationSync";
 import "./valuation.css";
 
@@ -204,6 +205,9 @@ export default function ValuationPanel({
 
   const total = result?.asset_value ?? 0;
   const dcf = result?.valuation_method === "dcf" && result.dcf?.status === "available" ? result.dcf : null;
+  const ri = result?.valuation_method === "residual_income" && result.residual_income?.status === "available" ? result.residual_income : null;
+  // Residual income discounts at the cost of equity; the rate control edits that instead of WACC.
+  const equityRate = result?.classification?.method === "residual_income";
   const sortedAssets = [...(result?.assets ?? [])].sort((a, b) => (b.rnpv ?? 0) - (a.rnpv ?? 0));
   const visibleAssets = sortedAssets.filter(asset => kind === "all" || asset.kind === kind);
   const maxAsset = Math.max(1, ...sortedAssets.map(asset => Math.abs(asset.rnpv ?? 0)));
@@ -230,8 +234,8 @@ export default function ValuationPanel({
     <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Company valuation" data-vt="valuation">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-6 sm:px-6">
         <div className="min-w-0">
-          <h2 className="font-headline-panel text-headline-panel text-on-surface">{dcf ? "Discounted cash-flow valuation" : "Sum-of-the-parts valuation"}</h2>
-          <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "The whole operating business, valued from its reported cash flows." : "Each drug’s future cash flows, brought together."}</p>
+          <h2 className="font-headline-panel text-headline-panel text-on-surface">{dcf ? "Discounted cash-flow valuation" : equityRate ? "Residual income valuation" : "Sum-of-the-parts valuation"}</h2>
+          <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "The whole operating business, valued from its reported cash flows." : equityRate ? "Book equity plus the earnings it makes above its cost." : "Each drug’s future cash flows, brought together."}</p>
         </div>
         {/* The chip only appears while the model is changing; at rest the heading names the method. */}
         <span role="status" aria-live="polite" className={busy || status ? "flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant" : "sr-only"}>
@@ -247,13 +251,14 @@ export default function ValuationPanel({
           <ValuationOverview result={result} />
           <div ref={viewSwitch.group} className="valuation-view-switch" role="group" aria-label="Valuation view">
             <span ref={viewSwitch.indicator} className="seg-indicator seg-pill" aria-hidden="true" />
-            <button type="button" aria-pressed={section === "model"} onClick={() => setSection("model")}>{dcf ? "Cash-flow projection" : "Drug breakdown"} {!dcf && <span>{result.assets.length}</span>}</button>
-            {dcf && <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug references <span>{result.assets.length}</span></button>}
+            <button type="button" aria-pressed={section === "model"} onClick={() => setSection("model")}>{dcf ? "Cash-flow projection" : ri ? "Return on equity" : "Drug breakdown"} {!dcf && !ri && <span>{result.assets.length}</span>}</button>
+            {(dcf || (ri && result.assets.length > 0)) && <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug references <span>{result.assets.length}</span></button>}
             <button type="button" aria-pressed={section === "assumptions"} onClick={() => setSection("assumptions")}>Assumptions <span className="font-mono">{formatPct(discountRate, 2)}</span></button>
           </div>
           {section === "model" && dcf && <DcfDetails dcf={dcf} />}
-          {(section === "drugs" || (section === "model" && !dcf)) && <div className="space-y-4">
-            {dcf && <p className="rounded-xl bg-surface-container-low p-3 text-xs text-on-surface-variant">These partial drug estimates are reference information. They are not added to the DCF or used to infer company concentration.</p>}
+          {section === "model" && ri && <ResidualIncomeDetails ri={ri} />}
+          {(section === "drugs" || (section === "model" && !dcf && !ri)) && <div className="space-y-4">
+            {(dcf || ri) && <p className="rounded-xl bg-surface-container-low p-3 text-xs text-on-surface-variant">These partial drug estimates are reference information. They are not added to the {dcf ? "DCF" : "residual income value"} or used to infer company concentration.</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div ref={breakdownSwitch.group} className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
                 <span ref={breakdownSwitch.indicator} className="seg-indicator seg-pill" aria-hidden="true" />
@@ -294,12 +299,12 @@ export default function ValuationPanel({
             {result.dcf && <DcfAssumptionForm key={ticker} dcf={result.dcf} assumptions={dcfAssumptions} busy={busy || !!status} onApply={applyDcf} />}
             <div className="valuation-assumptions rounded-2xl border border-outline-variant p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div><h3 className="text-sm font-semibold">Discounting future cash flows</h3><p className="mt-1 max-w-lg text-xs leading-relaxed text-on-surface-variant">Use the company’s estimated weighted average cost of capital (WACC), or explore your own rate.</p></div>
-                <label className="text-xs text-on-surface-variant">Discount rate (%)<input type="number" step={0.5} min={1} max={50} disabled={!!status} value={+(discountRate * 100).toFixed(1)} onChange={event => revalue(Number(event.target.value) / 100)} className="mt-1 block w-24 rounded-xl border border-outline-variant bg-background px-3 py-2 font-mono text-sm text-on-surface focus-visible:outline-primary" /></label>
+                <div><h3 className="text-sm font-semibold">{equityRate ? "Discounting excess returns" : "Discounting future cash flows"}</h3><p className="mt-1 max-w-lg text-xs leading-relaxed text-on-surface-variant">{equityRate ? "Earnings above book belong to shareholders, so they are discounted at the estimated cost of equity, not WACC. Explore your own rate." : "Use the company’s estimated weighted average cost of capital (WACC), or explore your own rate."}</p></div>
+                <label className="text-xs text-on-surface-variant">{equityRate ? "Cost of equity (%)" : "Discount rate (%)"}<input type="number" step={0.5} min={1} max={50} disabled={!!status} value={+(discountRate * 100).toFixed(1)} onChange={event => revalue(Number(event.target.value) / 100)} className="mt-1 block w-24 rounded-xl border border-outline-variant bg-background px-3 py-2 font-mono text-sm text-on-surface focus-visible:outline-primary" /></label>
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low p-3 text-xs">
-                <span>{result.wacc.status === "fallback" ? "Fallback rate" : "Estimated company WACC"}: <strong>{formatPct(result.wacc.rate, 2)}</strong></span>
-                {!automatic ? <button type="button" disabled={busy} className="valuation-text-button" onClick={restoreAutomatic}>Use automatic WACC</button> : <span className="text-primary">Automatic rate applied</span>}
+                <span>{equityRate ? "Estimated cost of equity" : result.wacc.status === "fallback" ? "Fallback rate" : "Estimated company WACC"}: <strong>{formatPct(equityRate ? result.wacc.cost_of_equity : result.wacc.rate, 2)}</strong></span>
+                {!automatic ? <button type="button" disabled={busy} className="valuation-text-button" onClick={restoreAutomatic}>{equityRate ? "Use automatic cost of equity" : "Use automatic WACC"}</button> : <span className="text-primary">Automatic rate applied</span>}
               </div>
               <details className="mt-4 text-xs text-on-surface-variant"><summary className="cursor-pointer font-medium text-on-surface">How WACC is calculated</summary>
                 <p className="mt-3 leading-relaxed">WACC = equity weight × cost of equity + debt weight × cost of debt × (1 − tax rate).</p>
@@ -318,21 +323,21 @@ export default function ValuationPanel({
               {result.wacc.warnings.length > 0 && <ul className="mt-4 space-y-2 border-t border-outline-variant pt-3 text-xs leading-relaxed text-caution">{result.wacc.warnings.map((note, i) => <li key={i}>{note}</li>)}</ul>}
             </div>
             <div className="rounded-2xl border border-outline-variant p-4 sm:p-5">
-              <div className="mb-4"><h3 className="text-sm font-semibold">Explore different outcomes</h3><p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "See how value per share changes with WACC and terminal growth." : "See how value per share changes when discount rates and drug sales change together."}</p></div>
-              {!result.sensitivity && !dcf?.sensitivity ? <button type="button" disabled={busy || !!status || result.equity_value == null} className="valuation-primary-button" onClick={async () => {
+              <div className="mb-4"><h3 className="text-sm font-semibold">Explore different outcomes</h3><p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "See how value per share changes with WACC and terminal growth." : ri ? "See how value per share changes with the cost of equity and growth." : "See how value per share changes when discount rates and drug sales change together."}</p></div>
+              {!result.sensitivity && !dcf?.sensitivity && !ri?.sensitivity ? <button type="button" disabled={busy || !!status || result.equity_value == null} className="valuation-primary-button" onClick={async () => {
                 setBusy(true); setError(null);
                 try { await value(automatic ? null : discountRate, true); }
                 catch (e) { setError(e instanceof Error ? e.message : String(e)); }
                 finally { setBusy(false); }
-              }}><Icon name="grid_on" size="xs" />{busy ? "Calculating…" : "Calculate sensitivity"}</button> : dcf ? <DcfSensitivity dcf={dcf} /> : result.sensitivity && <Sensitivity grid={result.sensitivity} rate={discountRate} />}
+              }}><Icon name="grid_on" size="xs" />{busy ? "Calculating…" : "Calculate sensitivity"}</button> : dcf ? <DcfSensitivity dcf={dcf} /> : ri ? <ResidualIncomeSensitivity ri={ri} /> : result.sensitivity && <Sensitivity grid={result.sensitivity} rate={discountRate} />}
             </div>
-            <details className="valuation-disclosure"><summary>Valuation methodology</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">{result.method} {!dcf && "Clinical risk sits in each drug’s probability, so the discount rate must not also carry a clinical risk premium."}</p></details>
+            <details className="valuation-disclosure"><summary>Valuation methodology</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">{result.method} {!dcf && !equityRate && "Clinical risk sits in each drug’s probability, so the discount rate must not also carry a clinical risk premium."}</p></details>
           </div>}
           {(result.note || warnings.length > 0) && <details className="valuation-disclosure">
             <summary>Data coverage & model notes <span className="text-caution">({warnings.length + (result.note ? 1 : 0)})</span></summary>
             <div className="mt-3 space-y-2 text-xs leading-relaxed text-on-surface-variant">{result.note && <p>{result.note}</p>}{warnings.map(warning => <p key={warning} className="text-caution">{warning}</p>)}</div>
           </details>}
-          <p className="border-t border-outline-variant pt-4 text-[11px] leading-relaxed text-on-surface-variant">Model estimates depend on disclosed data and assumptions. {dcf ? "DCF includes a terminal value and is sensitive to long-term growth and reinvestment." : "Drug cash flows end with exclusivity; no terminal value is added to drug rNPV."}</p>
+          <p className="border-t border-outline-variant pt-4 text-[11px] leading-relaxed text-on-surface-variant">Model estimates depend on disclosed data and assumptions. {dcf ? "DCF includes a terminal value and is sensitive to long-term growth and reinvestment." : equityRate ? "Residual income holds return on equity at its normalized level indefinitely and is sensitive to the cost of equity and growth." : "Drug cash flows end with exclusivity; no terminal value is added to drug rNPV."}</p>
         </>}
       </div>
     </section>

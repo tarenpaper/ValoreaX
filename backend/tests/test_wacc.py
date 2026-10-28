@@ -96,7 +96,7 @@ def test_live_inputs_are_cached_and_have_provenance(app, db, monkeypatch):
 
 def test_valuation_automatic_manual_and_sensitivity_use_same_rate(client, monkeypatch):
     monkeypatch.setattr('app.services.wacc.company_wacc', lambda *args:
-                        {'rate': .087, 'status': 'estimated'})
+                        {'rate': .087, 'status': 'estimated', 'cost_of_equity': .095})
     assert client.post('/api/v1/companies', json={'ticker': 'VALX'}).status_code == 201
     client.post('/api/v1/companies/VALX/drugs/sync')
     path = '/api/v1/companies/VALX/valuation'
