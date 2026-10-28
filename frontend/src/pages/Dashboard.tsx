@@ -85,13 +85,19 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
       ? <ErrorNote message={snapshot.summaryError} />
       : <Spinner label={`Loading ${ticker}…`} />;
 
-  if (focus === "clinical") return <div className="space-y-7">
-    {header(true)}
+  // The company bar already names the company, so the pipeline page opens on the catalysts: the
+  // next readout first, with Plutus and the advancement model beside them.
+  if (focus === "clinical") return <div className="space-y-6">
+    {snapshot?.summaryError && <ErrorNote message={snapshot.summaryError} />}
+    <header className="space-y-1">
+      <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Clinical pipeline</h1>
+      <p className="text-sm text-on-surface-variant">Trial readouts and registry milestones for {ticker}, soonest first.</p>
+    </header>
     <div className="grid items-start gap-6 xl:grid-cols-12">
-      <div className="min-w-0 xl:col-span-7"><ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} /></div>
+      <div className="min-w-0 xl:col-span-7" data-vt="catalysts"><CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[760px]" /></div>
       <div className="min-w-0 space-y-6 xl:col-span-5">
         <ResearchPanel key={`clinical-${ticker}-${clinicalRevision}`} ticker={ticker} scope="clinical" />
-        <div data-vt="catalysts"><CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[440px]" /></div>
+        <ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} />
       </div>
     </div>
   </div>;

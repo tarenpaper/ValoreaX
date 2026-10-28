@@ -54,30 +54,31 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
     {error && <div className="mt-4"><ErrorNote message={error} /></div>}
     {!data && !error && <Spinner label="Loading clinical model coverage…" />}
     {data && <>
-      <div className="my-5 border-y border-outline-variant py-4 text-sm">
+      <div className="mt-5 text-sm">
         <p className="font-semibold">{data.model_status === "research_candidate" ? "Experimental model · research estimates" : data.model_status === "evaluation_failed" ? "Model withheld · evaluation did not pass" : "Awaiting a trained model"}</p>
         <p className="mt-1 text-on-surface-variant">{data.model_error ?? (data.model_status === "not_configured"
           ? "Registry evidence can be collected now. Advancement estimates will appear after a text model is trained on reviewed phase transitions and passes evaluation on later drug programs."
           : "Scores estimate the next clinical phase for the same program and indication. Phase 3 approval is a separate question.")}</p>
         {data.evaluation && <p className="mt-2 text-xs text-on-surface-variant">Held-out trials: {formatNumber(data.evaluation.model.n)}. Brier score: {data.evaluation.model.brier.toFixed(3)}. Phase baseline: {data.evaluation.phase_baseline.brier.toFixed(3)} (lower is better).</p>}
       </div>
-      <div className="mb-3 flex flex-wrap gap-3 text-xs text-on-surface-variant">
+      {data.trials.length > 0 && <div className="mb-1 mt-5 flex flex-wrap gap-3 border-t border-outline-variant pt-4 text-xs text-on-surface-variant">
         <span>{data.trials.length} registry studies</span>
         {data.retrieved_at && <span>Retrieved {new Date(data.retrieved_at).toLocaleString()}</span>}
         {data.truncated && <span>Partial cohort; ingestion limit reached</span>}
-      </div>
-      {data.trials.length === 0 && <p className="py-4 text-sm text-on-surface-variant">{data.ingestion_enabled ? "Ingest trial evidence to inspect drug interventions, indications, and prediction coverage." : "Enable the ClinicalTrials.gov provider to collect real trial evidence."}</p>}
+      </div>}
+      {/* The waiting-model note already invites collecting evidence, so it is not said twice. */}
+      {data.trials.length === 0 && !(data.ingestion_enabled && data.model_status === "not_configured") && <p className="mt-3 text-sm text-on-surface-variant">{data.ingestion_enabled ? "Ingest trial evidence to inspect drug interventions, indications, and prediction coverage." : "Enable the ClinicalTrials.gov provider to collect real trial evidence."}</p>}
       <div className="max-h-[580px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Clinical trial evidence, scroll for more studies" tabIndex={data.trials.length > 4 ? 0 : undefined}>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-        {data.trials.slice(0, visible).map(trial => <article key={trial.nct_id} className="rounded-xl border border-outline-variant p-4">
+      <div className="divide-y divide-outline-variant/60">
+        {data.trials.slice(0, visible).map(trial => <article key={trial.nct_id} className="py-4">
           <div className="flex items-start justify-between gap-3">
-            <a href={trial.source_url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline">{trial.nct_id} ↗</a>
+            <a href={trial.source_url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs font-semibold text-primary hover:underline">{trial.nct_id}</a>
             <span className="text-xs text-on-surface-variant">{trial.phase.replaceAll("PHASE", "Phase ").replaceAll("+", " / ")}{trial.next_phase ? ` → ${trial.next_phase.replace("PHASE", "Phase ")}` : ""}</span>
           </div>
           <p className="mt-2 text-sm font-medium">{trial.interventions.join(" / ") || trial.title || "Unnamed intervention"}</p>
           <p className="mt-1 text-xs text-on-surface-variant">{trial.conditions.join(", ") || "Indication unavailable"}</p>
-          <div className="mt-3 border-t border-outline-variant pt-3">
-            {trial.probability !== null ? <p className="text-lg font-semibold">{(trial.probability * 100).toFixed(0)}% <span className="text-xs font-normal text-on-surface-variant">estimated next-phase chance ({trial.evidence_reliability} model reliability)</span></p>
+          <div className="mt-2">
+            {trial.probability !== null ? <p className="font-mono text-base font-semibold tabular-nums">{(trial.probability * 100).toFixed(0)}% <span className="text-xs font-normal text-on-surface-variant">estimated next-phase chance ({trial.evidence_reliability} model reliability)</span></p>
               : <p className="text-sm text-on-surface-variant">Estimate unavailable</p>}
             {trial.reasons.length > 0 && <p className="mt-1 text-xs text-on-surface-variant">{trial.reasons.join(" ")}</p>}
             {trial.drivers.length > 0 && <details className="mt-2 text-xs text-on-surface-variant"><summary className="cursor-pointer">Model factors</summary>
@@ -89,7 +90,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
       </div>
       {data.trials.length > visible && <button onClick={() => setVisible(value => value + 12)} className="mt-4 text-sm font-medium text-primary hover:underline">Show more trials</button>}
       </div>
-      <details className="mt-5 text-xs text-on-surface-variant"><summary className="cursor-pointer">Coverage and limitations</summary><ul className="mt-2 list-disc space-y-1 pl-4">{data.limitations.map(note => <li key={note}>{note}</li>)}</ul></details>
+      <details className="mt-4 text-xs text-on-surface-variant"><summary className="cursor-pointer">Coverage and limitations</summary><ul className="mt-2 list-disc space-y-1 pl-4">{data.limitations.map(note => <li key={note}>{note}</li>)}</ul></details>
     </>}
   </section>;
 }

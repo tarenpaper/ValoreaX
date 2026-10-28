@@ -5,20 +5,13 @@ import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
 
 const OUTCOMES = ["pending", "positive", "negative", "mixed", "withdrawn"];
 
-const OUTCOME_STYLE: Record<string, string> = {
-  positive: "border-primary/50 bg-primary/20 text-primary",
-  negative: "border-error/50 bg-error/20 text-error",
-  mixed: "border-caution/50 bg-caution/10 text-caution",
-  withdrawn: "border-outline-variant bg-surface-container text-on-surface-variant",
-  pending: "border-outline-variant bg-surface-container text-on-surface-variant",
-};
-
-const DOT: Record<string, string> = {
-  positive: "bg-primary",
-  negative: "bg-error",
-  mixed: "bg-caution",
-  withdrawn: "bg-outline-variant",
-  pending: "bg-outline-variant",
+/** The outcome reads as plain text; only a decided outcome takes a meaning colour. */
+const OUTCOME_TEXT: Record<string, string> = {
+  positive: "text-primary",
+  negative: "text-error",
+  mixed: "text-caution",
+  withdrawn: "text-on-surface-variant",
+  pending: "text-on-surface-variant",
 };
 
 export default function CatalystTimeline({
@@ -76,15 +69,55 @@ export default function CatalystTimeline({
     }
   }
 
-  const sorted = [...items].sort((a, b) =>
-    (b.actual_date ?? b.expected_date ?? "").localeCompare(a.actual_date ?? a.expected_date ?? ""),
+  // The next readout matters most, so upcoming events run soonest first and past ones follow,
+  // most recent first.
+  const today = new Date().toISOString().slice(0, 10);
+  const date = (c: Catalyst) => c.actual_date ?? c.expected_date ?? "";
+  const upcoming = items.filter(c => !c.actual_date && date(c) >= today).sort((a, b) => date(a).localeCompare(date(b)));
+  const past = items.filter(c => !upcoming.includes(c)).sort((a, b) => date(b).localeCompare(date(a)));
+
+  const row = (c: Catalyst) => (
+    <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 py-3 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto]">
+      {/* Phones give the date its own line, so the name keeps the full width. */}
+      <span className="col-span-2 font-mono text-xs tabular-nums text-on-surface-variant sm:col-span-1">
+        {date(c) || "TBD"}
+        <span className="ml-2 font-sans text-[11px] sm:ml-0 sm:block">{c.actual_date ? "Actual" : "Estimated"}</span>
+      </span>
+      <div className="min-w-0 break-words">
+        <p className="text-sm font-medium text-on-surface">{c.drug_program}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-on-surface-variant">
+          {c.event_type.replace(/_/g, " ")}
+          {c.trial_phase ? `, ${c.trial_phase}` : ""}
+          {c.indication ? `: ${c.indication}` : ""}
+          {c.source_url && <>{" · "}<a href={c.source_url} target="_blank" rel="noopener noreferrer" className="font-mono hover:text-primary hover:underline">{c.external_id ?? "Source record"}</a></>}
+        </p>
+      </div>
+      <select
+        aria-label={`Outcome for ${c.drug_program}`}
+        value={c.outcome}
+        onChange={(e) => setOutcome(c, e.target.value)}
+        className={`cursor-pointer rounded-md border-0 bg-transparent py-0.5 pl-1 text-right text-xs capitalize hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${c.outcome === "pending" ? "" : "font-medium"} ${OUTCOME_TEXT[c.outcome]}`}
+      >
+        {OUTCOMES.map((o) => (
+          <option key={o} value={o} className="bg-surface text-on-surface">
+            {o}
+          </option>
+        ))}
+      </select>
+    </li>
+  );
+  const group = (label: string, list: Catalyst[]) => list.length > 0 && (
+    <section aria-label={`${label} catalysts`}>
+      <h3 className="pb-1 pt-4 text-xs font-medium text-on-surface-variant first:pt-0">{label}</h3>
+      <ul className="divide-y divide-outline-variant/60">{list.map(row)}</ul>
+    </section>
   );
 
   return (
     <TerminalPanel
       title="Clinical catalysts"
       className={className}
-      bodyClassName="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 relative"
+      bodyClassName="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-4"
       action={
         <button
           type="button"
@@ -101,70 +134,15 @@ export default function CatalystTimeline({
       {error && <ErrorNote message={error} />}
       {loading && items.length === 0 ? (
         <Spinner label="Loading catalysts…" />
-      ) : sorted.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="grid h-full place-items-center text-center font-data-sm text-data-sm text-on-surface-variant">
           {canIngest ? "No catalysts yet. Fetch trials to build the timeline." : "No catalysts. Enable a provider to fetch."}
         </p>
       ) : (
-        <div className="relative">
-          <div className="absolute bottom-2 left-[39px] top-2 w-[1px] bg-outline-variant" />
-          <div className="flex flex-col gap-4">
-            {sorted.map((c) => {
-              const dated = c.actual_date ?? c.expected_date;
-              const resolved = !!c.actual_date;
-              const highlight = c.outcome === "positive";
-              return (
-                <div key={c.id} className="flex items-start gap-4">
-                  <div className="w-12 pt-0.5 text-right">
-                    <span className="block text-[11px] text-on-surface-variant">
-                      {dated ?? "TBD"}
-                    </span>
-                    <span className="text-[10px] text-on-surface-variant">{resolved ? "Actual" : "Est."}</span>
-                  </div>
-                  <div className={`mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full border border-surface ${DOT[c.outcome]}`} />
-                  <div
-                    className={`min-w-0 flex-1 break-words rounded-sm border p-2 ${
-                      highlight ? "border-primary/30 bg-primary/5" : "border-outline-variant bg-surface"
-                    }`}
-                  >
-                    <div className="mb-1 flex items-start justify-between gap-2">
-                      <span className={`text-xs font-semibold ${highlight ? "text-primary" : "text-on-surface"}`}>
-                        {c.drug_program}
-                      </span>
-                      <select
-                        aria-label={`Outcome for ${c.drug_program}`}
-                        value={c.outcome}
-                        onChange={(e) => setOutcome(c, e.target.value)}
-                        className={`max-w-[120px] rounded border px-1.5 py-1 text-xs capitalize focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${OUTCOME_STYLE[c.outcome]}`}
-                      >
-                        {OUTCOMES.map((o) => (
-                          <option key={o} value={o} className="bg-surface text-on-surface">
-                            {o}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="mb-1 text-xs leading-relaxed text-on-surface-variant">
-                      {c.event_type.replace(/_/g, " ")}
-                      {c.trial_phase ? `, ${c.trial_phase}` : ""}
-                      {c.indication ? `: ${c.indication}` : ""}
-                    </div>
-                    {c.source_url && (
-                      <a
-                        href={c.source_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block rounded border border-outline-variant bg-surface-container px-1.5 py-0.5 text-xs text-on-surface-variant hover:text-primary"
-                      >
-                        {c.external_id ?? "Source record"}
-                      </a>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <>
+          {group("Upcoming", upcoming)}
+          {group("Past", past)}
+        </>
       )}
     </TerminalPanel>
   );
