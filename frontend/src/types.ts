@@ -259,9 +259,22 @@ export interface ComparablesValue {
   comparables: Array<{ name: string; multiple: number }>;
 }
 
+/** The industry subgroup a company is placed in, and the valuation method it routes to. */
+export interface ValuationClassification {
+  subgroup: "clinical_biotech" | "commercial_biotech" | "pharma" | "medtech" | "life_science_tools" | "healthcare_services" | null;
+  label: string;
+  family: "drug" | "medtech" | "tools" | "services" | null;
+  method: "drug_rnpv" | "dcf";
+  terminal_value: boolean;
+  method_rationale: string;
+  basis: "economics" | "industry" | "override" | "default";
+  reason: string;
+}
+
 export interface ValuationResponse {
   comparables_value?: ComparablesValue | null;
   valuation_method: "drug_rnpv" | "dcf" | "unavailable";
+  classification?: ValuationClassification;
   dcf: DcfValuation | null;
   price_to_value: number | null;
   coverage: {

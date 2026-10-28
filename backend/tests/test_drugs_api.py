@@ -182,7 +182,12 @@ def test_valuation_reports_the_missing_filing_rather_than_a_number(client):
     assert sync["skipped"] is True and sync["drugs"] == 0
     assert any("no annual report" in w for w in sync["warnings"])
 
+    # CARO is a device maker, so its headline is a DCF and its reason is the DCF's.
     body = client.post(f"{V1}/companies/CARO/valuation", json={}).get_json()
+    assert body["classification"]["subgroup"] == "medtech"
+    assert body["equity_value"] is None and "whole-company DCF, which is unavailable" in body["note"]
+
+    body = client.post(f"{V1}/companies/CARO/valuation", json={"subgroup": "clinical_biotech"}).get_json()
     assert body["equity_value"] is None and "No drug could be valued" in body["note"]
 
 

@@ -26,6 +26,9 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
   const change = useValueChange(result.value_per_share, result.company?.ticker ?? "");
   const coverage = result.coverage;
   const dcf = result.valuation_method === "dcf" && result.dcf?.status === "available" ? result.dcf : null;
+  const classification = result.classification;
+  // A device, tools or services company is valued on DCF by design, not as a fallback.
+  const dcfByDesign = classification?.method === "dcf";
   const incomplete = !dcf && coverage?.company_value_allowed === false;
   const multiple = dcf ? result.price_to_value : result.price_to_sotp;
   const gap = dcf ? null : result.comparables_value ?? null;
@@ -44,21 +47,22 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
   return <div className="space-y-4">
     <div className="valuation-summary">
       <div className="valuation-estimate">
-        <p className="valuation-eyebrow">{dcf ? "DCF value per share" : incomplete ? "Company valuation unavailable" : "Modeled value per share"}</p>
+        <p className="valuation-eyebrow">{dcf ? "DCF value per share" : incomplete || dcfByDesign ? "Company valuation unavailable" : "Modeled value per share"}</p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-3 font-mono text-3xl font-semibold tracking-tight text-on-surface">{formatPrice(result.value_per_share)}
           <span aria-live="polite" className="text-sm font-medium">{change != null && <span key={change} className={`valuation-change ${change > 0 ? "text-primary" : "text-error"}`}>{change > 0 ? "+" : "−"}{formatPrice(Math.abs(change))} a share</span>}</span>
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{dcf ? "Whole-company cash flows and terminal value, adjusted for net cash or debt." : incomplete ? "The included drugs do not support a whole-company estimate." : result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : "Sum of the parts, after overhead and net cash."}</p>
+        <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{dcf ? "Whole-company cash flows and terminal value, adjusted for net cash or debt." : dcfByDesign ? "The whole-company DCF this subgroup uses cannot be calculated from the filing." : incomplete ? "The included drugs do not support a whole-company estimate." : result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : "Sum of the parts, after overhead and net cash."}</p>
       </div>
       <div className="valuation-market">
         <div><p className="valuation-eyebrow">Latest close</p><p className="mt-2 font-mono text-xl font-medium">{formatPrice(result.current_price)}</p><p className="mt-1 text-[11px] text-on-surface-variant">{result.current_price == null ? "Price unavailable" : result.price_as_of ?? "Date unavailable"}{result.price_source === "mock" && " (Sample data)"}</p></div>
         <div className="valuation-multiple"><p className="valuation-eyebrow">{dcf ? "Price to DCF" : "Price to SOTP"}</p><p className="mt-2 font-mono text-xl font-medium">{multiple == null ? "N/A" : `${multiple.toFixed(2)}×`}</p><p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">{multiple == null ? "Requires a price and positive modeled value." : multiple < 1 ? "Price is below the modeled value." : multiple > 1 ? "Price is above the modeled value." : "Price matches the modeled value."}</p></div>
       </div>
     </div>
-    {dcf && <p className="rounded-xl bg-surface-container-low p-4 text-xs leading-relaxed text-on-surface-variant">Using DCF because the drug model cannot support a company estimate. This values the consolidated operating business. Drug rNPV and pipeline estimates are kept separate and are not added.</p>}
-    {result.dcf?.status === "unavailable" && <p className="rounded-xl bg-caution/10 p-4 text-xs leading-relaxed text-caution">DCF also unavailable: {result.dcf.reason}</p>}
+    {classification && <p className="text-xs leading-relaxed text-on-surface-variant" aria-label="Valuation subgroup"><strong className="font-semibold text-on-surface">{classification.label}</strong>{classification.basis === "override" && " (set by you)"}. {classification.reason} {classification.method_rationale}</p>}
+    {dcf && !dcfByDesign && <p className="rounded-xl bg-surface-container-low p-4 text-xs leading-relaxed text-on-surface-variant">Using DCF because the drug model cannot support a company estimate. This values the consolidated operating business. Drug rNPV and pipeline estimates are kept separate and are not added.</p>}
+    {result.dcf?.status === "unavailable" && <p className="rounded-xl bg-caution/10 p-4 text-xs leading-relaxed text-caution">{dcfByDesign ? "DCF unavailable, and drug rNPV is not used in its place" : "DCF also unavailable"}: {result.dcf.reason}</p>}
     {/* Coverage changes the answer only when it is incomplete; otherwise it is supporting detail. */}
-    {coverage && !dcf && incomplete && <div className="rounded-xl border border-caution/30 bg-caution/5 p-4" aria-label="Valuation coverage">
+    {coverage && !dcf && !dcfByDesign && incomplete && <div className="rounded-xl border border-caution/30 bg-caution/5 p-4" aria-label="Valuation coverage">
       <h3 className="text-sm font-semibold">Incomplete business coverage{coverage.fiscal_year != null && ` · FY${coverage.fiscal_year}`}</h3>
       <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{coverage.note}</p>
       {coverage.reported_revenue != null && coverage.reported_revenue > 0 && <dl className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
@@ -69,7 +73,7 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
       {incomplete && <p className="mt-3 text-xs leading-relaxed text-on-surface-variant">A company estimate requires at least {formatPct(coverage.minimum_revenue_fraction, 0)} revenue coverage from the same fiscal year. Diagnostic, device and nutrition businesses need their own operating-business valuation. Missing business value is unknown, not zero.</p>}
       {coverage.omitted.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer">Revenue not included in coverage ({coverage.omitted.length})</summary><ul className="mt-2 max-h-40 space-y-2 overflow-y-auto">{coverage.omitted.map((item, index) => <li key={`${item.name}-${index}`}><strong>{item.name}</strong>: {item.reason}</li>)}</ul></details>}
     </div>}
-    {coverage && !dcf && !incomplete && <details className="valuation-disclosure" aria-label="Valuation coverage">
+    {coverage && !dcf && !dcfByDesign && !incomplete && <details className="valuation-disclosure" aria-label="Valuation coverage">
       <summary>Revenue coverage{coverage.revenue_fraction != null && ` ${formatPct(coverage.revenue_fraction, 1)}`}{gap && " · gap filled on comparables"}{coverage.fiscal_year != null && ` · FY${coverage.fiscal_year}`}</summary>
       <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{coverage.note}</p>
       {coverage.reported_revenue != null && coverage.reported_revenue > 0 && <dl className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">

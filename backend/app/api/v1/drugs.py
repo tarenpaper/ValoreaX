@@ -15,6 +15,7 @@ from app.providers.factory import get_sec_provider
 from app.services.drug_sync import sync_drugs
 from app.services.rnpv_benchmarks import EROSION, HORIZON_YEARS
 from app.services.rnpv_valuation import value_company
+from app.services.subgroup import SUBGROUPS
 
 bp = Blueprint("drugs", __name__)
 
@@ -53,6 +54,8 @@ class ValuationSchema(ValuationAssumptionsSchema):
     # The stand-in for programmes the filing gives no population for. On by default, but it
     # rests on a weaker analog than the rest of the model, so it can be switched off.
     include_continuing_value = fields.Boolean(load_default=True)
+    # Replaces the automatic subgroup, and with it the headline valuation method.
+    subgroup = fields.String(load_default=None, allow_none=True, validate=validate.OneOf(sorted(SUBGROUPS)))
 
 
 def _asset_to_dict(row):
@@ -131,4 +134,5 @@ def valuation(identifier):
         horizon=args["horizon_years"], include_sensitivity=args["include_sensitivity"],
         include_continuing_value=args["include_continuing_value"],
         dcf_growth_rate=args["dcf_growth_rate"],
-        dcf_terminal_growth_rate=args["dcf_terminal_growth_rate"]))
+        dcf_terminal_growth_rate=args["dcf_terminal_growth_rate"],
+        subgroup=args["subgroup"]))

@@ -37,6 +37,7 @@ from app.services.rnpv_benchmarks import (
     YEARS_TO_PEAK,
     development_cost_for,
 )
+from app.services.subgroup import DCF, classify
 from app.services.valuation_coverage import assess_coverage, gap_fill_value
 
 
@@ -262,12 +263,12 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
 
 SOTP_CACHE_TTL = 3600
 SOTP_CACHE_NS = "sotp_valuation"
-SOTP_MODEL_VERSION = 5
+SOTP_MODEL_VERSION = 6
 
 
 def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
                     include_sensitivity, include_continuing_value, history, raw_id,
-                    dcf_growth_rate, dcf_terminal_growth_rate) -> str:
+                    dcf_growth_rate, dcf_terminal_growth_rate, subgroup=None) -> str:
     """Hash of every input that changes the projection, fits in cache_entries.key."""
     payload = {
         "model_version": SOTP_MODEL_VERSION,
@@ -282,6 +283,7 @@ def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
         "rate": round(discount_rate, 6),
         "sensitivity": include_sensitivity,
         "continuing": include_continuing_value,
+        "subgroup": subgroup,
         "assets": [
             [row.id, bool(row.included), row.name, row.kind, row.xbrl_member,
              row.phase, row.modality, row.extracted or "", row.overrides or ""]
@@ -298,8 +300,14 @@ def value_company(session, company, discount_rate: float | None = None,
                   include_sensitivity: bool = False,
                   include_continuing_value: bool = True,
                   dcf_growth_rate: float | None = None,
-                  dcf_terminal_growth_rate: float = 0.02) -> dict:
-    """Sum-of-the-parts rNPV for one company, with its inputs and their provenance."""
+                  dcf_terminal_growth_rate: float = 0.02,
+                  subgroup: str | None = None) -> dict:
+    """Value one company on the method its subgroup calls for, with inputs and provenance.
+
+    Drug developers get the sum-of-the-parts rNPV, falling back to a whole-company DCF when
+    the drugs cannot support a value. Medtech, tools and services get the DCF as their
+    headline; drug rNPV is never substituted for it. `subgroup` overrides the classifier.
+    """
     start_year = start_year or date.today().year
     metrics = latest_annual_metrics(session, company.id)
     history = annual_metrics_by_year(session, company.id, latest_n=3)
@@ -316,7 +324,7 @@ def value_company(session, company, discount_rate: float | None = None,
     key = _sotp_cache_key(
         company, metrics, quote, discount_rate, start_year, horizon,
         include_sensitivity, include_continuing_value, history, raw_id,
-        dcf_growth_rate, dcf_terminal_growth_rate,
+        dcf_growth_rate, dcf_terminal_growth_rate, subgroup,
     )
 
     def compute() -> dict:
@@ -324,6 +332,8 @@ def value_company(session, company, discount_rate: float | None = None,
         excluded_rows = [row for row in company.drug_assets if not row.included]
         excluded = [row.name for row in excluded_rows]
 
+        classification = classify(company, metrics, company.drug_assets, subgroup)
+        dcf_primary = classification["method"] == DCF
         built = [build_asset(row, start_year) for row in rows]
         assets = [asset for asset, _ in built]
         economics, economics_detail = company_economics(metrics)
@@ -372,16 +382,23 @@ def value_company(session, company, discount_rate: float | None = None,
             entry["provenance"] = built[position][1]
 
         dcf = None
-        if outcome.value_per_share is None:
+        if dcf_primary or outcome.value_per_share is None:
             dcf = value_dcf(supplement_interest(session, history, raw_id, company.id), discount_rate,
                             growth_rate=dcf_growth_rate, terminal_growth_rate=dcf_terminal_growth_rate,
                             include_sensitivity=include_sensitivity, industry=company.industry)
         using_dcf = dcf is not None and dcf["status"] == "available"
+        if dcf_primary and not using_dcf:
+            outcome.equity_value = outcome.value_per_share = None
         valuation_method = "dcf" if using_dcf else "drug_rnpv" if outcome.equity_value is not None else "unavailable"
         if using_dcf:
             outcome.equity_value, outcome.value_per_share = dcf["equity_value"], dcf["value_per_share"]
             net_cash, shares = dcf["net_cash"], dcf["shares_outstanding"]
-            outcome.note = "Drug rNPV cannot support a company estimate. The headline uses a separate whole-company DCF; drug values are not added."
+            outcome.note = (f"{classification['label']} is valued as a whole company on free cash flow; drug values are not added."
+                            if dcf_primary else
+                            "Drug rNPV cannot support a company estimate. The headline uses a separate whole-company DCF; drug values are not added.")
+        elif dcf_primary:
+            outcome.note = (f"{classification['label']} is valued on a whole-company DCF, which is unavailable: "
+                            f"{dcf['reason']} Drug rNPV is not used in its place.")
         elif dcf is not None:
             outcome.note = " ".join(filter(None, (outcome.note, f"DCF unavailable: {dcf['reason']}")))
 
@@ -416,7 +433,7 @@ def value_company(session, company, discount_rate: float | None = None,
 
         return {
             "company": {"id": company.id, "ticker": company.ticker, "name": company.name},
-            "valuation_method": valuation_method, "dcf": dcf,
+            "valuation_method": valuation_method, "classification": classification, "dcf": dcf,
             "discount_rate": discount_rate, "start_year": start_year, "horizon_years": horizon,
             "assets": outcome.assets, "unvalued": outcome.unvalued, "excluded": excluded,
             "asset_value": outcome.asset_value, "continuing_value": continuing,
