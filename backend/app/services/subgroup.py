@@ -6,7 +6,10 @@ The subgroups differ in where their value comes from, so they are valued differe
   patent cliff. Each drug is its own rNPV with no terminal value (`rnpv_valuation`).
 * Medtech, life-science tools and healthcare services own franchises that iterate rather
   than expire: devices are replaced by the next generation, consumables recur. They are
-  valued as a whole company on free cash flow, with a terminal value (`dcf`).
+  valued as a whole company on free cash flow, with a terminal value (`dcf`). Contract
+  research organisations are split out because signed backlog, not past growth, sets their
+  next year's revenue (`backlog`); medtech growth follows the installed base when the
+  filing states it (`installed_base`).
 * Managed care insurers hold float and regulated capital, so their cash flow follows claims
   reserves rather than the business. They are valued on earnings above their cost of
   equity (`residual_income`).
@@ -32,6 +35,9 @@ RESIDUAL_INCOME = "residual_income"
 # R&D above this share of revenue marks a company still reinvesting like a biotech rather
 # than harvesting a portfolio like a pharma. Large pharma runs at roughly 15-30%.
 PHARMA_MAX_RD_INTENSITY = 0.30
+# Backlog of at least a year's revenue marks a business that sells multi-year contracts.
+# CROs hold 1.6-2x (IQVIA, Medpace, Fortrea); tools makers 0.1-0.6x (Thermo, Agilent).
+CRO_MIN_BACKLOG_TO_REVENUE = 1.0
 
 SUBGROUPS = {
     "clinical_biotech": {"label": "Clinical-stage biotech", "family": "drug", "method": DRUG_RNPV},
@@ -39,6 +45,7 @@ SUBGROUPS = {
     "pharma": {"label": "Pharma", "family": "drug", "method": DRUG_RNPV},
     "medtech": {"label": "Medical devices & diagnostics", "family": "medtech", "method": DCF},
     "life_science_tools": {"label": "Life-science tools & services", "family": "tools", "method": DCF},
+    "contract_research": {"label": "Contract research", "family": "tools", "method": DCF},
     "healthcare_services": {"label": "Healthcare services", "family": "services", "method": DCF},
     "managed_care": {"label": "Managed care", "family": "insurance", "method": RESIDUAL_INCOME},
 }
@@ -61,7 +68,8 @@ _INDUSTRY_HINTS = (
                       "managed care", "healthcare plans")),
     ("research", ("commercial physical & biological research", "commercial physical and biological research")),
     ("tools", ("laboratory analytical", "laboratory apparatus", "medical laboratories",
-               "testing laboratories", "measuring & controlling", "life science tools")),
+               "testing laboratories", "measuring & controlling", "instruments for measurement",
+               "life science tools")),
     # Drugs before devices: SIC 2836 reads "Biological Products, (No Diagnostic Substances)".
     ("drug", ("pharmaceutical", "biological products", "medicinal chemicals", "biotechnology",
               "biopharma")),
@@ -134,6 +142,15 @@ def _drug_stage(evidence) -> tuple[str, str]:
     return "commercial_biotech", f"Sells drugs, but {why}."
 
 
+def _tools(evidence, reason, basis="economics"):
+    ratio = evidence["backlog_to_revenue"]
+    if ratio is not None and ratio >= CRO_MIN_BACKLOG_TO_REVENUE:
+        return _result("contract_research", "economics",
+                       f"{reason} Signed backlog is {ratio:.1f}x a year's revenue, so it sells "
+                       f"multi-year contracts and backlog sets its near-term revenue.", evidence)
+    return _result("life_science_tools", basis, reason, evidence)
+
+
 def classify(company, metrics, drug_rows, override: str | None = None) -> dict:
     """The subgroup, the valuation method it implies, and the reason for both."""
     selling, pipeline = _drug_assets(drug_rows)
@@ -143,7 +160,10 @@ def classify(company, metrics, drug_rows, override: str | None = None) -> dict:
         "research_development": _number(metrics, "research_development"),
         "operating_cash_flow": _number(metrics, "operating_cash_flow"),
         "selling_drugs": selling, "pipeline_programmes": pipeline,
+        "remaining_performance_obligation": _number(metrics, "remaining_performance_obligation"),
     }
+    backlog, revenue_now = evidence["remaining_performance_obligation"], evidence["revenue"]
+    evidence["backlog_to_revenue"] = backlog / revenue_now if backlog is not None and revenue_now else None
     if override is not None:
         return _result(override, "override", "Set by you; the automatic classification is ignored.", evidence)
 
@@ -154,13 +174,14 @@ def classify(company, metrics, drug_rows, override: str | None = None) -> dict:
         if pipeline or selling or (research is not None and research >= (revenue or 0) and research > 0):
             key, reason = _drug_stage(evidence)
             return _result(key, "economics", f"Files as a research lab but develops its own drugs. {reason}", evidence)
-        return _result("life_science_tools", "economics",
-                       "Files as a research lab, has no drug programmes of its own and earns more "
-                       "than it spends on R&D, so it sells research as a service.", evidence)
+        return _tools(evidence, "Files as a research lab, has no drug programmes of its own and "
+                                "earns more than it spends on R&D, so it sells research as a service.")
     if hint == "drug":
         key, reason = _drug_stage(evidence)
         return _result(key, "economics", reason, evidence)
-    if hint in ("medtech", "tools", "services", "managed_care"):
+    if hint == "tools":
+        return _tools(evidence, f"SEC industry: {company.industry}.", basis="industry")
+    if hint in ("medtech", "services", "managed_care"):
         key = {"medtech": "medtech", "tools": "life_science_tools", "services": "healthcare_services",
                "managed_care": "managed_care"}[hint]
         return _result(key, "industry", f"SEC industry: {company.industry}.", evidence)

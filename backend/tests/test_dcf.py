@@ -265,3 +265,21 @@ def test_current_normalization_skips_the_stored_payload_entirely(db, monkeypatch
     cache.set('normalization_version', '7', {'raw_id': raw.id, 'version': NORMALIZATION_VERSION - 1}, None)
     assert supplement_interest(db.session, rows, raw.id, company_id=7)[2025]['interest_paid'].value == 3
     assert len(calls) == 1
+
+
+def test_a_debt_free_filer_is_valued_with_zero_interest_on_evidence_only():
+    from app.services.normalization import DEBT_FREE_CONCEPT
+    rows = history()
+    for year, metrics in rows.items():
+        for name in ("interest_paid", "interest_income"):
+            del metrics[name]
+        metrics["total_debt"] = metric("total_debt", 0, year, status="derived", xbrl_concept=DEBT_FREE_CONCEPT,
+                                       period_start=None)
+    result = value(rows)
+    assert result["status"] == "available"
+    assert all(row["interest"] == 0 and row["interest_basis"] == "debt_free" for row in result["history"])
+    assert result["net_cash"] == 40 and any("zero on that evidence" in w for w in result["warnings"])
+    # A zero debt balance without that evidence is not enough to set interest to zero.
+    for metrics in rows.values():
+        metrics["total_debt"].xbrl_concept = "LongTermDebtNoncurrent"
+    assert "missing interest is not zero" in value(rows)["reason"]

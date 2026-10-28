@@ -128,3 +128,15 @@ def test_managed_care_routes_to_residual_income_and_is_refused_by_the_dcf():
     result = classify(company("Hospital & Medical Service Plans"), metrics(revenue=400e9), [])
     assert (result["subgroup"], result["method"], result["terminal_value"]) == ("managed_care", RESIDUAL_INCOME, True)
     assert "financial institutions" in value_dcf({2025: {}}, .1, industry="Hospital & Medical Service Plans")["reason"]
+
+
+def test_backlog_of_a_years_revenue_marks_contract_research():
+    lab = company("Services-Commercial Physical & Biological Research")
+    cro = classify(lab, metrics(revenue=16e9, research_development=0, operating_cash_flow=2e9,
+                                remaining_performance_obligation=34e9), [])
+    assert cro["subgroup"] == "contract_research" and "2.1x" in cro["reason"]
+    tools = classify(company("Measuring & Controlling Devices, NEC"),
+                     metrics(revenue=44e9, remaining_performance_obligation=28e9), [])
+    assert tools["subgroup"] == "life_science_tools"
+    danaher = classify(company("Industrial Instruments For Measurement, Display, and Control"), metrics(revenue=24e9), [])
+    assert danaher["subgroup"] == "life_science_tools"

@@ -123,6 +123,9 @@ CONCEPT_MAP: dict[str, list[tuple[str, str]]] = {
     # line, so the ratio is unavailable for them rather than estimated.
     "premiums": [("us-gaap", "PremiumsEarnedNet")],
     "medical_costs": [("us-gaap", "PolicyholderBenefitsAndClaimsIncurredNet")],
+    # --- Contract research backlog (see app/services/backlog.py) -----------------
+    # Signed work not yet recognised. For CROs it runs to about two years of revenue.
+    "remaining_performance_obligation": [("us-gaap", "RevenueRemainingPerformanceObligation")],
 }
 
 # Concepts surfaced to the dashboard as first-class financial inputs.
@@ -136,7 +139,7 @@ _FLOW_CONCEPTS = {
     "net_income_common", "premiums", "medical_costs",
 }
 # Bump when normalized concepts change so unchanged SEC payloads are re-normalized.
-NORMALIZATION_VERSION = 5
+NORMALIZATION_VERSION = 7
 # Must match `FinancialMetric.xbrl_concept` (tests/test_normalization.py asserts this).
 XBRL_CONCEPT_MAX_LENGTH = 128
 
@@ -148,10 +151,26 @@ _SECURITIES_CONCEPTS = ("marketable_securities_current", "marketable_securities_
 # data-quality gap and must not raise a MISSING row or warning.
 _OPTIONAL_CONCEPTS = (*_SECURITIES_CONCEPTS, "cost_of_revenue", "pretax_income", "interest_expense",
                       "income_tax_expense", "interest_paid", "interest_income", "gross_profit", "net_income",
-                      "common_equity", "net_income_common", "premiums", "medical_costs")
+                      "common_equity", "net_income_common", "premiums", "medical_costs",
+                      "remaining_performance_obligation")
 # Concepts keyed by report fiscal year (`fy`) rather than period-end year. DEI
 # cover-page shares are dated at the filing date, not the fiscal year end.
 _YEAR_FROM_FY = {"shares_outstanding"}
+
+# Debt is zero only on evidence, never by absence. A year qualifies when its 10-K tags total
+# liabilities (so the balance sheet is tagged) and tags no borrowing and no interest with a
+# positive value. Explicit zeros are evidence too: Medpace reports InterestPaidNet of 0.
+# Finance leases are outside total debt here, as they are in the debt derivation below.
+# Remaining or maximum credit-line capacity is undrawn, so it is not a borrowing.
+DEBT_FREE_CONCEPT = "NoBorrowingsOrInterestTagged"
+_BORROWING_EVIDENCE = re.compile(
+    r"^(?:LongTermDebt\w*|DebtCurrent|DebtLongtermAndShorttermCombinedAmount|"
+    r"DebtInstrumentCarryingAmount|DebtInstrumentFaceAmount|ShortTermBorrowings|OtherBorrowings|"
+    r"CommercialPaper|LineOfCredit|LongTermLineOfCredit\w*|LineOfCreditFacilityAmountOutstanding|"
+    r"NotesPayable\w*|ConvertibleNotesPayable\w*|ConvertibleDebt\w*|SeniorNotes\w*|SecuredDebt\w*|"
+    r"UnsecuredDebt\w*|LoansPayable\w*|BankLoans\w*|OtherLongTermDebt\w*)$")
+_INTEREST_EVIDENCE = re.compile(
+    r"^(?:InterestExpense\w*|InterestAndDebtExpense|InterestPaid|InterestPaidNet|InterestCostsIncurred)$")
 _UNIT_BY_CONCEPT = {"shares_outstanding": "shares"}
 _ANNUAL_MIN_DAYS = 300
 _ANNUAL_MAX_DAYS = 400
@@ -328,6 +347,20 @@ def _pick_concept(rows: list[dict], norm_concept: str, candidates: list[tuple[st
     return merged[latest_year].get("taxonomy"), merged[latest_year].get("concept"), merged
 
 
+def _debt_free_years(rows: list[dict], liabilities_by_year: dict[int, dict]) -> dict[int, dict]:
+    """{year: total-liabilities row} for years whose 10-Ks tag no positive borrowing or interest."""
+    disqualified = set()
+    for row in rows:
+        if (row.get("form") not in ("10-K", "10-K/A") or not row.get("end") or not isinstance(row.get("val"), (int, float))
+                or row["val"] <= 0):
+            continue
+        concept = row.get("concept") or ""
+        if _BORROWING_EVIDENCE.match(concept) or _INTEREST_EVIDENCE.match(concept):
+            disqualified.add(int(row["end"][:4]))
+    return {year: row for year, row in liabilities_by_year.items()
+            if year not in disqualified and int(row["end"][:4]) == year}
+
+
 def _missing_metric(concept: str, fy: int, source: str) -> NormalizedMetric:
     return NormalizedMetric(
         concept=concept, value=None, unit=_UNIT_BY_CONCEPT.get(concept, "USD"),
@@ -489,6 +522,9 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
     if not oi_by_year:
         warnings.append("Operating income not reported and not derivable from tagged components.")
 
+    _, _, liabilities_by_year = _pick_concept(facts, "liabilities", [("us-gaap", "Liabilities")])
+    debt_free = _debt_free_years(facts, liabilities_by_year)
+
     # Determine which fiscal years we have data for, keep the most recent N.
     # Helper-only concepts (GP/OpEx/Costs) don't drive year selection on their own.
     year_driving = ("revenue", "cash", "shares_outstanding", "debt_noncurrent",
@@ -576,19 +612,28 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
                 note += " Current portion not found; total debt may be understated."
             accn = (nc or cur).get("accn")
             form = (nc or cur).get("form")
+        elif fy in debt_free:
+            total_debt = 0.0
+            confidence = 0.9
+            note = ("No borrowing and no interest is tagged in this year's 10-K, while total "
+                    "liabilities are, so debt is zero on that evidence.")
+            accn = debt_free[fy].get("accn")
+            form = debt_free[fy].get("form")
         else:
             status = MetricStatus.MISSING
             confidence = 0.0
             note = "No debt concepts reported (treated as ~0 for net-debt calc)."
             accn = None
             form = None
+        evidence_row = nc or cur or debt_free.get(fy)
         metrics.append(
             NormalizedMetric(
                 concept="total_debt", value=total_debt, unit="USD",
                 fiscal_year=fy, fiscal_period="FY", period_start=None,
-                period_end=_parse_date((nc or cur or {}).get("end")) if (nc or cur) else None,
-                xbrl_concept="+".join(p for p in (
-                    used_concept.get("debt_noncurrent"), used_concept.get("debt_current")) if p) or None,
+                period_end=_parse_date(evidence_row.get("end")) if evidence_row else None,
+                xbrl_concept=("+".join(p for p in (
+                    used_concept.get("debt_noncurrent"), used_concept.get("debt_current")) if p)
+                    if (nc or cur) else DEBT_FREE_CONCEPT if fy in debt_free else None),
                 taxonomy="derived", form=form, accession_number=accn,
                 source="derived", status=status, confidence=confidence, quality_note=note,
             )

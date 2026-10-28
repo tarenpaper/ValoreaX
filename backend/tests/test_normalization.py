@@ -360,3 +360,37 @@ def test_absent_managed_care_concepts_raise_no_missing_rows():
     result = normalize_company_facts(MockSecProvider().get_company_facts("VALX").payload, source="mock")
     concepts = {m.concept for m in result.metrics}
     assert not {"premiums", "medical_costs"} & concepts
+
+
+def _debt_free_payload(**extra):
+    concepts = {
+        "Revenues": [_flow(100e6, 2025, 2025, "a")],
+        "CashAndCashEquivalentsAtCarryingValue": [_instant(50e6, 2025, 2025, "a")],
+        "Liabilities": [_instant(30e6, 2025, 2025, "a")],
+        "LineOfCreditFacilityRemainingBorrowingCapacity": [_instant(500e6, 2025, 2025, "a")],
+    }
+    concepts.update(extra)
+    return _payload("DEBT FREE", concepts)
+
+
+def test_debt_is_zero_only_when_liabilities_are_tagged_and_no_borrowing_or_interest_is():
+    from app.services.normalization import DEBT_FREE_CONCEPT
+    debt = _by_concept(normalize_company_facts(_debt_free_payload(), source="sec_edgar"), "total_debt", 2025)
+    assert debt.value == 0 and debt.status == MetricStatus.DERIVED
+    assert debt.xbrl_concept == DEBT_FREE_CONCEPT and debt.accession_number == "a"
+    zero_interest = _debt_free_payload(InterestPaidNet=[_flow(0, 2025, 2025, "a")])
+    assert _by_concept(normalize_company_facts(zero_interest, source="sec_edgar"), "total_debt", 2025).value == 0
+
+
+@pytest.mark.parametrize("extra", [
+    {"InterestExpense": [_flow(2e6, 2025, 2025, "a")]},
+    {"ConvertibleNotesPayable": [_instant(40e6, 2025, 2025, "a")]},
+    {"LineOfCredit": [_instant(10e6, 2025, 2025, "a")]},
+    {"Liabilities": []},
+])
+def test_any_borrowing_interest_or_untagged_balance_sheet_leaves_debt_missing(extra):
+    payload = _debt_free_payload(**extra)
+    if extra == {"Liabilities": []}:
+        del payload["facts"]["us-gaap"]["Liabilities"]
+    debt = _by_concept(normalize_company_facts(payload, source="sec_edgar"), "total_debt", 2025)
+    assert debt.value is None and debt.status == MetricStatus.MISSING

@@ -249,3 +249,12 @@ def runway_quarters(metrics: dict) -> float | None:
     """Runway in quarters, or None when not burning cash or not computable."""
     figure = _runway(metrics)
     return round(figure.value, 2) if figure.value is not None else None
+
+
+def cash_and_burn(metrics: dict) -> dict:
+    """Liquidity and quarterly burn as the runway figure measures them, with their basis."""
+    burn, _, _, burn_note, scale, burning = _burn(metrics)
+    funds, funds_concept, funds_note = _liquidity_parts(metrics)
+    return {"funds": funds.value if funds is not None else None, "funds_basis": funds_concept,
+            "funds_note": funds_note, "quarterly_burn": burn if burning else None,
+            "burning": burning, "burn_note": burn_note, "burn_confidence": scale}

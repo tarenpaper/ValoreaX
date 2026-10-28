@@ -249,9 +249,46 @@ export interface DcfAvailable {
   sensitivity: { discount_rates: number[]; terminal_growth_rates: number[]; value_per_share: (number | null)[][] } | null;
 }
 
-export type DcfValuation = DcfAvailable | {
+export type DcfValuation = (DcfAvailable | {
   status: "unavailable"; reason: string; warnings: string[]; history: DcfHistory[]; method: string;
-};
+}) & { growth_driver?: GrowthDriver | null };
+
+/** A subgroup's own read on next year's growth, used in place of trailing revenue growth. */
+export type GrowthDriver = {
+  status: "available" | "unavailable"; reason: string | null; growth?: number;
+  explanation?: string; warnings?: string[];
+} & ({
+  basis: "backlog"; conversion?: number; book_to_bill?: number; backlog?: number; backlog_to_revenue?: number;
+  history: Array<{ fiscal_year: number; revenue: number; opening_backlog: number; closing_backlog: number;
+    conversion: number; book_to_bill: number }>;
+} | {
+  basis: "installed_base"; platform?: string; metric?: "procedures" | "installed_base";
+  rows: Array<{ platform: string; metric: "procedures" | "installed_base"; current: number; prior: number;
+    fiscal_year: number | null; quote: string }>;
+});
+
+export interface CatalystRef {
+  drug_program: string; event_type: string; expected_date: string; trial_phase: string | null;
+  source: string; source_url: string | null; external_id: string | null;
+}
+
+/** The equity raise a cash-burning drug developer needs, and value per share after it. */
+export interface Financing {
+  status: "available" | "not_needed" | "unavailable"; reason: string | null;
+  policy: { target_runway_quarters: number; quarters_after_catalyst: number; raise_discount: number };
+  runway_quarters?: number; target_quarters?: number; quarters_to_catalyst?: number | null;
+  next_catalyst?: CatalystRef | null; raise_amount?: number; raise_price?: number;
+  new_shares?: number; dilution?: number; value_per_share?: number; value_per_share_before?: number;
+  burn_note?: string;
+}
+
+/** The lead programme's next readout as a success and a failure value per share. */
+export interface CatalystTree {
+  programme: string; indication: string | null; phase: string; next_phase: string;
+  pass_probability: number; peak_sales_basis: "disclosed_population" | "company_median_product";
+  rnpv: number; success_rnpv: number; catalyst: CatalystRef | null;
+  value_per_share: number; success_value_per_share: number; failure_value_per_share: number; note: string;
+}
 
 type MetricSources = Record<string, { value: number | null; source: string; concept: string | null;
   fiscal_year: number; period_end: string; accession_number: string | null }>;
@@ -286,7 +323,7 @@ export interface ComparablesValue {
 
 /** The industry subgroup a company is placed in, and the valuation method it routes to. */
 export interface ValuationClassification {
-  subgroup: "clinical_biotech" | "commercial_biotech" | "pharma" | "medtech" | "life_science_tools" | "healthcare_services" | "managed_care" | null;
+  subgroup: "clinical_biotech" | "commercial_biotech" | "pharma" | "medtech" | "life_science_tools" | "healthcare_services" | "managed_care" | "contract_research" | null;
   label: string;
   family: "drug" | "medtech" | "tools" | "services" | "insurance" | null;
   method: "drug_rnpv" | "dcf" | "residual_income";
@@ -302,6 +339,8 @@ export interface ValuationResponse {
   classification?: ValuationClassification;
   dcf: DcfValuation | null;
   residual_income?: ResidualIncomeValuation | null;
+  financing?: Financing | null;
+  catalyst_tree?: CatalystTree | null;
   price_to_value: number | null;
   coverage: {
     status: "covered" | "pre_revenue" | "pre_commercial" | "gap_filled" | "incomplete" | "inconsistent" | "unknown";

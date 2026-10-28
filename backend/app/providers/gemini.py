@@ -5,6 +5,9 @@ import re
 import requests
 
 from app.providers.base import ProviderError
+from app.services.installed_base import METRICS as INSTALLED_BASE_METRICS
+from app.services.installed_base import PROMPT as INSTALLED_BASE_PROMPT
+from app.services.installed_base import validate as validate_installed_base
 from app.services.llm_backtest import BACKTEST_PROMPT, validate_backtest_result
 from app.services.llm_clinical import CLINICAL_PROMPT
 from app.services.llm_filing import (
@@ -84,6 +87,13 @@ EXCLUSIVITY_SCHEMA = {'type': 'object', 'properties': {
                    ['product', 'protection', 'territory', 'expiry_year', 'evidence_id', 'quote']),
     'caveats': _items({'text': _STRING, **_CITED}, ['text', 'evidence_id', 'quote'])},
     'required': ['rows', 'caveats']}
+
+INSTALLED_BASE_SCHEMA = {'type': 'object', 'properties': {
+    'rows': _items({'platform': _STRING, 'metric': {'type': 'string', 'enum': list(INSTALLED_BASE_METRICS)},
+                    'current_text': _STRING, 'prior_text': _STRING, 'fiscal_year': {'type': 'integer'},
+                    **_CITED},
+                   ['platform', 'metric', 'current_text', 'prior_text', 'evidence_id', 'quote'])},
+    'required': ['rows']}
 
 
 def _answer_text(body):
@@ -187,6 +197,12 @@ def generate_filing_business(config, evidence):
 def generate_filing_exclusivity(config, evidence):
     """Patent and exclusivity expiry rows from a 10-K."""
     return _generate(config, EXCLUSIVITY_PROMPT, EXCLUSIVITY_SCHEMA, validate_exclusivity, evidence, "",
+                     max_output_tokens=FILING_OUTPUT_TOKENS, read_timeout=_filing_timeout(config))
+
+
+def generate_filing_installed_base(config, evidence):
+    """Installed base and procedure volume for two years from a medtech 10-K."""
+    return _generate(config, INSTALLED_BASE_PROMPT, INSTALLED_BASE_SCHEMA, validate_installed_base, evidence, "",
                      max_output_tokens=FILING_OUTPUT_TOKENS, read_timeout=_filing_timeout(config))
 
 

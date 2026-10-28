@@ -1,6 +1,19 @@
 import { useState } from "react";
-import type { DcfAssumptions, DcfAvailable, DcfValuation } from "../types";
-import { formatCompactUSD, formatPct, formatPrice, formatUSD } from "../format";
+import type { DcfAssumptions, DcfAvailable, DcfValuation, GrowthDriver } from "../types";
+import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
+
+/** Where starting growth came from when a subgroup reads it from backlog or the installed base. */
+export function GrowthDriverDetails({ driver, used }: { driver: GrowthDriver; used: boolean }) {
+  const title = driver.basis === "backlog" ? "Growth from signed backlog" : "Growth from the installed base";
+  if (driver.status !== "available") return <p className="rounded-xl bg-surface-container-low p-4 text-xs leading-relaxed text-on-surface-variant"><strong className="font-semibold text-on-surface">{title}:</strong> unavailable. {driver.reason} Trailing revenue growth is used instead.</p>;
+  return <div className="rounded-xl border border-outline-variant p-4">
+    <h3 className="text-sm font-semibold">{title}</h3>
+    <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{driver.explanation} {used ? "It replaces trailing revenue growth as starting growth." : "Your growth assumption is applied instead."}</p>
+    {driver.basis === "backlog" && <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Backlog conversion and book-to-bill by year</caption><thead className="text-on-surface-variant"><tr><th className="py-2">Year</th><th>Opening backlog</th><th>Revenue</th><th>Worked off</th><th>Book-to-bill</th></tr></thead><tbody>{driver.history.map(row => <tr className="border-t border-outline-variant" key={row.fiscal_year}><td className="py-2">FY{row.fiscal_year}</td><td className="font-mono">{formatCompactUSD(row.opening_backlog)}</td><td className="font-mono">{formatCompactUSD(row.revenue)}</td><td className="font-mono">{formatPct(row.conversion, 0)}</td><td className="font-mono">{row.book_to_bill.toFixed(2)}×</td></tr>)}</tbody></table></div>}
+    {driver.basis === "installed_base" && <ul className="mt-3 space-y-3 text-xs">{driver.rows.map(row => <li key={`${row.platform}-${row.metric}`}><p><strong>{row.platform}</strong> {row.metric === "procedures" ? "procedures" : "installed base"}: <span className="font-mono">{formatNumber(row.prior)} → {formatNumber(row.current)}</span> ({formatPct(row.current / row.prior - 1, 1)})</p><blockquote className="mt-1 border-l-2 border-outline-variant pl-3 leading-relaxed text-on-surface-variant">“{row.quote}”</blockquote></li>)}</ul>}
+    {(driver.warnings ?? []).map(note => <p className="mt-3 text-xs leading-relaxed text-caution" key={note}>{note}</p>)}
+  </div>;
+}
 
 export function DcfAssumptionForm({ dcf, assumptions, busy, onApply }: {
   dcf: DcfValuation; assumptions: DcfAssumptions; busy: boolean;
@@ -24,9 +37,10 @@ export function DcfAssumptionForm({ dcf, assumptions, busy, onApply }: {
   </form>;
 }
 
-export default function DcfDetails({ dcf }: { dcf: DcfAvailable }) {
+export default function DcfDetails({ dcf, driver }: { dcf: DcfAvailable; driver?: GrowthDriver | null }) {
   const maxFlow = Math.max(...dcf.years.map(row => row.fcff), 1);
   return <div className="space-y-4">
+    {driver && <GrowthDriverDetails driver={driver} used={dcf.growth_basis === driver.basis} />}
     <div className="grid gap-3 sm:grid-cols-3">
       {[['Normalized annual FCFF', formatCompactUSD(dcf.base_fcff)], ['Initial growth', formatPct(dcf.growth_rate, 2)], ['Terminal growth', formatPct(dcf.terminal_growth_rate, 2)]].map(([label, value]) => <div className="rounded-xl bg-surface-container-low p-4" key={label}><p className="text-xs text-on-surface-variant">{label}</p><p className="mt-2 font-mono text-lg">{value}</p></div>)}
     </div>
@@ -41,7 +55,7 @@ export default function DcfDetails({ dcf }: { dcf: DcfAvailable }) {
     </div>
     <details className="valuation-disclosure"><summary>Reported cash flows and adjustments</summary><p className="mt-3 text-xs leading-relaxed text-on-surface-variant">FCFF = operating cash flow − capex + after-tax interest − after-tax investment interest income. Operating costs and working-capital changes are already in operating cash flow. The median available FCFF margin is applied to latest revenue.</p>
       <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[580px] text-left text-xs"><caption className="sr-only">Annual cash flow reconciliation</caption><thead><tr>{['Year', 'Operating CF', 'Capex', 'Interest', 'Interest income', 'Tax rate', 'FCFF'].map(label => <th className="py-2 pr-3" key={label}>{label}</th>)}</tr></thead><tbody>{dcf.history.map(row => <tr className="border-t border-outline-variant" key={row.fiscal_year}><td className="py-2">{row.fiscal_year}</td>{[row.operating_cash_flow, row.capex, row.interest, row.interest_income].map((v, i) => <td className="pr-3 font-mono" key={i} title={formatUSD(v)}>{formatCompactUSD(v)}</td>)}<td>{formatPct(row.tax_rate, 1)}</td><td className="font-mono">{formatCompactUSD(row.fcff)}</td></tr>)}</tbody></table></div>
-      <ul className="mt-3 space-y-2 text-xs text-on-surface-variant">{dcf.history.map(row => <li key={row.fiscal_year}>FY{row.fiscal_year}: {row.interest_basis === 'interest_paid' ? 'cash interest paid' : 'interest expense proxy'}; {row.tax_basis === 'assumed' ? 'assumed tax adjustment' : 'reported effective tax rate'}.</li>)}</ul>
+      <ul className="mt-3 space-y-2 text-xs text-on-surface-variant">{dcf.history.map(row => <li key={row.fiscal_year}>FY{row.fiscal_year}: {row.interest_basis === 'interest_paid' ? 'cash interest paid' : row.interest_basis === 'debt_free' ? 'no debt or interest tagged, so interest is zero' : 'interest expense proxy'}; {row.tax_basis === 'assumed' ? 'assumed tax adjustment' : 'reported effective tax rate'}.</li>)}</ul>
       <details className="mt-3 text-xs"><summary className="cursor-pointer">SEC source fields</summary><div className="mt-3 max-h-64 space-y-3 overflow-y-auto break-words">{dcf.history.map(row => <div key={row.fiscal_year}><strong>FY{row.fiscal_year}</strong>{Object.entries(row.sources).map(([key, source]) => <p key={key}>{key.replaceAll('_', ' ')}: {source.concept ?? source.source} · {source.period_end} · {source.accession_number ?? 'Accession unavailable'}</p>)}</div>)}</div></details>
     </details>
     <details className="valuation-disclosure"><summary>DCF limitations and assumptions ({dcf.warnings.length})</summary><ul className="mt-3 space-y-2 text-xs leading-relaxed text-on-surface-variant">{dcf.warnings.map(note => <li key={note}>{note}</li>)}</ul></details>

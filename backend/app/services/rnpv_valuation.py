@@ -19,10 +19,15 @@ from datetime import date
 from sqlalchemy import select
 
 from app.models import Filing, MarketPrice
+from app.services.backlog import backlog_growth
+from app.services.biotech_profile import cash_and_burn
 from app.services.cache_service import CacheService
+from app.services.catalyst_tree import catalyst_tree, next_catalyst
 from app.services.dcf import supplement_interest, value_dcf
 from app.services.derivations import annual_metrics_by_year, latest_annual_metrics
 from app.services.drug_assets import CONTINUING_VALUE_ELIGIBLE, ESTABLISHED_YEARS
+from app.services.financing import financing_adjustment
+from app.services.installed_base import growth_driver, stored_extraction
 from app.services.product_revenue import non_drug_reason
 from app.services.residual_income import value_residual_income
 from app.services.rnpv import Asset, Economics, aggregate, project_asset, sensitivity
@@ -264,13 +269,13 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
 
 SOTP_CACHE_TTL = 3600
 SOTP_CACHE_NS = "sotp_valuation"
-SOTP_MODEL_VERSION = 7
+SOTP_MODEL_VERSION = 9
 
 
 def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
                     include_sensitivity, include_continuing_value, history, raw_id,
                     dcf_growth_rate, dcf_terminal_growth_rate, subgroup=None,
-                    cost_of_equity=None) -> str:
+                    cost_of_equity=None, extras=None) -> str:
     """Hash of every input that changes the projection, fits in cache_entries.key."""
     payload = {
         "model_version": SOTP_MODEL_VERSION,
@@ -287,6 +292,7 @@ def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,
         "continuing": include_continuing_value,
         "subgroup": subgroup,
         "cost_of_equity": None if cost_of_equity is None else round(cost_of_equity, 6),
+        "extras": extras,
         "assets": [
             [row.id, bool(row.included), row.name, row.kind, row.xbrl_member,
              row.phase, row.modality, row.extracted or "", row.overrides or ""]
@@ -329,10 +335,15 @@ def value_company(session, company, discount_rate: float | None = None,
     discount_rate = wacc["rate"] if discount_rate is None else discount_rate
     # Residual income discounts at the cost of equity, not WACC. A manual rate is taken as it.
     cost_of_equity = wacc["cost_of_equity"] if rate_mode == "automatic" else discount_rate
+    catalysts = sorted(company.catalysts, key=lambda e: e.id or 0)
+    installed = stored_extraction(CacheService(session), company)
     key = _sotp_cache_key(
         company, metrics, quote, discount_rate, start_year, horizon,
         include_sensitivity, include_continuing_value, history, raw_id,
         dcf_growth_rate, dcf_terminal_growth_rate, subgroup, cost_of_equity,
+        extras={"catalysts": [[e.id, e.drug_program, e.event_type, str(e.expected_date), e.outcome]
+                              for e in catalysts],
+                "installed_base": installed},
     )
 
     def compute() -> dict:
@@ -392,9 +403,17 @@ def value_company(session, company, discount_rate: float | None = None,
 
         dcf = None
         if dcf_primary or (not residual_primary and outcome.value_per_share is None):
+            # Subgroups with a better read on next year than trailing growth supply it. A
+            # user's growth override still wins.
+            driver = (backlog_growth(history) if classification["subgroup"] == "contract_research"
+                      else growth_driver(installed) if classification["subgroup"] == "medtech" else None)
+            driven = dcf_growth_rate is None and driver is not None and driver["status"] == "available"
             dcf = value_dcf(supplement_interest(session, history, raw_id, company.id), discount_rate,
-                            growth_rate=dcf_growth_rate, terminal_growth_rate=dcf_terminal_growth_rate,
+                            growth_rate=driver["growth"] if driven else dcf_growth_rate,
+                            growth_basis=driver["basis"] if driven else "override",
+                            terminal_growth_rate=dcf_terminal_growth_rate,
                             include_sensitivity=include_sensitivity, industry=company.industry)
+            dcf["growth_driver"] = driver
         using_dcf = dcf is not None and dcf["status"] == "available"
         residual = (value_residual_income(history, cost_of_equity, growth_rate=dcf_terminal_growth_rate,
                                           include_sensitivity=include_sensitivity,
@@ -428,6 +447,22 @@ def value_company(session, company, discount_rate: float | None = None,
             outcome.note = " ".join(filter(None, (outcome.note, f"DCF unavailable: {dcf['reason']}")))
 
         current_price = quote.close if quote and math.isfinite(quote.close) and quote.close > 0 else None
+        # A drug developer burning cash is worth less per existing share than its sum of
+        # parts when it must sell new shares below that value to fund the plan.
+        tree = financing = None
+        if valuation_method == "drug_rnpv" and classification["subgroup"] in ("clinical_biotech", "commercial_biotech"):
+            tree = catalyst_tree(built, results, economics, discount_rate, start_year, horizon,
+                                 equity_value=outcome.equity_value, shares=shares, catalysts=catalysts,
+                                 continuing=continuing if include_continuing_value else None)
+            financing = financing_adjustment(equity_value=outcome.equity_value, shares=shares,
+                                             cash=cash_and_burn(metrics), price=current_price,
+                                             next_catalyst=next_catalyst(catalysts))
+            if financing["status"] == "available":
+                outcome.value_per_share = financing["value_per_share"]
+                outcome.note = " ".join(filter(None, (outcome.note, (
+                    f"Value per share is after the raise needed to hold {financing['target_quarters']:.0f} "
+                    f"quarters of runway: ${financing['raise_amount'] / 1e6:,.0f}M at a "
+                    f"{financing['policy']['raise_discount']:.0%} discount to the latest close."))))
         price_to_sotp = (current_price / outcome.value_per_share
                          if current_price is not None and outcome.value_per_share is not None
                          and math.isfinite(outcome.value_per_share) and outcome.value_per_share > 0 else None)
@@ -461,7 +496,7 @@ def value_company(session, company, discount_rate: float | None = None,
             # The rate the headline was discounted at, so the rate control edits the right one.
             "discount_rate": cost_of_equity if residual_primary else discount_rate,
             "valuation_method": valuation_method, "classification": classification, "dcf": dcf,
-            "residual_income": residual,
+            "residual_income": residual, "financing": financing, "catalyst_tree": tree,
             "start_year": start_year, "horizon_years": horizon,
             "assets": outcome.assets, "unvalued": outcome.unvalued, "excluded": excluded,
             "asset_value": outcome.asset_value, "continuing_value": continuing,

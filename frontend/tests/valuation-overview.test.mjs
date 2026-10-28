@@ -17,7 +17,8 @@ function loadModule(path, imports = {}) {
   return exports;
 }
 const format = loadModule('../src/format.ts');
-const Overview = loadModule('../src/components/ValuationOverview.tsx', { '../format': format }).default;
+const clinical = loadModule('../src/components/ClinicalOutcomes.tsx', { '../format': format });
+const Overview = loadModule('../src/components/ValuationOverview.tsx', { '../format': format, './ClinicalOutcomes': clinical }).default;
 const dcfComponents = loadModule('../src/components/DcfDetails.tsx', { '../format': format });
 const ui = loadModule('../src/components/ui.tsx');
 const FinancialTable = loadModule('../src/components/FinancialTable.tsx', { '../format': format, './ui': ui }).default;
@@ -145,4 +146,20 @@ test('a failed drug sync is reported instead of blocking the valuation', async (
     const result = await syncWith(async () => { throw failure; })('LLY');
     assert.deepEqual(result, { warnings: [], problem: failure instanceof FakeApiError ? failure.message : String(failure) });
   }
+});
+
+test('a raise the runway needs is shown with the value before it', () => {
+  const html = render({ value_per_share: 50, financing: {
+    status: 'available', reason: null, policy: { target_runway_quarters: 8, quarters_after_catalyst: 4, raise_discount: 0.15 },
+    runway_quarters: 3, target_quarters: 8, next_catalyst: null, raise_amount: 250_000_000,
+    raise_price: 63.75, new_shares: 3_900_000, dilution: 0.39, value_per_share: 50, value_per_share_before: 60 } });
+  for (const expected of ['Value per share after financing', 'After the next equity raise', '$63.75', '39.0%', '$60.00']) assert.ok(html.includes(expected), expected);
+});
+
+test('the lead readout shows failure, today and success values, and admits a missing date', () => {
+  const html = render({ catalyst_tree: {
+    programme: 'VX-1', indication: 'pain', phase: 'phase_2', next_phase: 'phase_3', pass_probability: 0.288,
+    peak_sales_basis: 'disclosed_population', rnpv: 1, success_rnpv: 2, catalyst: null,
+    value_per_share: 60, success_value_per_share: 80, failure_value_per_share: 45, note: 'n.' } });
+  for (const expected of ['VX-1 Phase 2', 'No dated readout', '29%', '$45.00', '$80.00']) assert.ok(html.includes(expected), expected);
 });

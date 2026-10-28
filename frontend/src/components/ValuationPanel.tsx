@@ -255,7 +255,7 @@ export default function ValuationPanel({
             {(dcf || (ri && result.assets.length > 0)) && <button type="button" aria-pressed={section === "drugs"} onClick={() => setSection("drugs")}>Drug references <span>{result.assets.length}</span></button>}
             <button type="button" aria-pressed={section === "assumptions"} onClick={() => setSection("assumptions")}>Assumptions <span className="font-mono">{formatPct(discountRate, 2)}</span></button>
           </div>
-          {section === "model" && dcf && <DcfDetails dcf={dcf} />}
+          {section === "model" && dcf && <DcfDetails dcf={dcf} driver={result.dcf?.growth_driver} />}
           {section === "model" && ri && <ResidualIncomeDetails ri={ri} />}
           {(section === "drugs" || (section === "model" && !dcf && !ri)) && <div className="space-y-4">
             {(dcf || ri) && <p className="rounded-xl bg-surface-container-low p-3 text-xs text-on-surface-variant">These partial drug estimates are reference information. They are not added to the {dcf ? "DCF" : "residual income value"} or used to infer company concentration.</p>}

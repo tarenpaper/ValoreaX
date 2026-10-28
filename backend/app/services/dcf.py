@@ -18,7 +18,11 @@ from sqlalchemy import select
 
 from app.models import RawProviderResponse
 from app.services.cache_service import CacheService
-from app.services.normalization import NORMALIZATION_VERSION, normalize_company_facts
+from app.services.normalization import (
+    DEBT_FREE_CONCEPT,
+    NORMALIZATION_VERSION,
+    normalize_company_facts,
+)
 
 FORECAST_YEARS = 5
 METHOD = (
@@ -130,6 +134,12 @@ def annual_cash_flow(metrics, year):
         interest_basis = "interest_expense"
         if interest is not None:
             warnings.append(f"FY{year}: interest expense proxies cash interest paid.")
+    debt = metrics.get("total_debt")
+    if (interest is None and debt is not None and debt.xbrl_concept == DEBT_FREE_CONCEPT
+            and debt.value == 0 and debt.fiscal_year == year and debt.period_end == end):
+        # Zero on evidence: the year's 10-K tags its liabilities and no borrowing or interest.
+        interest, interest_basis = 0.0, "debt_free"
+        warnings.append(f"FY{year}: no borrowing or interest is tagged, so interest is zero on that evidence.")
     if interest is None or interest < 0:
         return None, [f"FY{year}: reported interest paid or expense is required; missing interest is not zero."]
     income = aligned("interest_income")
@@ -151,7 +161,7 @@ def annual_cash_flow(metrics, year):
             "operating_cash_flow": ocf, "capex": capex, "interest": interest,
             "interest_basis": interest_basis, "interest_income": income, "tax_rate": tax,
             "tax_basis": tax_basis, "fcff": fcff, "fcff_margin": fcff / revenue,
-            "sources": metric_evidence(metrics, (*required, interest_basis, "interest_income",
+            "sources": metric_evidence(metrics, (*required, "total_debt" if interest_basis == "debt_free" else interest_basis, "interest_income",
                                                   "pretax_income", "income_tax_expense"))}, warnings
 
 
@@ -177,8 +187,8 @@ def project(base_fcff, growth, terminal_growth, rate, net_cash, shares):
 
 
 def value_dcf(history, rate, *, growth_rate=None, terminal_growth_rate=0.02,
-              include_sensitivity=False, as_of=None, industry=None):
-    """Pure model with explicit eligibility and provenance, never an assumed turnaround."""
+              include_sensitivity=False, as_of=None, industry=None, growth_basis="override"):
+    """`growth_basis` labels a supplied `growth_rate`: a user override, or a subgroup driver."""
     today = as_of or date.today()
     result = {"status": "unavailable", "reason": None, "warnings": [], "history": [],
               "method": METHOD, "sensitivity": None, "forecast_years": FORECAST_YEARS}
@@ -237,7 +247,7 @@ def value_dcf(history, rate, *, growth_rate=None, terminal_growth_rate=0.02,
     if not math.isfinite(growth) or not -0.5 <= growth <= 0.5 or not math.isfinite(terminal_growth_rate) or not -0.02 <= terminal_growth_rate <= 0.04:
         return unavailable("Growth assumptions are outside the supported range.")
     result.update(base_fcff=base, normalized_fcff_margin=margin, growth_rate=growth,
-                  growth_basis="override" if growth_rate is not None else "revenue_cagr_capped_at_10pct",
+                  growth_basis=growth_basis if growth_rate is not None else "revenue_cagr_capped_at_10pct",
                   historical_revenue_growth=historical_growth, terminal_growth_rate=terminal_growth_rate,
                   discount_rate=rate, fiscal_year=latest_year, net_cash=net_cash, liquidity=cash,
                   total_debt=debt, shares_outstanding=shares,

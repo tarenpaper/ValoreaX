@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ValuationResponse } from "../types";
 import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
+import { CatalystTreeCard, FinancingNote } from "./ClinicalOutcomes";
 
 /**
  * How much the per-share value moved on the last re-valuation, shown for a moment and then
@@ -33,6 +34,7 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
   // Managed care is valued on residual income; neither drugs nor a cash-flow DCF stand in.
   const riByDesign = classification?.method === "residual_income";
   const byDesign = dcfByDesign || riByDesign;
+  const financed = !dcf && result.financing?.status === "available" ? result.financing : null;
   const incomplete = !dcf && coverage?.company_value_allowed === false;
   const multiple = dcf || ri ? result.price_to_value : result.price_to_sotp;
   const gap = dcf || ri ? null : result.comparables_value ?? null;
@@ -54,17 +56,19 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
   return <div className="space-y-4">
     <div className="valuation-summary">
       <div className="valuation-estimate">
-        <p className="valuation-eyebrow">{dcf ? "DCF value per share" : ri ? "Residual income value per share" : incomplete || byDesign ? "Company valuation unavailable" : "Modeled value per share"}</p>
+        <p className="valuation-eyebrow">{dcf ? "DCF value per share" : ri ? "Residual income value per share" : financed ? "Value per share after financing" : incomplete || byDesign ? "Company valuation unavailable" : "Modeled value per share"}</p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-3 font-mono text-3xl font-semibold tracking-tight text-on-surface">{formatPrice(result.value_per_share)}
           <span aria-live="polite" className="text-sm font-medium">{change != null && <span key={change} className={`valuation-change ${change > 0 ? "text-primary" : "text-error"}`}>{change > 0 ? "+" : "−"}{formatPrice(Math.abs(change))} a share</span>}</span>
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{dcf ? "Whole-company cash flows and terminal value, adjusted for net cash or debt." : ri ? "Book equity plus the present value of earnings above the cost of equity." : dcfByDesign ? "The whole-company DCF this subgroup uses cannot be calculated from the filing." : riByDesign ? "The residual income model this subgroup uses cannot be calculated from the filing." : incomplete ? "The included drugs do not support a whole-company estimate." : result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : "Sum of the parts, after overhead and net cash."}</p>
+        <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{dcf ? "Whole-company cash flows and terminal value, adjusted for net cash or debt." : ri ? "Book equity plus the present value of earnings above the cost of equity." : dcfByDesign ? "The whole-company DCF this subgroup uses cannot be calculated from the filing." : riByDesign ? "The residual income model this subgroup uses cannot be calculated from the filing." : incomplete ? "The included drugs do not support a whole-company estimate." : result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : financed ? "Sum of the parts, after overhead, net cash and the equity raise the runway needs." : "Sum of the parts, after overhead and net cash."}</p>
       </div>
       <div className="valuation-market">
         <div><p className="valuation-eyebrow">Latest close</p><p className="mt-2 font-mono text-xl font-medium">{formatPrice(result.current_price)}</p><p className="mt-1 text-[11px] text-on-surface-variant">{result.current_price == null ? "Price unavailable" : result.price_as_of ?? "Date unavailable"}{result.price_source === "mock" && " (Sample data)"}</p></div>
         <div className="valuation-multiple"><p className="valuation-eyebrow">{dcf ? "Price to DCF" : ri ? "Price to value" : "Price to SOTP"}</p><p className="mt-2 font-mono text-xl font-medium">{multiple == null ? "N/A" : `${multiple.toFixed(2)}×`}</p><p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">{multiple == null ? "Requires a price and positive modeled value." : multiple < 1 ? "Price is below the modeled value." : multiple > 1 ? "Price is above the modeled value." : "Price matches the modeled value."}</p></div>
       </div>
     </div>
+    {financed && <FinancingNote financing={financed} />}
+    {!dcf && result.catalyst_tree && <CatalystTreeCard tree={result.catalyst_tree} />}
     {classification && <p className="text-xs leading-relaxed text-on-surface-variant" aria-label="Valuation subgroup"><strong className="font-semibold text-on-surface">{classification.label}</strong>{classification.basis === "override" && " (set by you)"}. {classification.reason} {classification.method_rationale}</p>}
     {dcf && !dcfByDesign && <p className="rounded-xl bg-surface-container-low p-4 text-xs leading-relaxed text-on-surface-variant">Using DCF because the drug model cannot support a company estimate. This values the consolidated operating business. Drug rNPV and pipeline estimates are kept separate and are not added.</p>}
     {result.residual_income?.status === "unavailable" && <p className="rounded-xl bg-caution/10 p-4 text-xs leading-relaxed text-caution">Residual income unavailable, and neither drug rNPV nor a cash-flow DCF is used in its place: {result.residual_income.reason}</p>}
