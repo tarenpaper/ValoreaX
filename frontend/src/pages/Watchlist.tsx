@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type { Basket, Company, WatchlistRow } from "../types";
+import type { Basket, Company, WatchlistResponse, WatchlistRow } from "../types";
 import { formatPct, formatPrice, signalColor } from "../format";
 import BasketCards from "../components/BasketCards";
 import { ErrorNote, Icon, Spinner } from "../components/ui";
@@ -44,12 +44,24 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
     try {
       if (action === "sync") await api.syncPrices(row.ticker);
       else await api.ingestCatalysts(row.ticker);
-      await refresh();
+      await reloadRows();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     } finally {
       setRowPending(key, false);
     }
+  }
+
+  function showRows(res: WatchlistResponse) {
+    setRows(res.companies);
+    setLimit(res.limit);
+    setRemaining(res.remaining);
+    setAsOf(res.as_of);
+  }
+
+  /** A row's own actions change only the watched rows, so baskets and companies stay as loaded. */
+  async function reloadRows() {
+    showRows(await api.watchlist());
   }
 
   const refresh = useCallback(async () => {
@@ -63,12 +75,9 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
         api.baskets(),
         api.listCompanies(),
       ]);
-      setRows(res.companies);
-      setLimit(res.limit);
-      setRemaining(res.remaining);
+      showRows(res);
       setBaskets(basketRes.baskets);
       setHeld(companyRes.companies);
-      setAsOf(res.as_of);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     } finally {
@@ -104,7 +113,7 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
     setError(null);
     try {
       await api.unwatch(row.ticker);
-      await refresh();
+      await reloadRows();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     } finally {

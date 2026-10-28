@@ -22,9 +22,13 @@ def test_navigation_reuses_prices_and_refreshes_after_five_minutes(client, db, m
     first = client.post('/api/v1/navigation/refresh', json=payload)
     assert first.status_code == 200 and first.json['warnings'] == []
     assert calls == ['VALX', 'XLV']
+    prices = lambda response: [r for r in response.json['results'] if 'synced' in r]
+    assert [r['cached'] for r in prices(first)] == [False]
     price = client.get('/api/v1/watchlist').json['companies'][0]['price']
-    client.post('/api/v1/navigation/refresh', json=payload)
+    # A repeat inside five minutes says so, so the page keeps what it already shows.
+    second = client.post('/api/v1/navigation/refresh', json=payload)
     assert calls == ['VALX', 'XLV']
+    assert [r['cached'] for r in prices(second)] == [True]
     assert client.get('/api/v1/watchlist').json['companies'][0]['price'] == price
     for row in db.session.execute(select(CacheEntry)).scalars():
         row.expires_at = datetime.now(UTC) - timedelta(seconds=1)

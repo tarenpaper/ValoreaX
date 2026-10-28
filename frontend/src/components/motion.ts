@@ -41,8 +41,9 @@ export function useMorph<T extends number[]>(
   const t = anim.current ? easeOut(Math.min(1, (performance.now() - anim.current.start) / MORPH_MS)) : 1;
   const values = new Map<string, T>();
   for (const { key, value } of targets) {
+    // At rest the targets pass through untouched, so callers can cache work built on them.
     const from = anim.current ? anim.current.from.get(key) ?? enter(value) : value;
-    values.set(key, (from.length === value.length ? value.map((v, i) => from[i] + (v - from[i]) * t) : value) as T);
+    values.set(key, (anim.current && from.length === value.length ? value.map((v, i) => from[i] + (v - from[i]) * t) : value) as T);
   }
   shown.current = values;
   return { values, morphing: anim.current !== null };

@@ -55,7 +55,7 @@ export default function App({ session }: { session: Session }) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshWarnings, setRefreshWarnings] = useState<string[]>([]);
   const [loadedNavigation, setLoadedNavigation] = useState(0);
-  const [viewRevisions, setViewRevisions] = useState({ dashboard: 0, news: 0, watchlist: 0 });
+  const [viewRevisions, setViewRevisions] = useState({ dashboard: 0, news: 0, watchlist: 0, backtest: 0 });
   const snapshot = useCompanySnapshot(ticker, loadedNavigation);
   // On phones the menu is a sideways row; keep the current page in it visible. Only the row
   // scrolls, never the page, so opening a page from further down does not jump to the top.
@@ -90,7 +90,7 @@ export default function App({ session }: { session: Session }) {
         if (!fresh) return;
         setLoadedNavigation(value => value + 1);
         const view = tab === "clinical" || tab === "financials" ? "dashboard" : tab;
-        if (view !== "backtest") setViewRevisions(previous => ({ ...previous, [view]: previous[view] + 1 }));
+        setViewRevisions(previous => ({ ...previous, [view]: previous[view] + 1 }));
       }
     });
     return () => { active = false; };
@@ -170,7 +170,7 @@ export default function App({ session }: { session: Session }) {
           <Suspense fallback={<Spinner label="Loading page…" />}>
             {opened.has("news") && <div hidden={tab !== "news"}><News key={viewRevisions.news} ticker={ticker} meta={meta} /></div>}
             {opened.has("watchlist") && <div hidden={tab !== "watchlist"}><Watchlist key={viewRevisions.watchlist} onOpen={selected => navigate("dashboard", selected)} /></div>}
-            {opened.has("backtest") && <div hidden={tab !== "backtest"}><Backtest ticker={ticker} refreshKey={tab === "backtest" ? loadedNavigation : 0} /></div>}
+            {opened.has("backtest") && <div hidden={tab !== "backtest"}><Backtest ticker={ticker} refreshKey={viewRevisions.backtest} /></div>}
           </Suspense>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-5 text-[11px] text-on-surface-variant">
             <p>Educational research, not investment advice.</p>

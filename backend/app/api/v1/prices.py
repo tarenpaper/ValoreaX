@@ -115,14 +115,17 @@ def sync_prices(identifier: str, *, synced_benchmarks: dict | None = None):
                   for p in payload["points"]]
         return points, was_cached
 
+    # A benchmark already synced earlier in this navigation counts as cached.
+    benchmark_cached = True
     try:
         company_points, company_cached = recent(company.ticker)
         if benchmark_count is None:
-            benchmark_points, _ = recent(benchmark)
+            benchmark_points, benchmark_cached = recent(benchmark)
     except ProviderError as exc:
         raise ApiError(str(exc), status=502, code="upstream_error") from exc
 
-    if not (company_cached and _company_prices_match(db.session, company.id, company_points, provider.name)):
+    company_cached = company_cached and _company_prices_match(db.session, company.id, company_points, provider.name)
+    if not company_cached:
         _replace_company_prices(db.session, company.id, company_points, provider.name)
     if benchmark_count is None:
         _upsert_benchmark(db.session, benchmark, benchmark_points, provider.name)
@@ -141,6 +144,8 @@ def sync_prices(identifier: str, *, synced_benchmarks: dict | None = None):
         "benchmark_synced": benchmark_count,
         "source": provider.name,
         "is_sample": is_sample,
+        # Served from the five-minute price cache, so nothing on screen needs reloading.
+        "cached": company_cached and benchmark_cached,
         "note": (
             "Synthetic sample prices — not real market data."
             if is_sample

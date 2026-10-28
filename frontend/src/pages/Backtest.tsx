@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import type { BacktestExplanation, InvestmentBacktest } from "../types";
 import GroupedNumberInput from "../components/GroupedNumberInput";
@@ -212,21 +212,22 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
   const [measuring, setMeasuring] = useState(false);
   const [range, setRange] = useState<[number, number] | null>(null);
   const [flashed, setFlashed] = useState<number | null>(null);
-  const series = [
-    { name: r.ticker, color: "text-primary", values: r.curve.map(p => p) },
-    ...r.benchmarks.map((b, i) => ({ name: b.symbol, color: i === 0 ? "text-secondary" : "text-caution", values: r.curve.map(p => p.comparisons[b.symbol]) })),
-  ];
-  const dates = r.curve.map(p => p.date);
-  const span = drawdownSpan(r.curve);
-  const explanation = r.explanation?.status === "ready" ? r.explanation : null;
-  const markers = (explanation?.context ?? []).flatMap((item, i) => {
-    const index = sessionForDate(dates, item.approximate_date);
-    return index === null ? [] : [{ number: i + 1, context: i, index, sourced: item.sourced, text: item.text }];
-  });
+  // Derived once per run: moving through the period must not rebuild thousands of points.
+  const { series, dates, span, markers } = useMemo(() => {
+    const series = [
+      { name: r.ticker, color: "text-primary", values: r.curve },
+      ...r.benchmarks.map((b, i) => ({ name: b.symbol, color: i === 0 ? "text-secondary" : "text-caution", values: r.curve.map(p => p.comparisons[b.symbol]) })),
+    ];
+    const dates = r.curve.map(p => p.date);
+    const explanation = r.explanation?.status === "ready" ? r.explanation : null;
+    const markers = (explanation?.context ?? []).flatMap((item, i) => {
+      const index = sessionForDate(dates, item.approximate_date);
+      return index === null ? [] : [{ number: i + 1, context: i, index, sourced: item.sourced, text: item.text }];
+    });
+    return { series, dates, span: drawdownSpan(r.curve), markers };
+  }, [r]);
   const hasCagr = r.annualized_return !== null || r.benchmarks.some(b => b.annualized_return !== null);
   const summaries = [{ symbol: r.ticker, final_value: r.final_value, profit_loss: r.profit_loss, total_return: r.total_return, annualized_return: r.annualized_return, max_drawdown: r.max_drawdown }, ...r.benchmarks];
-  const months = new Map<string, { start: number; end: number }>();
-  r.curve.forEach((point, i) => { const key = point.date.slice(0, 7); const prior = months.get(key); months.set(key, { start: prior?.start ?? Math.max(0, i - 1), end: i }); });
   const linked = (id: Highlight) => ({
     active: highlight === id, pinned: pinned === id,
     onHover: (on: boolean) => setHovered(on ? id : null),
@@ -285,7 +286,7 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
       <p className="mt-3 text-xs text-on-surface-variant">Same amount and period for each.{hasCagr ? "" : " CAGR appears for runs of a year or more."}</p>
     </Panel>
     <Panel className="min-w-0 xl:col-span-5" title="Monthly returns">
-      <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-surface"><tr><th className="whitespace-nowrap p-3">Month</th>{series.map((s, i) => <th key={i} className={`p-3 ${s.color}`}>{s.name}</th>)}</tr></thead><tbody>{[...months].reverse().map(([month, range]) => <tr key={month}><th className="whitespace-nowrap p-3 font-normal">{month}</th>{series.map((s, i) => { const value = s.values[range.end].value / s.values[range.start].value - 1; return <td key={i} className="p-1"><div className={`rounded-md p-3 font-mono ${value > 0 ? "bg-primary/10 text-primary" : value < 0 ? "bg-error/10 text-error" : "bg-surface-container"}`}>{value > 0 ? "+" : ""}{pct(value)}</div></td>; })}</tr>)}</tbody></table></div>
+      <MonthlyReturns series={series} dates={dates} />
       <p className="mt-3 text-xs text-on-surface-variant">First and last months may be partial. Each month starts at the previous included month-end close; the first starts at entry.</p>
     </Panel>
     {r.explanation && <div className="xl:col-span-12"><PlutusExplanation explanation={r.explanation} flashed={flashed} /></div>}
@@ -311,10 +312,18 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
   </>;
 }
 
+/** Each month's change per line, newest first. Kept apart so moving the cursor leaves it alone. */
+const MonthlyReturns = memo(function MonthlyReturns({ series, dates }: { series: Series[]; dates: string[] }) {
+  const months = new Map<string, { start: number; end: number }>();
+  dates.forEach((date, i) => { const key = date.slice(0, 7); const prior = months.get(key); months.set(key, { start: prior?.start ?? Math.max(0, i - 1), end: i }); });
+  return <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-surface"><tr><th className="whitespace-nowrap p-3">Month</th>{series.map((s, i) => <th key={i} className={`p-3 ${s.color}`}>{s.name}</th>)}</tr></thead><tbody>{[...months].reverse().map(([month, range]) => <tr key={month}><th className="whitespace-nowrap p-3 font-normal">{month}</th>{series.map((s, i) => { const value = s.values[range.end].value / s.values[range.start].value - 1; return <td key={i} className="p-1"><div className={`rounded-md p-3 font-mono ${value > 0 ? "bg-primary/10 text-primary" : value < 0 ? "bg-error/10 text-error" : "bg-surface-container"}`}>{value > 0 ? "+" : ""}{pct(value)}</div></td>; })}</tr>)}</tbody></table></div>;
+});
+
+type Series = { name: string; color: string; values: Array<{ value: number; return_pct: number; drawdown: number }> };
 type ChartMarker = { number: number; context: number; index: number; sourced: boolean; text: string };
 
 function ComparisonChart({ series, field, dates, selected, onSelect, highlight = null, span = null, markers = [], onMarker, measuring = false, range = null, onRange }: {
-  series: Array<{ name: string; color: string; values: Array<{ value: number; return_pct: number; drawdown: number }> }>;
+  series: Series[];
   field: "value" | "return_pct" | "drawdown"; dates: string[]; selected: number; onSelect: (index: number) => void;
   /** A summary card being looked at: the drawdown span, or the gap to one benchmark. */
   highlight?: Highlight | null;
@@ -328,17 +337,22 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
   const [hover, setHover] = useState<number | null>(null);
   const anchor = useRef<number | null>(null);
   const index = hover ?? selected;
-  const values = series.flatMap(s => s.values.map(p => p[field]));
-  const low = field === "value" ? Math.min(...values) : Math.min(0, ...values), high = Math.max(0, ...values);
-  const pad = Math.max((high - low) * .03, field === "value" ? 1 : .005);
+  // Everything below depends on the run and the units, not the cursor, so moving through the
+  // period or hovering redraws only the cursor rather than thousands of points per line.
   const bottom = field === "drawdown" ? 150 : 290;
   // Markers sit in a band above the plot, so it starts lower when there are any.
   const top = markers.length ? 44 : 25;
-  const { scale: y, ticks, decimals } = niceValueAxis(low - pad, high + pad, [bottom, top], field === "drawdown" ? 3 : 5);
-  // Returns are fractions, so a 0.05 step is a whole percent.
-  const format = (v: number) => field === "value" ? formatCompactUSD(v) : formatPct(v, Math.max(0, decimals - 2));
-  const left = Math.max(80, ...ticks.map(v => format(v).length * 8 + 16));
-  const x = scaleLinear().domain([0, Math.max(1, dates.length - 1)]).range([left, 970]);
+  const { y, ticks, format, left, x } = useMemo(() => {
+    let low = field === "value" ? Infinity : 0, high = 0;
+    for (const s of series) for (const p of s.values) { low = Math.min(low, p[field]); high = Math.max(high, p[field]); }
+    const pad = Math.max((high - low) * .03, field === "value" ? 1 : .005);
+    const { scale: y, ticks, decimals } = niceValueAxis(low - pad, high + pad, [bottom, top], field === "drawdown" ? 3 : 5);
+    // Returns are fractions, so a 0.05 step is a whole percent.
+    const format = (v: number) => field === "value" ? formatCompactUSD(v) : formatPct(v, Math.max(0, decimals - 2));
+    const left = Math.max(80, ...ticks.map(v => format(v).length * 8 + 16));
+    const x = scaleLinear().domain([0, Math.max(1, dates.length - 1)]).range([left, 970]);
+    return { y, ticks, format, left, x };
+  }, [series, field, dates.length, bottom, top]);
   const toIndex = (event: React.PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(dates.length - 1, Math.round(x.invert((event.clientX - bounds.left) / bounds.width * 1000))));
@@ -348,8 +362,15 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
   const spanEnd = span ? span.recovery ?? dates.length - 1 : 0;
   const measured = range && range[0] !== range[1] ? [Math.min(...range), Math.max(...range)] : null;
   // Each line's screen positions glide to the new units when the field changes.
-  const morph = useMorph(series.map((s, i) => ({ key: String(i), value: s.values.map(p => y(p[field])) })), field);
+  const targets = useMemo(() => series.map((s, i) => ({ key: String(i), value: s.values.map(p => y(p[field])) })), [series, field, y]);
+  const morph = useMorph(targets, field);
   const py = series.map((_, i) => morph.values.get(String(i))!);
+  // At rest the morph hands back `targets` itself, so the line paths are built once per run.
+  const paths = useMemo(() => py.map(line => line.map((v, j) => `${j ? "L" : "M"}${x(j)},${v}`).join("")),
+    [morph.morphing ? py : targets, x]);
+  const gaps = useMemo(() => benchmark > 0 ? gapAreas(series[0].values.map(p => p[field]), series[benchmark].values.map(p => p[field]), x, y) : [],
+    [series, benchmark, field, x, y]);
+  const months = useMemo(() => monthTicks(dates), [dates]);
   return <>
     <div className="mb-3 flex flex-wrap gap-5 text-sm">{series.map((s, i) => <span key={i} className={s.color}>{i === 0 ? "━━" : i === 1 ? "┄┄" : "····"} {s.name}</span>)}</div>
     <svg viewBox={`0 0 1000 ${bottom + 40}`} role="img" aria-label={`${field === "drawdown" ? "Drawdown" : field === "value" ? "Investment value" : "Cumulative return"}: ${series.map(s => s.name).join(', ')}`}
@@ -383,7 +404,7 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
       <g key={field} className="backtest-axis">{ticks.map(v => { return <g key={v}><line x1={left} x2="970" y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".12"/><text x={left - 10} y={y(v)+4} textAnchor="end" fill="currentColor" fontSize="12">{format(v)}</text></g>; })}</g>
       {y.domain()[0] <= 0 && <line x1={left} x2="970" y1={y(0)} y2={y(0)} stroke="currentColor" opacity=".3" />}
       <g className={`backtest-overlays ${morph.morphing ? "is-morphing" : ""}`}>
-      {benchmark > 0 && <g className="backtest-gap" aria-hidden="true">{gapAreas(series[0].values.map(p => p[field]), series[benchmark].values.map(p => p[field]), x, y).map((area, i) =>
+      {benchmark > 0 && <g className="backtest-gap" aria-hidden="true">{gaps.map((area, i) =>
         <path key={i} d={area.d} className={area.ahead ? "text-primary" : "text-error"} fill="currentColor" opacity=".18" />)}</g>}
       {measured && <g className="text-primary">
         <rect x={x(measured[0])} y={top} width={Math.max(1, x(measured[1]) - x(measured[0]))} height={bottom - top} fill="currentColor" opacity=".1" />
@@ -393,7 +414,7 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
         </text>
       </g>}
       </g>
-      {series.map((s, i) => <g key={i} className={s.color} opacity={benchmark > 0 && i !== 0 && i !== benchmark ? .3 : 1}><path d={py[i].map((v, j) => `${j ? 'L' : 'M'}${x(j)},${v}`).join(' ')} stroke="currentColor" fill="none" strokeWidth="2.5" strokeDasharray={i === 1 ? "8 5" : i === 2 ? "2 4" : undefined}/><circle cx={x(index)} cy={py[i][index]} r="4" fill="currentColor"/></g>)}
+      {series.map((s, i) => <g key={i} className={s.color} opacity={benchmark > 0 && i !== 0 && i !== benchmark ? .3 : 1}><path d={paths[i]} stroke="currentColor" fill="none" strokeWidth="2.5" strokeDasharray={i === 1 ? "8 5" : i === 2 ? "2 4" : undefined}/><circle cx={x(index)} cy={py[i][index]} r="4" fill="currentColor"/></g>)}
       <line x1={x(index)} x2={x(index)} y1={top} y2={bottom} stroke="currentColor" opacity=".4"/>
       {markers.map(m => <g key={m.number} role="button" tabIndex={0} className={`backtest-marker ${m.sourced ? "text-primary" : "text-error"}`}
         aria-label={`Plutus marker ${m.number}, ${dates[m.index]}${m.sourced ? "" : ", unverified"}: ${m.text}`}
@@ -405,7 +426,7 @@ function ComparisonChart({ series, field, dates, selected, onSelect, highlight =
         <circle cx={x(m.index)} cy={top - 18} r="10" fill={m.sourced ? "currentColor" : "rgb(var(--color-surface))"} stroke="currentColor" strokeWidth="1.5" strokeDasharray={m.sourced ? undefined : "3 2"} />
         <text x={x(m.index)} y={top - 14} textAnchor="middle" fontSize="11" fontWeight="700" fill={m.sourced ? "rgb(var(--color-on-primary))" : "currentColor"}>{m.number}</text>
       </g>)}
-      {monthTicks(dates).map(t => <text key={t.index} x={x(t.index)} y={bottom + 30} textAnchor={t.anchor} fontSize="12" fill="currentColor">{t.label}</text>)}
+      {months.map(t => <text key={t.index} x={x(t.index)} y={bottom + 30} textAnchor={t.anchor} fontSize="12" fill="currentColor">{t.label}</text>)}
     </svg>
   </>;
 }
