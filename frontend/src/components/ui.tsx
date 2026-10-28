@@ -12,7 +12,9 @@ export function Icon({
   size?: "sm" | "xs" | "base";
 }) {
   const sz = size === "xs" ? "ms-xs" : size === "base" ? "" : "ms-sm";
-  return <span className={`material-symbols-outlined ${sz} ${className}`}>{name}</span>;
+  // The glyph is a ligature of its name, so it is hidden from assistive tech: a button names
+  // itself with its text or an aria-label, never with "download" or "view_list".
+  return <span aria-hidden="true" className={`material-symbols-outlined ${sz} ${className}`}>{name}</span>;
 }
 
 /** Bordered terminal card with a slim uppercase header bar and an optional action. */
@@ -81,7 +83,7 @@ export function Badge({
   return (
     <span
       title={title}
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-data-sm text-[9px] font-medium uppercase tracking-wide ${className}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-data-sm text-[11px] font-medium uppercase tracking-wide ${className}`}
     >
       {children}
     </span>

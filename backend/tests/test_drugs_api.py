@@ -333,7 +333,7 @@ def test_cannibalisation_and_missing_success_rates_get_no_stand_in(client, app):
 
     cv = client.post(f"{V1}/companies/VALX/valuation", json={}).get_json()["continuing_value"]
     assert cv["value"] == 0 and cv["programmes"] == []
-    assert "No programme needed a stand-in" in cv["note"]
+    assert "No program needed a stand-in" in cv["note"]
 
 
 def test_a_programme_costing_more_than_it_returns_is_discontinued_not_subtracted(client, app):

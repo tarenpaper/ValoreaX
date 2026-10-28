@@ -221,7 +221,7 @@ def peak_sales_for(indication: str | None, rate: AnalogRate, populations: list[d
     if served is not None:
         return {"peak_sales": None, "unvalued_code": ALREADY_SERVED,
                 "unvalued_reason": (f"The company already sells into {served}, so this "
-                                    f"programme's patients are counted in the marketed drug. "
+                                    f"program's patients are counted in the marketed drug. "
                                     f"Valuing it on the same population would double count.")}
     if rate.rate is None:
         return {"peak_sales": None, "unvalued_reason": rate.reason, "unvalued_code": NO_ANALOG}
@@ -325,7 +325,7 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
         if probability is None:
             # Without a success rate the programme cannot be valued whatever its peak sales,
             # so that reason comes first.
-            reason = ("No published success rate applies to a programme at this stage, "
+            reason = ("No published success rate applies to a program at this stage, "
                       "so it is listed without a value.")
             code = NO_SUCCESS_RATE
         assets.append({

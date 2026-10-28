@@ -28,6 +28,28 @@ const DISCLAIMER = (
   + "Scores are a transparent weighted sum of the listed inputs."
 );
 
+const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}`;
+
+/** The factors that carry the verdict: the largest pushing its way, or the largest overall when it is undecided. */
+export function leadingFactors(result: SignalResponse, count = 2) {
+  const direction = result.signal === "long" ? 1 : result.signal === "short" ? -1 : 0;
+  return result.components
+    .filter(c => direction === 0 ? c.contribution !== 0 : Math.sign(c.contribution) === direction)
+    .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
+    .slice(0, count)
+    .map(c => ({ label: FACTOR_LABEL[c.name] ?? c.name, value: signed(c.contribution) }));
+}
+
+/** What the verdict rests on, in one sentence, so the headline is never left to inference. */
+export function verdictNote(result: SignalResponse): string | null {
+  const lead = leadingFactors(result);
+  if (!lead.length) return null;
+  const list = lead.map(f => `${f.label.toLowerCase()} (${f.value})`).join(" and ");
+  return result.signal === "watchlist"
+    ? `Between the ±25 thresholds; the largest factors are ${list}.`
+    : `${result.signal === "long" ? "Long" : "Short"} mainly on ${list}.`;
+}
+
 /**
  * The valuation factor in words. A sum of the parts carries no terminal value, so price sits
  * above it almost everywhere; the signal judges today's multiple against a reference instead,
@@ -39,7 +61,7 @@ export function valuationNote(result: SignalResponse): string | null {
   const factor = result.components.find(c => c.name === "valuation");
   if (typeof multiple !== "number" || !factor) return null;
   const times = (value: number) => `${value.toFixed(2)}×`;
-  const effect = factor.contribution > 0 ? "so it counts in favour" : factor.contribution < 0 ? "so it counts against" : "so it is neutral";
+  const effect = factor.contribution > 0 ? "so it counts in favor" : factor.contribution < 0 ? "so it counts against" : "so it is neutral";
   if (basis === "dcf_value") return `Price is ${times(multiple)} the DCF value, ${effect}.`;
   if (typeof reference !== "number") return null;
   const where = basis === "peer_median" ? `the peer median of ${times(reference)}` : `its usual ${times(reference)}`;
@@ -121,7 +143,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
           onClick={() => run(true)}
           disabled={busy}
           title="Score again with the latest inputs and save the run to the history"
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Icon name={busy ? "progress_activity" : "refresh"} size="sm" className={busy ? "animate-spin" : ""} />
           Re-run and save
@@ -152,7 +174,11 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
               </div>
             </div>
           </div>
-          {valuationNote(result) && <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">{valuationNote(result)}</p>}
+          {(verdictNote(result) || valuationNote(result)) && <p className="mb-4 text-pretty text-xs leading-relaxed text-on-surface-variant">
+            {verdictNote(result) && <span className="text-on-surface">{verdictNote(result)}</span>}
+            {verdictNote(result) && valuationNote(result) && " "}
+            {valuationNote(result)}
+          </p>}
 
           <h3 className="mb-2 border-b border-outline-variant pb-1 text-xs font-medium text-on-surface-variant">
             What moved the score
@@ -166,7 +192,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
                 // Each factor opens to its reasoning, so it is reachable without a mouse.
                 <details key={comp.name} className="signal-factor group">
                   <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-1 hover:bg-surface-container-low">
-                    <span className="w-1/3 truncate font-data-sm text-data-sm text-on-surface">
+                    <span className="w-1/3 text-xs leading-snug text-on-surface">
                       {FACTOR_LABEL[comp.name] ?? comp.name}
                       {comp.basis && BASIS_LABEL[comp.basis] && (
                         <span className="ml-1 text-[11px] text-on-surface-variant">

@@ -65,6 +65,9 @@ const OVERRIDE_FIELDS = [
 const phaseLabel = (phase: string | null) =>
   phase ? phase.replace(/_/g, " ") : "—";
 
+/** A short drug list takes its own height; only a long one scrolls inside the panel. */
+const SCROLL_AFTER = 8;
+
 export default function ValuationPanel({
   ticker,
   className = "",
@@ -267,7 +270,7 @@ export default function ValuationPanel({
               setOpen(asset.name);
               setBreakdownView("list");
             }} />}
-            {visibleAssets.length > 0 && breakdownView === "list" ? <div className="valuation-asset-list" tabIndex={0} role="region" aria-label="Drug value contributions, scroll for more drugs">
+            {visibleAssets.length > 0 && breakdownView === "list" ? <div className={`valuation-asset-list ${visibleAssets.length > SCROLL_AFTER ? "is-long" : ""}`} {...(visibleAssets.length > SCROLL_AFTER ? { tabIndex: 0, role: "region", "aria-label": "Drug value contributions, scroll for more drugs" } : {})}>
               {visibleAssets.map(asset => <AssetCard key={asset.provenance?.id ?? asset.name} asset={asset}
                 share={total > 0 ? (asset.rnpv ?? 0) / total : null} maxAsset={maxAsset}
                 drug={drugs.find(drug => drug.id === asset.provenance?.id) ?? null}
@@ -378,7 +381,7 @@ function Drawer({
     ["Drug type", values.modality_quote],
     ["Indication", values.indication_quote],
     ["Patient population", values.population_quote],
-    ["Pipeline programme", values.pipeline_quote],
+    ["Pipeline program", values.pipeline_quote],
   ].filter(([, quote]) => typeof quote === "string" && quote) as [
     string,
     string,
@@ -490,8 +493,8 @@ function Overrides({ drug, busy, onEdit }: {
 
 function Unvalued({ assets, drugs, busy, onEdit }: { assets: ValuedAsset[]; drugs: DrugAsset[]; busy: boolean; onEdit: (id: number, payload: Parameters<typeof api.updateDrug>[1]) => Promise<void> }) {
   if (!assets.length) return null;
-  return <details className="valuation-disclosure"><summary>{assets.length} programme{assets.length === 1 ? "" : "s"} without a standalone value</summary>
-    <p className="mt-3 text-xs leading-relaxed text-on-surface-variant">These programmes do not contribute to the drug total. Any separate pipeline estimate is shown in the company breakdown above.</p>
+  return <details className="valuation-disclosure"><summary>{assets.length} program{assets.length === 1 ? "" : "s"} without a standalone value</summary>
+    <p className="mt-3 text-xs leading-relaxed text-on-surface-variant">These programs do not contribute to the drug total. Any separate pipeline estimate is shown in the company breakdown above.</p>
     <div className="mt-3 space-y-3">{assets.map((asset, index) => {
       const drug = drugs.find(drug => drug.id === asset.provenance?.id);
       // Two programmes can share a name (different indications), so the model id keys the row.

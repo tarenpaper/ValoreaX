@@ -50,7 +50,7 @@ def _extract(cache, company, accession, report, config, warnings, product_names)
     """Pipeline, populations and exclusivity from the filing text, cached per accession."""
     if not report.primary_html or not config.get("GEMINI_API_KEY"):
         warnings.append("Gemini is not configured, so the pipeline and exclusivity dates are "
-                        "unavailable. Marketed drugs are still modelled.")
+                        "unavailable. Marketed drugs are still modeled.")
         return {"pipeline": [], "marketed": [], "populations": [], "modalities": []}, {"rows": [], "caveats": []}
 
     from app.providers.gemini import generate_filing_business, generate_filing_exclusivity

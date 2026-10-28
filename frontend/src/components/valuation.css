@@ -48,7 +48,9 @@
 .valuation-legend-dot.valuation-slice-6 { background: rgb(var(--color-secondary-container)); }
 .valuation-legend-dot.valuation-slice-7 { background: rgb(var(--color-outline)); }
 .valuation-chart-other { max-height: 180px; overflow-y: auto; }
-.valuation-asset-list { max-height: 430px; overflow-y: auto; scrollbar-gutter: stable; padding-right: 5px; border-radius: 14px; }
+.valuation-asset-list { border-radius: 14px; }
+/* An inner scroll catches the wheel mid-page, so it is kept for lists long enough to need it. */
+.valuation-asset-list.is-long { max-height: 640px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 5px; }
 .valuation-asset-card { overflow: hidden; margin-bottom: 10px; border: 1px solid rgb(var(--color-outline-variant)); border-radius: 14px; }
 .valuation-asset-card:last-child { margin-bottom: 0; }
 .valuation-asset-toggle { display: block; width: 100%; text-align: left; padding: 16px; transition: background .15s ease; }

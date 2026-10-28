@@ -213,6 +213,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
 /* Figures use a text-strength shade: the light-mode amber is deepened so it clears AA on its tint. */
 .kpi-card { --tone-text: var(--tone); }
 .kpi-card[data-tone="caution"] { --tone-text: 133 77 14; }
+/* Amber as text needs the deeper ink in light mode: on white or on its own 10% tint the fill
+   tone measures about 4.3:1, under AA. Fills, dots and bars keep the brighter tone. */
+:root:not(.dark) .text-caution { color: rgb(133 77 14); }
 :root.dark .kpi-card[data-tone="caution"] { --tone-text: var(--color-caution); }
 .kpi-card-value { transition: color .5s ease; }
 .kpi-card:not([data-tone="neutral"]) .kpi-card-value { color: rgb(var(--tone-text)); }

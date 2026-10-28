@@ -84,7 +84,7 @@ def company_economics(metrics) -> tuple[Economics, dict]:
     return (Economics(gross_margin, commercial, tax, DEFAULT_DEVELOPMENT_COST_PER_YEAR),
             {"sources": sources, "revenue": revenue, "sga": sga, "research_development": research,
              "research_development_note": (
-                 "Reported R&D is shown for context. Each modelled programme is charged the "
+                 "Reported R&D is shown for context. Each modeled program is charged the "
                  "published annual cost for its phase instead, and unallocated R&D is not "
                  "subtracted.")})
 
@@ -126,7 +126,7 @@ def build_asset(row, start_year: int) -> tuple[Asset, dict]:
     assumed_loe = False
     if row.kind == "pipeline":
         if values.get("peak_sales") is None:
-            reason = reason or "No peak sales could be derived for this programme."
+            reason = reason or "No peak sales could be derived for this program."
         if values.get("probability") is None:
             reason = reason or "No published success rate applies to this stage."
         if loe_year is None:
@@ -221,9 +221,9 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
               "basis": "company_median_product", "haircut": CONTINUING_VALUE_HAIRCUT}
     if analog is None or not eligible:
         detail["note"] = (
-            "No programme needed a stand-in." if not eligible else
+            "No program needed a stand-in." if not eligible else
             "This company has no established marketed product to use as an analog, so its "
-            "undisclosed programmes stay at no value.")
+            "undisclosed programs stay at no value.")
         return detail
 
     peak = analog * CONTINUING_VALUE_HAIRCUT
@@ -254,7 +254,7 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
                if abandoned else "")
     count = len(detail['programmes'])
     detail["note"] = (
-        f"{count} programme{'' if count == 1 else 's'} the filing gives no patient population "
+        f"{count} program{'' if count == 1 else 's'} the filing gives no patient population "
         f"for, valued on this company's median marketed product "
         f"(${analog / 1e9:,.1f}B) halved. A weaker basis than a disclosed population, so it "
         f"is kept out of drug value and can be switched off.{dropped}")

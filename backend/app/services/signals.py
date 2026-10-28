@@ -342,7 +342,7 @@ def _concentration_haircut(inputs: SignalInputs) -> tuple[float, str | None]:
     over = (share - CONCENTRATION_HIGH) / (1.0 - CONCENTRATION_HIGH)
     scale = 1.0 - CONCENTRATION_MAX_HAIRCUT * _clamp(over, 0.0, 1.0)
     drug = inputs.top_asset_name or "one drug"
-    return scale, (f"{share:.0%} of modelled drug value sits in {drug}; confidence reduced "
+    return scale, (f"{share:.0%} of modeled drug value sits in {drug}; confidence reduced "
                    f"by {(1 - scale):.0%}.")
 
 

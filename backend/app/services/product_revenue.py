@@ -368,7 +368,7 @@ def _classify(member: str, label: str, roles: dict[str, str], parent_of: list[st
         return "non_drug", reason
     haystack = " ".join([member, label, roles.get("documentation", "")])
     if _ROYALTY_PATTERN.search(haystack):
-        return "royalty_collaboration", "Described as royalty, licence or collaboration revenue."
+        return "royalty_collaboration", "Described as royalty, license or collaboration revenue."
     if _OTHER_PATTERN.search(member.split(":", 1)[-1]) or _OTHER_PATTERN.search(label):
         return "other", "Described as grants, services, manufacturing or an 'other' bucket, not a single drug."
     # Lines named after the company are business units (Pfizer CentreOne, Pfizer Ignite).

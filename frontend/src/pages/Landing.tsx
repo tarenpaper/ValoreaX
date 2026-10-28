@@ -10,7 +10,7 @@ import "./landing.css";
 const EXAMPLE = [
   { name: "Drug A", detail: "Marketed · 10-K product revenue", source: "SEC", value: 1.42 },
   { name: "Drug B", detail: "Phase 3 · risk-adjusted by phase", source: "Quoted", value: 0.61 },
-  { name: "Pipeline", detail: "4 early programmes · industry analog", source: "Benchmark", value: 0.18 },
+  { name: "Pipeline", detail: "4 early programs · industry analog", source: "Benchmark", value: 0.18 },
   { name: "Corporate overhead", detail: "Present value of company costs", source: "Derived", value: -0.52 },
   { name: "Net cash", detail: "Cash less debt", source: "SEC", value: 0.47 },
 ];
@@ -21,7 +21,7 @@ const EXAMPLE_PER_SHARE = EXAMPLE_TOTAL * 1e9 / EXAMPLE_SHARES;
 const money = (billions: number) => `${billions < 0 ? "−" : "+"}$${Math.abs(billions).toFixed(2)}B`;
 
 const CHECKS = [
-  ["Drug-by-drug value", "Each marketed drug and pipeline programme is valued on its own cash flows, from launch to patent cliff, then added up."],
+  ["Drug-by-drug value", "Each marketed drug and pipeline program is valued on its own cash flows, from launch to patent cliff, then added up."],
   ["Clinical catalysts", "Trial dates from ClinicalTrials.gov on one timeline, with outcomes you record yourself."],
   ["Cash and runway", "How long the cash lasts, the burn, dilution and free cash flow, from the reported financials."],
   ["News beside the price", "Recent articles with an estimated tone, placed on the daily price so you can see what moved with what."],
@@ -56,7 +56,7 @@ function ExampleValuation() {
       <span>Equity value <span className="landing-example-detail">÷ {EXAMPLE_SHARES / 1e6}M shares</span></span>
       <strong>${EXAMPLE_TOTAL.toFixed(2)}B <span>· ${EXAMPLE_PER_SHARE.toFixed(2)} a share</span></strong>
     </div>
-    <p className="landing-example-compare">Latest close ${EXAMPLE_PRICE.toFixed(2)}, so the price sits at <strong>{(EXAMPLE_PRICE / EXAMPLE_PER_SHARE).toFixed(2)}×</strong> the modelled value.</p>
+    <p className="landing-example-compare">Latest close ${EXAMPLE_PRICE.toFixed(2)}, so the price sits at <strong>{(EXAMPLE_PRICE / EXAMPLE_PER_SHARE).toFixed(2)}×</strong> the modeled value.</p>
     <figcaption id="example-caption">A made-up company with made-up figures, showing how a real valuation reads.</figcaption>
   </figure>;
 }

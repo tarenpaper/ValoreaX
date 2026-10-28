@@ -41,7 +41,8 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
   ticker: string | null; meta: Meta | null; focus?: "dashboard" | "clinical" | "financials";
   /** Summary, news and catalysts, read once by the app for the company bar and shared here. */
   snapshot: CompanySnapshot | null;
-  onNavigate: (destination: KpiDestination) => void;
+  /** Pages the KPI cards open; the Signal card stays on this page. */
+  onNavigate: (destination: Exclude<KpiDestination, "signal">) => void;
 }) {
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [clinicalRevision, setClinicalRevision] = useState(0);
@@ -110,6 +111,12 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
   </div>;
 
   const analystProvider = meta?.analyst_provider ?? null;
+  // The Signal card's detail is on this page, so it brings the panel into view rather than leaving.
+  const openSignal = () => {
+    const panel = document.getElementById("signal-verdict");
+    panel?.scrollIntoView({ block: "start", behavior: "auto" });
+    panel?.focus({ preventScroll: true });
+  };
 
   // The dashboard summarizes; each full table and list lives on its own page. The income flow
   // spans both columns below them, so its Sankey has room and neither column trails off alone.
@@ -117,7 +124,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
     <div className="space-y-6">
       <h1 className="sr-only">{ticker} dashboard</h1>
       {snapshot?.summaryError && <ErrorNote message={snapshot.summaryError} />}
-      <KpiStrip snapshot={snapshot} onOpen={onNavigate}
+      <KpiStrip snapshot={snapshot} onOpen={destination => destination === "signal" ? openSignal() : onNavigate(destination)}
         valuation={valuation?.company.ticker === ticker ? valuation : null}
         signal={signal?.company.ticker === ticker ? signal : null} />
       <div className="grid items-start gap-6 xl:grid-cols-12">
@@ -126,7 +133,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
         </div>
         <div ref={side} className="min-w-0 space-y-6 xl:sticky xl:top-[var(--side-top,80px)] xl:col-span-5">
           <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} dcfAssumptions={dcfAssumptions} />
-          <SignalPanel ticker={ticker} onResult={setSignal} />
+          <div id="signal-verdict" data-vt="signal" tabIndex={-1} className="scroll-mt-20 outline-none"><SignalPanel ticker={ticker} onResult={setSignal} /></div>
           <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
         </div>
       </div>

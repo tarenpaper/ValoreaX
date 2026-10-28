@@ -5,8 +5,9 @@ import { formatFigure, formatPct, formatPrice } from "../format";
 import { Icon } from "./ui";
 import { reducedMotion } from "./motion";
 import { nextCatalyst, type CompanySnapshot } from "./companySnapshot";
+import { leadingFactors } from "./SignalPanel";
 
-export type KpiDestination = "financials" | "clinical" | "news" | "backtest";
+export type KpiDestination = "financials" | "clinical" | "news" | "backtest" | "signal";
 
 const SIGNAL_LABEL = { long: "Long", short: "Short", watchlist: "Watchlist" } as const;
 
@@ -128,9 +129,9 @@ export default function KpiStrip({ snapshot, valuation, signal, onOpen }: {
       tone={newsTone === "Positive" ? "positive" : newsTone === "Negative" ? "negative" : newsTone === "Mixed" ? "caution" : "neutral"}
       value={loading ? "…" : newsTone ?? "Unavailable"}
       sub={loading ? "Loading" : news && news.total > 0 ? `${news.bullish} positive · ${news.bearish} negative · ${news.total} stories` : "Ingest news on the News page"} />
-    <KpiCard label="Signal" open="Backtest" onOpen={() => onOpen("backtest")} target="backtest" className={`col-span-2 ${bottom}`} pending={!signal}
+    <KpiCard label="Signal" open="Signal verdict" onOpen={() => onOpen("signal")} target="signal" className={`col-span-2 ${bottom}`} pending={!signal}
       tone={signal?.signal === "long" ? "positive" : signal?.signal === "short" ? "negative" : signal ? "caution" : "neutral"}
       value={signal ? SIGNAL_LABEL[signal.signal] : "…"}
-      sub={signal ? `Score ${signal.score.toFixed(1)} · ${formatPct(signal.confidence, 0)} confidence` : "Scoring inputs"} />
+      sub={!signal ? "Scoring inputs" : `${leadingFactors(signal, 1).map(f => `Mainly ${f.label.toLowerCase()} ${f.value} · `).join("")}${formatPct(signal.confidence, 0)} confidence`} />
   </div>;
 }
