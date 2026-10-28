@@ -35,7 +35,7 @@ export function TerminalPanel({
     >
       {title && (
         <header className="min-h-16 shrink-0 px-6 py-4 flex justify-between gap-3 items-center">
-          <span className="font-headline-panel text-headline-panel text-on-surface normal-case">{title}</span>
+          <h2 className="font-headline-panel text-headline-panel text-on-surface">{title}</h2>
           {action}
         </header>
       )}

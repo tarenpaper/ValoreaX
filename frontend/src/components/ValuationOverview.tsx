@@ -45,7 +45,7 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
     <div className="valuation-summary">
       <div className="valuation-estimate">
         <p className="valuation-eyebrow">{dcf ? "DCF value per share" : incomplete ? "Company valuation unavailable" : "Modeled value per share"}</p>
-        <p className="mt-2 flex flex-wrap items-baseline gap-x-3 font-mono text-3xl font-semibold tracking-tight text-primary">{formatPrice(result.value_per_share)}
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-3 font-mono text-3xl font-semibold tracking-tight text-on-surface">{formatPrice(result.value_per_share)}
           <span aria-live="polite" className="text-sm font-medium">{change != null && <span key={change} className={`valuation-change ${change > 0 ? "text-primary" : "text-error"}`}>{change > 0 ? "+" : "−"}{formatPrice(Math.abs(change))} a share</span>}</span>
         </p>
         <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">{dcf ? "Whole-company cash flows and terminal value, adjusted for net cash or debt." : incomplete ? "The included drugs do not support a whole-company estimate." : result.equity_value == null ? "Insufficient drug inputs to calculate a company value." : result.value_per_share == null ? "Shares outstanding are needed to calculate a per-share value." : "Sum of the parts, after overhead and net cash."}</p>

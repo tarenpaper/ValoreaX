@@ -251,8 +251,9 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
     dropped = (f" {abandoned} more would cost more to finish than a median drug returns, so "
                f"they are treated as discontinued rather than counted against the company."
                if abandoned else "")
+    count = len(detail['programmes'])
     detail["note"] = (
-        f"{len(detail['programmes'])} programme(s) the filing gives no patient population "
+        f"{count} programme{'' if count == 1 else 's'} the filing gives no patient population "
         f"for, valued on this company's median marketed product "
         f"(${analog / 1e9:,.1f}B) halved. A weaker basis than a disclosed population, so it "
         f"is kept out of drug value and can be switched off.{dropped}")

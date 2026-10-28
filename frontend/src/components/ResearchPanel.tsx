@@ -56,7 +56,6 @@ export default function ResearchPanel({ ticker, revision = 0, discountRate = nul
         <h2 id={`research-heading-${citationKey}`} className="flex items-center gap-2 font-editorial text-2xl leading-tight text-on-surface"><Icon name="auto_awesome" size="base" className="text-primary" />{clinical ? "Plutus clinical insights" : "Ask Plutus"}</h2>
         <p className="mt-1 text-sm leading-relaxed text-on-surface-variant">{clinical ? "Explore trial results, design, and open questions." : "Explore the evidence behind this company’s outlook."}</p>
       </div>
-      <span className="rounded-full border border-outline-variant px-2.5 py-1 text-xs text-on-surface-variant">Gemini</span>
     </header>
 
     <form className="mt-5 space-y-3" onSubmit={ask}>

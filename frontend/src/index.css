@@ -167,7 +167,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
  .app-sidebar .sidebar-bottom { display: none; }
  /* The sidebar search is the app's only ticker search, so phones keep it and drop the list. */
  .app-sidebar .ticker-list { margin-top: 12px; }
- .app-sidebar .ticker-list > p, .app-sidebar .ticker-list-items { display: none; }
+ /* Clearing acts on that hidden list, so it goes with it. */
+ .app-sidebar .ticker-list > p, .app-sidebar .ticker-list-items, .app-sidebar .ticker-list-clear { display: none; }
  .app-sidebar nav { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
  .app-sidebar nav button { flex-shrink: 0; padding: 10px 14px; }
  .app-header { position: relative !important; left: 0; height: auto !important; padding: 12px 16px !important; }
@@ -205,8 +206,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
 .kpi-card[data-tone="positive"] { --tone: var(--color-primary); }
 .kpi-card[data-tone="caution"] { --tone: var(--color-caution); }
 .kpi-card[data-tone="negative"] { --tone: var(--color-error); }
-.kpi-card:not([data-tone="neutral"]) { border-color: rgb(var(--tone) / .35); }
-.kpi-card:not([data-tone="neutral"])::before { background-color: rgb(var(--tone) / .07); }
+/* Only a figure that needs attention tints its card; a good one says so through its figure colour,
+   so a wash on this row stays rare enough to stop the eye. */
+.kpi-card:is([data-tone="caution"], [data-tone="negative"]) { border-color: rgb(var(--tone) / .35); }
+.kpi-card:is([data-tone="caution"], [data-tone="negative"])::before { background-color: rgb(var(--tone) / .07); }
 /* Figures use a text-strength shade: the light-mode amber is deepened so it clears AA on its tint. */
 .kpi-card { --tone-text: var(--tone); }
 .kpi-card[data-tone="caution"] { --tone-text: 133 77 14; }
@@ -265,3 +268,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offs
 .backtest-page table thead { color: rgb(var(--color-on-surface-variant)); }
 .backtest-page .backtest-config { height: 100%; }
 .backtest-page details > .terminal-panel { border: 0; }
+
+/* Signal factor rows open to their reasoning; the row itself is the control, so no marker. */
+.signal-factor > summary::-webkit-details-marker { display: none; }
+.signal-factor[open] > summary { background-color: rgb(var(--color-surface-container-low)); }
+

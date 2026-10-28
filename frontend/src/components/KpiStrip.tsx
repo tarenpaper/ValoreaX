@@ -59,8 +59,8 @@ function KpiCard({ label, value, sub, tone = "neutral", pending = false, open, o
       ? <span className="mt-2 font-mono text-base leading-tight sm:text-lg" aria-label="Loading"><span className="kpi-pending" /></span>
       : <span key="value" className="kpi-card-value settle mt-2 min-w-0 truncate font-mono text-base font-medium sm:text-lg tabular-nums leading-tight">{value}</span>}
     {pending
-      ? <span className="mt-1 text-[11px]" aria-hidden="true"><span className="kpi-pending kpi-pending-sub" /></span>
-      : <span key="sub" className="settle mt-1 min-w-0 truncate text-[11px] text-on-surface-variant">{sub}</span>}
+      ? <span className="mt-1 min-h-8 text-[11px] leading-4 sm:min-h-0" aria-hidden="true"><span className="kpi-pending kpi-pending-sub" /></span>
+      : <span key="sub" className="settle mt-1 min-h-8 min-w-0 line-clamp-2 text-[11px] leading-4 text-on-surface-variant sm:min-h-0 sm:line-clamp-none sm:truncate">{sub}</span>}
   </button>;
 }
 
@@ -97,15 +97,25 @@ export default function KpiStrip({ snapshot, valuation, signal, onOpen }: {
   const newsTone = !news ? null : news.total === 0 ? "No news"
     : news.bullish > news.bearish * 1.5 ? "Positive" : news.bearish > news.bullish * 1.5 ? "Negative" : "Mixed";
   const multiple = valuation ? (valuation.valuation_method === "dcf" ? valuation.price_to_value : valuation.price_to_sotp) : null;
-  // A sum of the parts carries no terminal value, so price usually sits above it: amber, not red.
-  const valueTone: KpiTone = multiple == null ? "neutral" : multiple <= 1 ? "positive" : "caution";
+  // A sum of the parts carries no terminal value, so price sits above it almost everywhere; the
+  // signal judges the multiple against the stock's usual one (or its peers'), and so does this card.
+  const used = signal?.inputs_used;
+  const reference = typeof used?.valuation_reference === "number" && used.valuation_basis !== "dcf_value" ? used.valuation_reference : null;
+  const referenceWord = used?.valuation_basis === "peer_median" ? "peers" : "usual";
+  // Against a reference, only a multiple clearly above it needs attention; without one, fall back
+  // to the plain comparison with the model.
+  const valueTone: KpiTone = multiple == null ? "neutral"
+    : reference != null ? (multiple > reference * 1.1 ? "caution" : "neutral")
+    : multiple <= 1 ? "positive" : "caution";
 
   // Five cards: two per row on phones (the last spans both), three over two on tablets, one row on desktop.
   const top = "md:col-span-2 xl:col-span-1", bottom = "md:col-span-3 xl:col-span-1";
   return <div className="kpi-strip grid grid-cols-2 gap-3 md:grid-cols-6 xl:grid-cols-5" aria-label="Key figures">
     <KpiCard label="Modeled value" open="Valuation" onOpen={() => onOpen("financials")} target="valuation" className={top} tone={valueTone} pending={!valuation}
       value={valuation ? formatPrice(valuation.value_per_share) : "…"}
-      sub={!valuation ? "Building the model" : multiple != null ? `Price ${multiple <= 1 ? "at or below" : "above"} model · ${multiple.toFixed(2)}×` : "Per share, before a price comparison"} />
+      sub={!valuation ? "Building the model" : multiple == null ? "Per share, before a price comparison"
+        : reference != null ? `Price ${multiple.toFixed(2)}× model · ${referenceWord} ${reference.toFixed(2)}×`
+        : `Price ${multiple <= 1 ? "at or below" : "above"} model · ${multiple.toFixed(2)}×`} />
     <KpiCard label="Next catalyst" open="Pipeline" onOpen={() => onOpen("clinical")} target="catalysts" className={top} pending={loading}
       tone={catalystDays != null && catalystDays <= 90 ? "caution" : "neutral"}
       value={loading ? "…" : catalyst ? catalystDays === 0 ? "Today" : `${catalystDays} day${catalystDays === 1 ? "" : "s"}` : "None"}

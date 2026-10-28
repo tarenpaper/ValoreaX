@@ -19,7 +19,7 @@ html, body { overflow-x: clip; }
 .income-flow-panel { container-type: inline-size; font-family: var(--font-income-body); }
 .income-flow-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--flow-space-4); padding: var(--flow-space-6); padding-bottom: var(--flow-space-4); }
 .income-flow-heading { min-width: 0; }
-.income-flow-heading h2, .income-flow-empty h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.025em; min-width: 0; overflow-wrap: break-word; }
+.income-flow-heading h2, .income-flow-empty h2 { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -.015em; min-width: 0; overflow-wrap: break-word; }
 .income-flow-heading p { margin-top: var(--flow-space-1); font-size: .75rem; line-height: 1.6; color: rgb(var(--color-on-surface-variant)); }
 .income-flow-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--flow-space-2) var(--flow-space-3); }
 .income-flow-meta span + span { border-left: 1px solid rgb(var(--color-outline-variant)); padding-left: var(--flow-space-3); }

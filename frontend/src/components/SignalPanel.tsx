@@ -18,7 +18,7 @@ const FACTOR_LABEL: Record<string, string> = {
 // The valuation component is only meaningful next to what it was measured against.
 const BASIS_LABEL: Record<string, string> = {
   peer_median: "vs peers",
-  own_range: "vs own range",
+  own_range: "vs usual",
   dcf_value: "vs DCF",
   manual_upside: "manual",
 };
@@ -27,6 +27,24 @@ const DISCLAIMER = (
   "Educational signal only — not investment advice and not a guaranteed return. "
   + "Scores are a transparent weighted sum of the listed inputs."
 );
+
+/**
+ * The valuation factor in words. A sum of the parts carries no terminal value, so price sits
+ * above it almost everywhere; the signal judges today's multiple against a reference instead,
+ * and this says which, so "price above model" and a Long verdict never read as a contradiction.
+ */
+export function valuationNote(result: SignalResponse): string | null {
+  const used = result.inputs_used;
+  const multiple = used.valuation_multiple, reference = used.valuation_reference, basis = used.valuation_basis;
+  const factor = result.components.find(c => c.name === "valuation");
+  if (typeof multiple !== "number" || !factor) return null;
+  const times = (value: number) => `${value.toFixed(2)}×`;
+  const effect = factor.contribution > 0 ? "so it counts in favour" : factor.contribution < 0 ? "so it counts against" : "so it is neutral";
+  if (basis === "dcf_value") return `Price is ${times(multiple)} the DCF value, ${effect}.`;
+  if (typeof reference !== "number") return null;
+  const where = basis === "peer_median" ? `the peer median of ${times(reference)}` : `its usual ${times(reference)}`;
+  return `Price is ${times(multiple)} the modeled value, ${multiple <= reference ? "below" : "above"} ${where}, ${effect}.`;
+}
 
 function fromSavedRun(run: SignalRun, ticker: string): SignalResponse {
   const rationale = run.rationale;
@@ -99,13 +117,14 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
       bodyClassName="p-4 flex-1 flex flex-col min-h-0"
       action={
         <button
+          type="button"
           onClick={() => run(true)}
           disabled={busy}
-          title="Re-run and save this signal"
-          aria-label="Re-run and save this signal"
-          className="text-on-surface-variant hover:text-primary disabled:opacity-40"
+          title="Score again with the latest inputs and save the run to the history"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Icon name={busy ? "progress_activity" : "refresh"} size="sm" className={busy ? "animate-spin" : ""} />
+          Re-run and save
         </button>
       }
     >
@@ -119,14 +138,9 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
         </p>
       ) : (
         <>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <div className="mb-1 font-label-caps text-label-caps uppercase text-on-surface-variant">
-                ValoreaX Score
-              </div>
-              <div className={`font-display-ticker text-[32px] uppercase leading-none ${signalColor(result.signal)}`}>
-                {result.signal}
-              </div>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div className={`font-display-ticker text-[32px] uppercase leading-none ${signalColor(result.signal)}`}>
+              {result.signal}
             </div>
             <div className="text-right">
               <div className="font-data-tabular text-[20px] text-on-surface">
@@ -138,39 +152,44 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
               </div>
             </div>
           </div>
+          {valuationNote(result) && <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">{valuationNote(result)}</p>}
 
-          <div className="mb-3 border-b border-outline-variant pb-1 font-label-caps text-label-caps uppercase text-on-surface-variant">
-            Factor Explainer
-          </div>
+          <h3 className="mb-2 border-b border-outline-variant pb-1 text-xs font-medium text-on-surface-variant">
+            What moved the score
+          </h3>
 
-          <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-1">
+          <div className="flex flex-1 flex-col gap-1 overflow-y-auto pr-1">
             {result.components.map((comp) => {
               const pos = comp.contribution >= 0;
               const width = Math.min(50, (Math.abs(comp.contribution) / comp.weight) * 50);
               return (
-                <div key={comp.name} className="flex items-center gap-2" title={comp.explanation}>
-                  <div className="w-1/3 truncate font-data-sm text-data-sm text-on-surface">
-                    {FACTOR_LABEL[comp.name] ?? comp.name}
-                    {comp.basis && BASIS_LABEL[comp.basis] && (
-                      <span className="ml-1 text-[11px] text-on-surface-variant">
-                        {BASIS_LABEL[comp.basis]}
-                      </span>
-                    )}
-                  </div>
-                  <div className="relative h-3 flex-1 overflow-hidden rounded-sm bg-surface-container">
-                    <div className="absolute left-1/2 z-10 h-full w-[1px] bg-outline-variant" />
-                    <div
-                      className={`absolute h-full ${pos ? "left-1/2 bg-primary/80" : "right-1/2 bg-error/80"}`}
-                      style={{ width: `${width}%` }}
-                    />
-                  </div>
-                  <div
-                    className={`w-9 text-right font-data-tabular text-[11px] ${pos ? "text-primary" : "text-error"}`}
-                  >
-                    {pos ? "+" : ""}
-                    {comp.contribution.toFixed(1)}
-                  </div>
-                </div>
+                // Each factor opens to its reasoning, so it is reachable without a mouse.
+                <details key={comp.name} className="signal-factor group">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-1 hover:bg-surface-container-low">
+                    <span className="w-1/3 truncate font-data-sm text-data-sm text-on-surface">
+                      {FACTOR_LABEL[comp.name] ?? comp.name}
+                      {comp.basis && BASIS_LABEL[comp.basis] && (
+                        <span className="ml-1 text-[11px] text-on-surface-variant">
+                          {BASIS_LABEL[comp.basis]}
+                        </span>
+                      )}
+                    </span>
+                    <span className="relative h-3 flex-1 overflow-hidden rounded-sm bg-surface-container" aria-hidden="true">
+                      <span className="absolute left-1/2 z-10 h-full w-[1px] bg-outline-variant" />
+                      <span
+                        className={`absolute h-full ${pos ? "left-1/2 bg-primary/80" : "right-1/2 bg-error/80"}`}
+                        style={{ width: `${width}%` }}
+                      />
+                    </span>
+                    <span
+                      className={`w-9 text-right font-data-tabular text-[11px] ${pos ? "text-primary" : "text-error"}`}
+                    >
+                      {pos ? "+" : ""}
+                      {comp.contribution.toFixed(1)}
+                    </span>
+                  </summary>
+                  <p className="pb-2 pl-1 pt-1 text-xs leading-relaxed text-on-surface-variant">{comp.explanation}</p>
+                </details>
               );
             })}
             {result.components.length === 0 && (
@@ -207,6 +226,14 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
                 ))}
               </ul>
             )}
+
+            <details className="mt-2 border-t border-outline-variant pt-2">
+              <summary className="cursor-pointer font-data-sm text-[11px] text-on-surface-variant">How this is scored</summary>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-on-surface-variant">
+                Each factor adds or subtracts up to its weight. A total of +25 or more reads Long, −25 or less Short, and anything between is Watchlist.
+                Confidence rises with how many of the seven inputs are available and how close the next catalyst is, and falls when most of the value sits in one drug. Below 35% the signal makes no directional call.
+              </p>
+            </details>
           </div>
         </>
       )}

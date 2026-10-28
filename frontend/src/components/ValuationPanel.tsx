@@ -95,7 +95,8 @@ export default function ValuationPanel({
   const [section, setSection] = useState<"model" | "drugs" | "assumptions">("model");
   const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
   const dcfOptionsRef = useRef<DcfAssumptions>({});
-  const [breakdownView, setBreakdownView] = useState<"chart" | "list">("chart");
+  // The ranked list reads at any size; a donut of one dominant drug says little, so it is opt-in.
+  const [breakdownView, setBreakdownView] = useState<"chart" | "list">("list");
   const viewSwitch = useSegmentIndicator<HTMLDivElement>(`${!!result}-${section}`);
   const breakdownSwitch = useSegmentIndicator<HTMLDivElement>(`${!!result}-${section}-${breakdownView}`);
   const [kind, setKind] = useState("all");
@@ -134,7 +135,7 @@ export default function ValuationPanel({
     setSection("model");
     setDcfAssumptions({});
     dcfOptionsRef.current = {};
-    setBreakdownView("chart");
+    setBreakdownView("list");
     setStatus("Reading the latest 10-K…");
     (async () => {
       try {
@@ -226,7 +227,7 @@ export default function ValuationPanel({
     <section className={`terminal-panel valuation-panel min-w-0 overflow-hidden border border-outline-variant/50 ${className}`} aria-label="Company valuation" data-vt="valuation">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-6 sm:px-6">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">{dcf ? "Discounted cash-flow valuation" : "Sum-of-the-parts valuation"}</h2>
+          <h2 className="font-headline-panel text-headline-panel text-on-surface">{dcf ? "Discounted cash-flow valuation" : "Sum-of-the-parts valuation"}</h2>
           <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{dcf ? "The whole operating business, valued from its reported cash flows." : "Each drug’s future cash flows, brought together."}</p>
         </div>
         {/* The chip only appears while the model is changing; at rest the heading names the method. */}
@@ -253,8 +254,8 @@ export default function ValuationPanel({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div ref={breakdownSwitch.group} className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
                 <span ref={breakdownSwitch.indicator} className="seg-indicator seg-pill" aria-hidden="true" />
-                <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Chart</button>
                 <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> List</button>
+                <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Chart</button>
               </div>
               <label className="flex items-center gap-2 text-xs text-on-surface-variant">Show
                 <select aria-label="Filter drug contributions" value={kind} onChange={event => setKind(event.target.value)} className="rounded-lg border border-outline-variant bg-surface px-2 py-2 text-on-surface focus-visible:outline-primary">
@@ -474,7 +475,7 @@ function Overrides({ drug, busy, onEdit }: {
     try { await onEdit(drug.id, { overrides }); }
     catch { /* The panel shows the error; retain the draft for retry. */ }
   }}>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Drug assumptions</h4><button type="button" disabled={busy} onClick={() => { void onEdit(drug.id, { included: !drug.included }).catch(() => {}); }} className="valuation-text-button">{drug.included ? "Exclude from model" : "Include in model"}</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-[13px] font-semibold text-on-surface-variant">Drug assumptions</h4><button type="button" disabled={busy} onClick={() => { void onEdit(drug.id, { included: !drug.included }).catch(() => {}); }} className="valuation-text-button">{drug.included ? "Exclude from model" : "Include in model"}</button></div>
     <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">Currency amounts are in full US dollars. Changes are applied when you save.</p>
     <div className="valuation-input-grid mt-4">{OVERRIDE_FIELDS.map(field => <label key={field.key} className="text-xs text-on-surface-variant">
       {field.label}{field.kind === "usd" ? " (USD)" : field.kind === "pct" ? " (%)" : ""}

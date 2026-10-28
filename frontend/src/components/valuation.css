@@ -1,7 +1,7 @@
 .valuation-panel { container-type: inline-size; }
 .valuation-eyebrow { font-size: 12px; font-weight: 600; color: rgb(var(--color-on-surface-variant)); }
 .valuation-summary { display: grid; gap: 1px; overflow: hidden; border: 1px solid rgb(var(--color-outline-variant)); border-radius: 18px; background: rgb(var(--color-outline-variant)); }
-.valuation-estimate { padding: 22px; background: linear-gradient(135deg, rgb(var(--color-primary) / .09), rgb(var(--color-primary) / .03)), rgb(var(--color-surface)); }
+.valuation-estimate { padding: 22px; background: rgb(var(--color-surface)); }
 .valuation-market { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 20px 22px; background: rgb(var(--color-surface)); }
 .valuation-multiple { padding-left: 20px; border-left: 1px solid rgb(var(--color-outline-variant)); }
 .valuation-bridge { border-top: 1px solid rgb(var(--color-outline-variant)); padding-top: 20px; }

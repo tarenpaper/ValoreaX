@@ -60,7 +60,7 @@ export default {
       },
       fontSize: {
         "display-ticker": ["24px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "600" }],
-        "headline-panel": ["17px", { lineHeight: "26px", fontWeight: "600" }],
+        "headline-panel": ["18px", { lineHeight: "26px", letterSpacing: "-0.015em", fontWeight: "600" }],
         "body-main": ["13px", { lineHeight: "20px", fontWeight: "400" }],
         "data-tabular": ["12px", { lineHeight: "16px", fontWeight: "500" }],
         "label-caps": ["11px", { lineHeight: "16px", letterSpacing: "0.06em", fontWeight: "700" }],

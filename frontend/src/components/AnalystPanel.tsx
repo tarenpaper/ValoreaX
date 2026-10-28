@@ -67,23 +67,24 @@ export default function AnalystPanel({
       bodyClassName="p-4 flex-1 flex flex-col min-h-0 gap-3"
       action={
         <div className="flex items-center gap-2">
-          {consensus && (
+          {!!consensus?.analyst_count && (
             <span className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] text-on-surface-variant">
               {consensus.analyst_count} analyst{consensus.analyst_count === 1 ? "" : "s"}
             </span>
           )}
           <button
             onClick={ingest}
-            aria-label={canIngest ? "Fetch analyst ratings" : "Analyst ratings unavailable: no provider enabled"}
+            aria-label={canIngest ? undefined : "Analyst ratings unavailable: no provider enabled"}
             disabled={!canIngest || ingesting}
             title={
               canIngest
                 ? `Fetch ratings (${analystProvider?.toUpperCase()})`
                 : "Set ANALYST_PROVIDER=fmp (or mock) to enable"
             }
-            className="text-on-surface-variant hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-outline-variant px-3 text-xs font-medium text-on-surface hover:border-primary hover:text-primary active:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Icon name={ingesting ? "progress_activity" : "download"} size="sm" className={ingesting ? "animate-spin" : ""} />
+            {ingesting ? "Fetching…" : "Fetch ratings"}
           </button>
         </div>
       }
@@ -93,7 +94,7 @@ export default function AnalystPanel({
         <Spinner label="Loading coverage…" />
       ) : !consensus || (!consensus.consensus_label && !consensus.analyst_count && consensus.targets.low === null && ratings.length === 0) ? (
         <p className="grid flex-1 place-items-center py-2 text-center text-sm text-on-surface-variant">
-          {canIngest ? "No coverage yet. Use the download button above to fetch analyst ratings." : "No analyst provider enabled."}
+          {canIngest ? "No coverage yet. Fetch ratings to load them." : "No analyst provider enabled."}
         </p>
       ) : (
         <>

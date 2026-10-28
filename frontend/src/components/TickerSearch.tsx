@@ -151,7 +151,7 @@ export default function TickerSearch({ meta, activeTicker, onSelect, refreshKey,
       </div>
 
       {/* Sidebar items: pinned first, then the rest, in the saved order. */}
-      {companies.length > 0 && <div className="flex items-center justify-end px-4 pb-1">
+      {companies.length > 0 && <div className="ticker-list-clear flex items-center justify-end px-4 pb-1">
         {confirmClear ? <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs" role="group" aria-label="Confirm clearing the sidebar">
           <span className="text-on-surface-variant">Remove all {companies.length}? Data is kept.</span>
           <button type="button" onClick={() => void clearAll()} className="font-semibold text-error hover:underline">Remove all</button>

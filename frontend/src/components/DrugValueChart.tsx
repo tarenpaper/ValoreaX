@@ -58,7 +58,7 @@ export default function DrugValueChart({ assets, filtered, onInspect }: {
   );
 
   return <div className="valuation-drug-chart">
-    <h4 className="text-sm font-semibold">Drug value mix <span className="font-normal text-on-surface-variant">· share of positive risk-adjusted value</span></h4>
+    <h4 className="text-[13px] font-semibold text-on-surface-variant">Drug value mix <span className="font-normal text-on-surface-variant">· share of positive risk-adjusted value</span></h4>
     {positiveTotal > 0 ? <>
       <div className="valuation-chart-grid mt-5">
         <div className="valuation-donut-wrap">
