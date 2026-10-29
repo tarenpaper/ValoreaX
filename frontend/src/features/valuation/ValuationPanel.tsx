@@ -57,8 +57,7 @@ export default function ValuationPanel({
   const [section, setSection] = useState<"model" | "drugs" | "assumptions">("model");
   const [dcfAssumptions, setDcfAssumptions] = useState<DcfAssumptions>({});
   const dcfOptionsRef = useRef<DcfAssumptions>({});
-  // The ranked list reads at any size; a donut of one dominant drug says little, so it is opt-in.
-  const [breakdownView, setBreakdownView] = useState<"chart" | "list">("list");
+  const [breakdownView, setBreakdownView] = useState<"chart" | "list">("chart");
   const viewSwitch = useSegmentIndicator<HTMLDivElement>(`${!!result}-${section}`);
   const breakdownSwitch = useSegmentIndicator<HTMLDivElement>(`${!!result}-${section}-${breakdownView}`);
   const [kind, setKind] = useState("all");
@@ -97,7 +96,7 @@ export default function ValuationPanel({
     setSection("model");
     setDcfAssumptions({});
     dcfOptionsRef.current = {};
-    setBreakdownView("list");
+    setBreakdownView("chart");
     setStatus("Reading the latest 10-K…");
     (async () => {
       try {
@@ -221,8 +220,8 @@ export default function ValuationPanel({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div ref={breakdownSwitch.group} className="valuation-breakdown-switch" role="group" aria-label="Drug value display">
                 <span ref={breakdownSwitch.indicator} className="seg-indicator seg-pill" aria-hidden="true" />
-                <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> List</button>
                 <button type="button" aria-pressed={breakdownView === "chart"} onClick={() => setBreakdownView("chart")}><Icon name="donut_large" size="xs" /> Chart</button>
+                <button type="button" aria-pressed={breakdownView === "list"} onClick={() => setBreakdownView("list")}><Icon name="view_list" size="xs" /> List</button>
               </div>
               <label className="flex items-center gap-2 text-xs text-on-surface-variant">Show
                 <select aria-label="Filter drug contributions" value={kind} onChange={event => setKind(event.target.value)} className="rounded-lg border border-outline-variant bg-surface px-2 py-2 text-on-surface focus-visible:outline-primary">
