@@ -19,17 +19,15 @@ from app.models import (
 from app.models.serializers import company_to_dict, metric_to_dict
 from app.providers.base import MarketDataProvider
 from app.services import PRIMARY_CONCEPTS
-from app.services.derivations import (
+from app.services.derivations import biotech_profile, latest_annual_metrics
+from app.services.market_returns import (
     PriceHistory,
-    _own_range_reference,
-    biotech_profile,
-    derive_news_signal_inputs,
     event_window_abnormal_return,
-    latest_annual_metrics,
     latest_catalyst_abnormal_return,
     trailing_benchmark_adjusted_return,
 )
 from app.services.news_service import _sector_sentiment, build_news_view
+from app.services.signal_inputs import _own_range_reference, derive_news_signal_inputs
 from app.services.watchlist import build_watchlist
 
 OWNER = "11111111-1111-4111-8111-111111111111"

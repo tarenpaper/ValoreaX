@@ -19,7 +19,7 @@ patent erosion. Explicit testing, device and nutrition product lines are classif
 stored assets at valuation time, so a re-sync is not needed to stop valuing them as drugs.
 Unrecognized brand names are not positively verified as pharmaceuticals by this label check.
 
-Before producing a company value, `services/valuation_coverage.py` reconciles included,
+Before producing a company value, `valuation/valuation_coverage.py` reconciles included,
 valued marketed and royalty assets against consolidated revenue for the **same fiscal year**:
 
 - At least **95%** of reported revenue must be represented. This is an explicit model
@@ -61,7 +61,7 @@ it. The two models are alternatives: drug values are never added to consolidated
 
 ## Whole-company DCF fallback
 
-When drug rNPV cannot produce a per-share estimate, `services/dcf.py` attempts a DCF of the
+When drug rNPV cannot produce a per-share estimate, `valuation/dcf.py` attempts a DCF of the
 entire operating business. This handles diversified businesses such as Abbott without
 requiring every device or nutrition product to be modeled as a drug.
 
@@ -120,7 +120,7 @@ Every input carries one of five provenance labels, shown in the UI and returned 
 | `benchmark`  | A published industry figure (`rnpv_benchmarks.py`).        |
 | `override`   | The user's edit.                                          |
 
-### Per-drug revenue — `services/product_revenue.py`
+### Per-drug revenue — `valuation/product_revenue.py`
 
 Company-facts (the API behind every other metric) has no product detail, so revenue per drug
 comes from the 10-K's **XBRL instance document**, on `srt:ProductOrServiceAxis`. The parser
@@ -145,7 +145,7 @@ handles what real filings actually do:
   with a stated reason. Aggregates ("Product revenues, net", "Excluding Comirnaty and Paxlovid")
   and the registrant's own subsidiaries are not drugs.
 
-### Pipeline, populations and exclusivity — `services/llm_filing.py`
+### Pipeline, populations and exclusivity — `valuation/llm_filing.py`
 
 These exist only in the 10-K's prose, so Plutus (Gemini) extracts them under a strict contract.
 A deterministic locator cuts the relevant section, splits it into cited chunks, and bounds the
@@ -193,7 +193,7 @@ Without a Gemini key, marketed drugs are still modelled from XBRL; the pipeline 
 dates are reported as unavailable rather than guessed. If a key is added later, the same filing
 is reprocessed for missing business extraction.
 
-### Peak sales for pipeline drugs — `services/drug_assets.py`
+### Peak sales for pipeline drugs — `valuation/drug_assets.py`
 
 SEC never states peak sales, so they are derived:
 
@@ -216,7 +216,7 @@ Four guards keep this honest:
 - **No analog, no value.** A company with no established indication — most pre-revenue
   companies — values no pipeline at all.
 
-### Benchmarks — `services/rnpv_benchmarks.py`
+### Benchmarks — `valuation/rnpv_benchmarks.py`
 
 The only inputs from outside the filings, collected in one module, labelled, and overridable:
 
@@ -232,7 +232,7 @@ The only inputs from outside the filings, collected in one module, labelled, and
 - post-exclusivity erosion, small molecule vs biologic. A cited filing description can select
   the curve; otherwise the small molecule (faster erosion, lower value) is the default.
 
-## The engine — `services/rnpv.py`
+## The engine — `valuation/rnpv.py`
 
 Pure, no I/O. Per drug, yearly to a 25-year cap:
 

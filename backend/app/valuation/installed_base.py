@@ -23,7 +23,9 @@ import json
 import re
 
 from app.providers.base import ProviderError
-from app.services.llm_filing import (
+from app.services.llm_research import check, invalid_response
+from app.services.llm_schema import CITED, STRING, items
+from app.valuation.llm_filing import (
     _normalized,
     _quote_supports,
     as_evidence,
@@ -31,8 +33,6 @@ from app.services.llm_filing import (
     html_to_text,
     select_passages,
 )
-from app.services.llm_research import check, invalid_response
-from app.services.llm_schema import CITED, STRING, items
 
 EXTRACTION_VERSION = 1
 PASSAGE_BUDGET = 16_000

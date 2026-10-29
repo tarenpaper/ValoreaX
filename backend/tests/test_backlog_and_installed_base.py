@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.backlog import backlog_growth
-from app.services.installed_base import (
+from app.valuation.backlog import backlog_growth
+from app.valuation.installed_base import (
     evidence_from_filing,
     growth_driver,
     sync_installed_base,
@@ -96,7 +96,7 @@ def test_sync_reads_once_per_filing_and_keeps_the_last_read_on_failure(db, monke
         calls.append(1)
         return {"rows": validate(json.dumps({"rows": [row()]}), [{"id": "E1", "text": evidence[0]["text"]}])["rows"]}
 
-    monkeypatch.setattr("app.services.installed_base.generate_filing_installed_base", generate)
+    monkeypatch.setattr("app.valuation.installed_base.generate_filing_installed_base", generate)
     provider = SimpleNamespace(latest_annual_report_id=lambda ticker: "acc-1",
                                get_annual_report=lambda ticker: SimpleNamespace(accession_number="acc-1", primary_html=f"<p>{CHUNK}</p>"))
     company, cache, config = SimpleNamespace(id=1, ticker="ISRG"), CacheService(db.session), {"GEMINI_API_KEY": "k"}
@@ -106,7 +106,7 @@ def test_sync_reads_once_per_filing_and_keeps_the_last_read_on_failure(db, monke
 
     def broken(config, evidence):
         raise ProviderError("down")
-    monkeypatch.setattr("app.services.installed_base.generate_filing_installed_base", broken)
+    monkeypatch.setattr("app.valuation.installed_base.generate_filing_installed_base", broken)
     provider.latest_annual_report_id = lambda ticker: "acc-2"
     warnings = []
     assert sync_installed_base(cache, company, provider, config, warnings) == first and warnings

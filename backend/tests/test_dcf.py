@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.dcf import project, supplement_interest, value_dcf
+from app.valuation.dcf import project, supplement_interest, value_dcf
 
 
 def metric(name, value, year=2025, **overrides):
@@ -143,7 +143,7 @@ def setup_company(app, client):
 def test_fallback_api_never_adds_drugs_or_overhead_and_uses_distinct_signals(app, client):
     from app.extensions import db
     from app.models import Company
-    from app.services.derivations import (
+    from app.services.signal_inputs import (
         derive_structural_signal_inputs,
         derive_valuation_signal_inputs,
     )
@@ -232,7 +232,7 @@ def _legacy_payload(db):
 def _count_parses(monkeypatch):
     from collections import OrderedDict
 
-    from app.services import dcf
+    from app.valuation import dcf
     calls = []
     real = dcf.normalize_company_facts
     monkeypatch.setattr(dcf, '_INTEREST_CACHE', OrderedDict())

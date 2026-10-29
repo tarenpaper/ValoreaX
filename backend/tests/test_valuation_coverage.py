@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.rnpv import Asset, Economics, project_asset
-from app.services.valuation_coverage import assess_coverage
+from app.valuation.rnpv import Asset, Economics, project_asset
+from app.valuation.valuation_coverage import assess_coverage
 
 
 def coverage(revenue, entries, year=2025, status="reported", research=None, excluded_kinds=()):
@@ -131,12 +131,12 @@ def test_grant_funded_biotech_gets_a_company_value_through_the_api(app, client):
 def test_abt_shaped_legacy_data_is_blocked_through_the_api_and_signals(app, client, name):
     from app.extensions import db
     from app.models import Company, DrugAsset
-    from app.services.derivations import (
+    from app.services.derivations import latest_annual_metrics
+    from app.services.llm_research import _valuation_evidence
+    from app.services.signal_inputs import (
         derive_structural_signal_inputs,
         derive_valuation_signal_inputs,
-        latest_annual_metrics,
     )
-    from app.services.llm_research import _valuation_evidence
 
     assert client.post("/api/v1/companies", json={"ticker": "VALX"}).status_code == 201
     with app.app_context():
@@ -176,8 +176,8 @@ def test_overhead_credits_unvalued_current_products_but_not_retired_ones(app, cl
     """An unvalued drug contributes neither its revenue nor its selling cost; a retired one sells nothing."""
     from app.extensions import db
     from app.models import Company, DrugAsset
-    from app.services import rnpv_valuation
     from app.services.derivations import latest_annual_metrics
+    from app.valuation import rnpv_valuation
 
     assert client.post("/api/v1/companies", json={"ticker": "VALX"}).status_code == 201
     with app.app_context():
@@ -245,8 +245,8 @@ def test_gap_is_not_filled_below_half_coverage_or_without_a_comparable(entries):
 def test_gap_filled_company_gets_a_sotp_value_through_the_api(app, client, monkeypatch, minor, credited):
     from app.extensions import db
     from app.models import Company, DrugAsset
-    from app.services import rnpv_valuation
     from app.services.derivations import latest_annual_metrics
+    from app.valuation import rnpv_valuation
 
     seen = []
     real = rnpv_valuation.overhead_per_year

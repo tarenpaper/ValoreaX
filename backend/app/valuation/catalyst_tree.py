@@ -20,8 +20,8 @@ from dataclasses import asdict
 from datetime import date
 
 from app.models.drug import PIPELINE
-from app.services.rnpv import Asset, project_asset
-from app.services.rnpv_benchmarks import PHASE_SUCCESS
+from app.valuation.rnpv import Asset, project_asset
+from app.valuation.rnpv_benchmarks import PHASE_SUCCESS
 
 NEXT_PHASE = {"phase_1": "phase_2", "phase_1_2": "phase_2", "phase_2": "phase_3",
               "phase_2_3": "phase_3", "phase_3": "filed", "filed": "approved"}

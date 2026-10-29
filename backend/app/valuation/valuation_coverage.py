@@ -24,7 +24,7 @@ from statistics import median
 
 from app.models.drug import COMMERCIAL_KINDS, MARKETED
 from app.models.financial_metric import metric_value
-from app.services.drug_assets import ESTABLISHED_YEARS
+from app.valuation.drug_assets import ESTABLISHED_YEARS
 
 MIN_REVENUE_COVERAGE = 0.95
 RECONCILIATION_TOLERANCE = 0.005  # rounded filing amounts, not permission to double count

@@ -14,11 +14,15 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 
-from .common import MetricStatus, TimestampMixin
+from .common import MetricStatus, TimestampMixin, between, one_of
 
 
 class FinancialMetric(TimestampMixin, db.Model):
     __tablename__ = "financial_metrics"
+    __table_args__ = (
+        one_of("status", MetricStatus, "ck_financial_metrics_status"),
+        between("confidence", 0, 1, "ck_financial_metrics_confidence"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)

@@ -39,6 +39,18 @@ def _code_for_status(status: int) -> str:
     }.get(status, "error")
 
 
+def _first_message(messages) -> str | None:
+    """The first field error, prefixed with its field, so a client can show it as is."""
+    if isinstance(messages, dict):
+        for field, value in messages.items():
+            found = _first_message(value)
+            if found:
+                return found if field == "_schema" or ": " in found else f"{field}: {found}"
+    elif isinstance(messages, list):
+        return next((m for m in messages if isinstance(m, str)), None)
+    return None
+
+
 def _payload(message: str, status: int, code: str, details: dict):
     return jsonify({"error": {"code": code, "message": message, "details": details}}), status
 
@@ -54,7 +66,8 @@ def register_error_handlers(app) -> None:
 
     @app.errorhandler(ValidationError)
     def _handle_validation(exc: ValidationError):
-        return _payload("Request validation failed.", 422, "validation_error", exc.messages)
+        return _payload(_first_message(exc.messages) or "Request validation failed.", 422,
+                        "validation_error", exc.messages)
 
     @app.errorhandler(HTTPException)
     def _handle_http(exc: HTTPException):

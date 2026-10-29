@@ -57,7 +57,7 @@ def test_enabling_gemini_after_xbrl_only_sync_retries_business_extraction(app, c
         return ({"pipeline": [], "marketed": [], "populations": [], "modalities": [],
                  "extraction_complete": True}, {"rows": [], "caveats": []})
 
-    monkeypatch.setattr("app.services.drug_sync._extract", extracted)
+    monkeypatch.setattr("app.valuation.drug_sync._extract", extracted)
     app.config["GEMINI_API_KEY"] = "test-key"
     retry = client.post(f"{V1}/companies/VALX/drugs/sync").get_json()
     assert retry["skipped"] is False
@@ -153,7 +153,7 @@ def test_valuation_builds_a_waterfall_that_adds_up(client):
 
 def test_valuation_reuses_a_cached_projection(client, monkeypatch):
     synced(client)
-    from app.services.rnpv_valuation import project_asset
+    from app.valuation.rnpv_valuation import project_asset
     calls = {"n": 0}
     real = project_asset
 
@@ -161,7 +161,7 @@ def test_valuation_reuses_a_cached_projection(client, monkeypatch):
         calls["n"] += 1
         return real(*args, **kwargs)
 
-    monkeypatch.setattr("app.services.rnpv_valuation.project_asset", counting)
+    monkeypatch.setattr("app.valuation.rnpv_valuation.project_asset", counting)
     first = client.post(f"{V1}/companies/VALX/valuation", json={}).get_json()
     n = calls["n"]
     assert n > 0
@@ -232,8 +232,8 @@ def test_sync_retires_missing_assets_without_losing_user_edits(app, client):
 
     from app.extensions import db
     from app.models import Company
-    from app.services.drug_sync import _store_assets
-    from app.services.rnpv_valuation import value_company
+    from app.valuation.drug_sync import _store_assets
+    from app.valuation.rnpv_valuation import value_company
     synced(client)
     with app.app_context():
         company = db.session.query(Company).filter_by(ticker='VALX').one()
@@ -393,7 +393,7 @@ def test_sensitivity_matches_full_revaluation_with_and_without_continuing_value(
         grid = baseline["sensitivity"]
         assert grid["value_per_share"][2][2] == round(baseline["value_per_share"], 2)
         # Sensitivity varies drug sales while holding corporate overhead fixed.
-        monkeypatch.setattr("app.services.rnpv_valuation.overhead_per_year",
+        monkeypatch.setattr("app.valuation.rnpv_valuation.overhead_per_year",
                             lambda *args, _b=baseline, **kwargs: _b["overhead_per_year"])
         for row, col in ((0, 0), (4, 4)):
             multiplier = grid["revenue_multipliers"][col]
@@ -411,8 +411,8 @@ def test_sensitivity_matches_full_revaluation_with_and_without_continuing_value(
 def test_duplicate_canonical_assets_can_be_persisted(client, app):
     from app.extensions import db
     from app.models import Company, DrugAsset
-    from app.services.drug_assets import build_assets
-    from app.services.drug_sync import _store_assets
+    from app.valuation.drug_assets import build_assets
+    from app.valuation.drug_sync import _store_assets
     synced(client)
     assets = build_assets([], {"pipeline": [
         {"name": "Alpha Beta", "indication": "Condition", "phase": "filed"},
@@ -432,7 +432,7 @@ def test_retired_old_assets_do_not_prevent_skipping_after_active_assets_rebuild(
 
     from app.extensions import db
     from app.models import Company, DrugAsset
-    from app.services.drug_assets import ASSET_BUILD_VERSION
+    from app.valuation.drug_assets import ASSET_BUILD_VERSION
     synced(client)
     with app.app_context():
         company = db.session.query(Company).filter_by(ticker="VALX").one()

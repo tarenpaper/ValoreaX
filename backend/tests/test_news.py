@@ -8,9 +8,9 @@ from sqlalchemy import select
 from app.models import CatalystEvent, Company, MarketPrice, NewsArticle, RawProviderResponse
 from app.providers.mock_news import MockNewsProvider
 from app.services.cache_service import CacheService
-from app.services.drug_aliases import expand_aliases
 from app.services.news_ingestion import ingest_news
 from app.services.news_service import _asset_match_terms, build_news_view
+from app.valuation.drug_aliases import expand_aliases
 
 CONFIG = {"CACHE_TTL_NEWS": 3600, "NEWS_LOOKBACK_DAYS": 30, "NEWS_MAX_ARTICLES": 40}
 

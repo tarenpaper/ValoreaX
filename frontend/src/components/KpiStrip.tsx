@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { SignalResponse, ValuationResponse } from "../types";
+import type { SignalResponse } from "../types";
+import type { ValuationResponse } from "../features/valuation/types";
 import { formatFigure, formatPct, formatPrice } from "../format";
 import { Icon } from "./ui";
 import { reducedMotion } from "./motion";

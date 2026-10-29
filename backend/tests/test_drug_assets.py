@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from app.models import DrugAsset
-from app.services.drug_assets import (
+from app.valuation.drug_assets import (
     analog_rate,
     asset_key,
     build_assets,
@@ -15,7 +15,7 @@ from app.services.drug_assets import (
     peak_sales_for,
     trailing_growth,
 )
-from app.services.product_revenue import ProductLine, ProductYear
+from app.valuation.product_revenue import ProductLine, ProductYear
 
 
 def line(label, values, classification="product", us=None, member=None):
@@ -204,7 +204,7 @@ def test_trailing_growth_is_capped_in_both_directions():
 
 def test_a_patent_table_naming_two_brands_at_once_matches_either_revenue_line():
     """Lilly's patent table lists "Mounjaro/ Zepbound"; XBRL reports them separately."""
-    from app.services.drug_assets import _alias_set
+    from app.valuation.drug_assets import _alias_set
     combined = _alias_set("Mounjaro/ Zepbound")
     assert _alias_set("Mounjaro") & combined and _alias_set("Zepbound") & combined
     # The combined spelling still matches a line labelled the same way.
@@ -244,8 +244,8 @@ def test_conflicting_modality_evidence_does_not_select_an_erosion_curve():
 
 
 def test_quoted_modality_changes_the_projection_and_is_marked_as_filing_evidence():
-    from app.services.rnpv import revenue_path
-    from app.services.rnpv_valuation import build_asset
+    from app.valuation.rnpv import revenue_path
+    from app.valuation.rnpv_valuation import build_asset
 
     filing = business([])
     filing["modalities"] = [{"product": "TRIKAFTA", "modality": "biologic",
@@ -271,8 +271,8 @@ def test_growth_uses_elapsed_years_when_history_has_gaps():
 def test_a_biologics_fda_suffix_does_not_hide_the_molecule():
     """Trodelvy is "sacituzumab govitecan-hziy" in the pipeline table and Trodelvy in the
     product table; the four-letter suffix is FDA housekeeping, not a different drug."""
-    from app.services.drug_aliases import expand_aliases, strip_biologic_suffix
-    from app.services.drug_assets import _alias_set
+    from app.valuation.drug_aliases import expand_aliases, strip_biologic_suffix
+    from app.valuation.drug_assets import _alias_set
     assert strip_biologic_suffix("sacituzumab govitecan-hziy") == "sacituzumab govitecan"
     assert "Trodelvy" in expand_aliases("sacituzumab govitecan-hziy")
     assert _alias_set("sacituzumab govitecan-hziy") & _alias_set("Trodelvy")
@@ -283,7 +283,7 @@ def test_a_biologics_fda_suffix_does_not_hide_the_molecule():
 
 def test_a_filings_own_shorthand_is_expanded_to_the_programme_it_names():
     """Gilead introduces "sacituzumab govitecan-hziy" then refers to it as "SG"."""
-    from app.services.drug_assets import canonical_name
+    from app.valuation.drug_assets import canonical_name
     names = ["sacituzumab govitecan-hziy", "SG", "domvanalimab", "dom and zim"]
     assert canonical_name("SG", names) == "sacituzumab govitecan-hziy"
     # A combination is a real programme of its own, not shorthand for either half.
@@ -293,7 +293,7 @@ def test_a_filings_own_shorthand_is_expanded_to_the_programme_it_names():
 
 
 def test_an_ambiguous_abbreviation_is_left_alone_rather_than_guessed():
-    from app.services.drug_assets import canonical_name
+    from app.valuation.drug_assets import canonical_name
     assert canonical_name("SG", ["sacituzumab govitecan", "sotorasib gamma"]) == "SG"
 
 
@@ -321,7 +321,7 @@ def test_duplicate_shorthand_merges_evidence_without_merging_indications():
 
 
 def test_already_served_is_excluded_even_without_population_disclosure():
-    from app.services.drug_assets import ALREADY_SERVED, CONTINUING_VALUE_ELIGIBLE
+    from app.valuation.drug_assets import ALREADY_SERVED, CONTINUING_VALUE_ELIGIBLE
     filing = {"marketed": MARKETED, "populations": [],
               "pipeline": [program("New molecule", "CF", phase="filed")]}
     assets = build_assets([TRIKAFTA], filing, 2026)

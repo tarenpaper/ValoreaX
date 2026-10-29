@@ -77,9 +77,10 @@ def test_company_summary_includes_stage_aware_biotech_profile(app, client, inges
 
     # The signal engine's runway input shares the dashboard's definition.
     from app.extensions import db
-    from app.services.derivations import estimate_cash_runway_quarters
+    from app.services.biotech_profile import runway_quarters
+    from app.services.derivations import latest_annual_metrics
     with app.app_context():
-        assert estimate_cash_runway_quarters(db.session, ingested["company"]["id"]) is None
+        assert runway_quarters(latest_annual_metrics(db.session, ingested["company"]["id"])) is None
 
 
 def test_metrics_and_filings_endpoints(client, ingested):
@@ -173,6 +174,22 @@ def test_signal_history_honours_limit(client, ingested):
     assert client.get(f"{V1}/companies/VALX/signals?limit=abc").status_code == 422
 
 
+def test_validation_errors_name_the_field_that_failed(app, client, ingested):
+    """A 422 says what was wrong, so the client can show the message as is."""
+    error = client.get(f"{V1}/companies/VALX/signals?limit=abc").get_json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["message"] == "limit: Not a valid integer."
+    assert error["details"] == {"limit": ["Not a valid integer."]}
+    app.config["GEMINI_API_KEY"] = "test-key"  # validation rejects the body before any call
+    research = client.post(f"{V1}/companies/VALX/research", json={"question": "x" * 1001})
+    assert research.status_code == 422
+    assert research.get_json()["error"]["message"] == (
+        "question: Keep your research question under 1,000 characters.")
+    metrics = client.get(f"{V1}/companies/VALX/metrics?fiscal_year=last")
+    assert metrics.status_code == 422
+    assert metrics.get_json()["error"]["message"].startswith("fiscal_year:")
+
+
 def test_backtest_reports_no_fabricated_result_without_data(client, ingested):
     # A fresh signal (as_of today) with no future resolved catalysts -> null rate.
     client.post(f"{V1}/companies/VALX/signals", json={"valuation_upside": 0.3, "manual_confidence": 0.8})
@@ -249,7 +266,7 @@ def test_financial_health_replaces_the_old_runway_only_component(client, ingeste
 
 
 def test_auto_derived_signal_values_the_company_once(client, ingested, monkeypatch):
-    from app.services import rnpv_valuation
+    from app.valuation import rnpv_valuation
 
     calls = {"n": 0}
     original = rnpv_valuation.value_company
@@ -258,7 +275,7 @@ def test_auto_derived_signal_values_the_company_once(client, ingested, monkeypat
         calls["n"] += 1
         return original(session, company, **kwargs)
 
-    monkeypatch.setattr("app.services.rnpv_valuation.value_company", counting)
-    monkeypatch.setattr("app.api.v1.signals.value_company", counting)
+    monkeypatch.setattr("app.valuation.rnpv_valuation.value_company", counting)
+    monkeypatch.setattr("app.services.signal_inputs.value_company", counting)
     assert client.post(f"{V1}/companies/VALX/signals", json={"manual_confidence": 0.8}).status_code == 201
     assert calls["n"] == 1

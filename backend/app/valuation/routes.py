@@ -6,16 +6,17 @@ from marshmallow import EXCLUDE, Schema, fields, validate
 
 from app.api.errors import ApiError
 from app.api.schemas import ValuationAssumptionsSchema
-from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
+from app.api.v1.helpers import get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import DrugAsset
 from app.providers.factory import get_sec_provider
+from app.services.cache_service import CacheService
 from app.services.derivations import latest_annual_metrics
-from app.services.drug_sync import sync_drugs
-from app.services.installed_base import sync_installed_base
-from app.services.rnpv_benchmarks import EROSION, HORIZON_YEARS
-from app.services.rnpv_valuation import value_company
-from app.services.subgroup import SUBGROUPS, classify
+from app.valuation.drug_sync import sync_drugs
+from app.valuation.installed_base import sync_installed_base
+from app.valuation.rnpv_benchmarks import EROSION, HORIZON_YEARS
+from app.valuation.rnpv_valuation import value_company
+from app.valuation.subgroup import SUBGROUPS, classify
 
 bp = Blueprint("drugs", __name__)
 
@@ -99,7 +100,7 @@ def sync(identifier):
     """Rebuild the drug models from the latest 10-K. Skips work when nothing has changed."""
     company = get_company_or_404(identifier)
     force = bool((get_json_body() or {}).get("force"))
-    provider, cache = get_sec_provider(), cache_service()
+    provider, cache = get_sec_provider(), CacheService(db.session)
     result = sync_drugs(db.session, company, provider, cache, current_app.config, force=force)
     warnings = list(result.warnings or [])
     # Medtech growth follows the installed base, which only the 10-K narrative states.

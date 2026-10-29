@@ -41,10 +41,6 @@ def get_company_or_404(identifier: str) -> Company:
     return company
 
 
-def cache_service() -> CacheService:
-    return CacheService(db.session)
-
-
 GEMINI_CACHE_TTL = 300
 
 
@@ -65,6 +61,6 @@ def cached_generation(namespace: str, company: Company, task: str, version: str,
         return {"status": "ready", "model": model, "generated_at": utcnow().isoformat(),
                 "evidence": evidence, **generate()}
 
-    result, cached = cache_service().get_or_set(namespace, key, GEMINI_CACHE_TTL, loader,
+    result, cached = CacheService(db.session).get_or_set(namespace, key, GEMINI_CACHE_TTL, loader,
                                                 provider="gemini")
     return {**result, "cached": cached}

@@ -1,5 +1,5 @@
-import type { ResidualIncomeAvailable } from "../types";
-import { formatCompactUSD, formatPct, formatPrice, formatUSD } from "../format";
+import type { ResidualIncomeAvailable } from "./types";
+import { formatCompactUSD, formatPct, formatPrice, formatUSD } from "../../format";
 
 /** Managed care: what book equity earns above its cost, and the claims ratio behind it. */
 export default function ResidualIncomeDetails({ ri }: { ri: ResidualIncomeAvailable }) {

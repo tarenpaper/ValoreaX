@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.providers.base import ProviderError
-from app.services import drug_sync
 from app.services.cache_service import CacheService
+from app.valuation import drug_sync
 
 DELAY = 0.4
 COMPANY = SimpleNamespace(id=1)
@@ -34,9 +34,9 @@ def gemini(monkeypatch):
             return payload
         return generate
 
-    monkeypatch.setattr("app.services.drug_sync.generate_filing_business",
+    monkeypatch.setattr("app.valuation.drug_sync.generate_filing_business",
                         stub("business", {"pipeline": [{"name": "VLX-1"}]}))
-    monkeypatch.setattr("app.services.drug_sync.generate_filing_exclusivity",
+    monkeypatch.setattr("app.valuation.drug_sync.generate_filing_exclusivity",
                         stub("exclusivity", {"rows": [{"product": "Valexor"}]}))
     return SimpleNamespace(calls=calls, failing=failing)
 
@@ -82,7 +82,7 @@ def test_a_failed_extraction_warns_keeps_the_other_and_is_not_cached(db, gemini)
 
 @pytest.mark.parametrize("configured,expected", [(None, 120), (45, 45)])
 def test_filing_read_timeout_stays_inside_the_function_limit(monkeypatch, configured, expected):
-    from app.services import llm_filing
+    from app.valuation import llm_filing
 
     seen = []
     monkeypatch.setattr("app.providers.gemini.generate",

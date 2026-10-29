@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { DcfAssumptions, ResearchResponse } from "../types";
+import type { ResearchResponse } from "../types";
+import type { DcfAssumptions } from "../features/valuation/types";
 import { ErrorNote, Icon, Spinner } from "./ui";
 
 /** Citation chips that scroll to their evidence record and expand every enclosing <details>. */

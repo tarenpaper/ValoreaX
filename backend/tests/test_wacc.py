@@ -5,7 +5,7 @@ import pytest
 
 from app.providers import PricePoint
 from app.providers.base import MarketDataProvider
-from app.services.wacc import calculate_wacc, company_wacc, historical_beta
+from app.valuation.wacc import calculate_wacc, company_wacc, historical_beta
 
 
 def test_capital_weights_costs_and_tax_shield():
@@ -75,12 +75,12 @@ def test_live_inputs_are_cached_and_have_provenance(app, db, monkeypatch):
         def get_prices(self, ticker, lookback_days):
             calls.append(ticker)
             return [PricePoint(date=d, close=p) for d, p in (market if ticker == 'SPY' else stock).items()]
-    monkeypatch.setattr('app.services.wacc.get_market_provider', lambda: Market())
+    monkeypatch.setattr('app.valuation.wacc.get_market_provider', lambda: Market())
     def treasury(*args, **kwargs):
         calls.append('DGS10')
         return SimpleNamespace(raise_for_status=lambda: None,
                                text=f'observation_date,DGS10\n{date.today()},4.2\n')
-    monkeypatch.setattr('app.services.wacc.requests.get', treasury)
+    monkeypatch.setattr('app.valuation.wacc.requests.get', treasury)
     app.config.update(ENV='production', MARKET_DATA_PROVIDER='test-live')
     company = Company(ticker='TEST', name='Test')
     db.session.add(company)
@@ -97,7 +97,7 @@ def test_live_inputs_are_cached_and_have_provenance(app, db, monkeypatch):
 
 
 def test_valuation_automatic_manual_and_sensitivity_use_same_rate(client, monkeypatch):
-    monkeypatch.setattr('app.services.wacc.company_wacc', lambda *args:
+    monkeypatch.setattr('app.valuation.wacc.company_wacc', lambda *args:
                         {'rate': .087, 'status': 'estimated', 'cost_of_equity': .095})
     assert client.post('/api/v1/companies', json={'ticker': 'VALX'}).status_code == 201
     client.post('/api/v1/companies/VALX/drugs/sync')
@@ -128,11 +128,11 @@ def test_provider_failures_use_labeled_fallbacks_and_short_cache(app, db, monkey
         def get_prices(self, *args, **kwargs):
             calls.append('prices')
             raise ProviderError('Unavailable')
-    monkeypatch.setattr('app.services.wacc.get_market_provider', lambda: Broken())
+    monkeypatch.setattr('app.valuation.wacc.get_market_provider', lambda: Broken())
     def unavailable(*args, **kwargs):
         calls.append('treasury')
         raise requests.Timeout()
-    monkeypatch.setattr('app.services.wacc.requests.get', unavailable)
+    monkeypatch.setattr('app.valuation.wacc.requests.get', unavailable)
     app.config.update(ENV='production', MARKET_DATA_PROVIDER='broken')
     company = Company(ticker='TEST', name='Test')
     db.session.add(company)
@@ -194,7 +194,7 @@ def test_stored_prices_match_the_provider_name_not_the_config_key(app, db, monke
         def get_prices(self, ticker, lookback_days=180):
             return []
 
-    monkeypatch.setattr('app.services.wacc.get_market_provider', lambda: Market())
+    monkeypatch.setattr('app.valuation.wacc.get_market_provider', lambda: Market())
     app.config.update(MARKET_DATA_PROVIDER='twelve_data')
     company = Company(ticker='TWD', name='Twelve')
     db.session.add(company)

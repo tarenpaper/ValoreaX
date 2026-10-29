@@ -4,13 +4,23 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, func
+from sqlalchemy import CheckConstraint, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 
 def utcnow() -> datetime:
     """Timezone-aware UTC now (avoids the deprecated naive utcnow())."""
     return datetime.now(UTC)
+
+
+def one_of(column: str, values, name: str) -> CheckConstraint:
+    """A CHECK that `column` holds one of `values` (enum members or plain strings)."""
+    allowed = ", ".join(f"'{getattr(v, 'value', v)}'" for v in values)
+    return CheckConstraint(f"{column} IN ({allowed})", name=name)
+
+
+def between(column: str, low: float, high: float, name: str) -> CheckConstraint:
+    return CheckConstraint(f"{column} >= {low} AND {column} <= {high}", name=name)
 
 
 class TimestampMixin:

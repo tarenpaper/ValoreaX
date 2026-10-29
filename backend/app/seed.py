@@ -75,11 +75,10 @@ def _seed_signals(company: Company, benchmark_symbol: str) -> None:
     today = date.today()
 
     # A current signal (auto-derived from the seeded sample data).
-    from app.services.derivations import (
-        estimate_cash_runway_quarters,
-        next_catalyst_context,
-        trailing_benchmark_adjusted_return,
-    )
+    from app.services.biotech_profile import runway_quarters
+    from app.services.derivations import latest_annual_metrics
+    from app.services.market_returns import trailing_benchmark_adjusted_return
+    from app.services.signal_inputs import next_catalyst_context
     ctx = next_catalyst_context(db.session, company.id)
     market = trailing_benchmark_adjusted_return(db.session, company.id, benchmark_symbol)
     current = SignalInputs(
@@ -87,7 +86,7 @@ def _seed_signals(company: Company, benchmark_symbol: str) -> None:
         catalyst_outcome=ctx["catalyst_outcome"], event_type=ctx["event_type"],
         days_to_next_catalyst=ctx["days_to_next_catalyst"],
         abnormal_return=market["abnormal_return"] if market else None,
-        cash_runway_quarters=estimate_cash_runway_quarters(db.session, company.id),
+        cash_runway_quarters=runway_quarters(latest_annual_metrics(db.session, company.id)),
         manual_confidence=0.7,
     )
     r_current = score_signal(current)

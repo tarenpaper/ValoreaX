@@ -20,8 +20,8 @@ from sqlalchemy import select
 from app.models import DrugAsset, ProductRevenue
 from app.models.drug import FROM_FILING_PIPELINE, FROM_PRODUCT_LINE
 from app.providers.base import ProviderError
-from app.services.drug_assets import ASSET_BUILD_VERSION, build_assets
-from app.services.llm_filing import (
+from app.valuation.drug_assets import ASSET_BUILD_VERSION, build_assets
+from app.valuation.llm_filing import (
     BUSINESS_BUDGET,
     EXCLUSIVITY_BUDGET,
     as_evidence,
@@ -32,7 +32,7 @@ from app.services.llm_filing import (
     select_business_passages,
     select_exclusivity_passages,
 )
-from app.services.product_revenue import parse_product_revenue
+from app.valuation.product_revenue import parse_product_revenue
 
 EXTRACTION_TTL = 60 * 60 * 24 * 365  # a filing's text never changes
 BUSINESS_EXTRACTION_VERSION = 2
@@ -101,7 +101,7 @@ def _extract(cache, company, accession, report, config, warnings, product_names)
 
 def _apply_exclusivity(assets, exclusivity):
     """Attach each drug's US expiry year, taking the latest protection that applies."""
-    from app.services.drug_assets import _alias_set
+    from app.valuation.drug_assets import _alias_set
 
     by_product: dict[str, list[dict]] = {}
     for row in exclusivity.get("rows") or []:

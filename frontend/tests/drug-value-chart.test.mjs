@@ -17,7 +17,7 @@ function loadModule(path, imports = {}) {
   return exports;
 }
 const format = loadModule('../src/format.ts');
-const { default: DrugValueChart, buildDrugValueBreakdown } = loadModule('../src/components/DrugValueChart.tsx', { '../format': format, './motion': loadModule('../src/components/motion.ts') });
+const { default: DrugValueChart, buildDrugValueBreakdown } = loadModule('../src/features/valuation/DrugValueChart.tsx', { '../../format': format, '../../components/motion': loadModule('../src/components/motion.ts') });
 const asset = (name, rnpv) => ({ name, rnpv, kind: 'pipeline' });
 
 test('pie shares use positive rNPV while deductions reconcile to net drug value', () => {

@@ -53,16 +53,13 @@ The backend is deliberately layered so each concern is testable and swappable.
    - `normalization.py` — XBRL → our concept vocabulary, with provenance + data-quality flags.
    - `ingestion_service.py` — orchestrates fetch → raw store → normalize → persist (idempotent).
    - `cache_service.py` — DB-backed TTL cache (see [CACHING.md](CACHING.md)).
-   - `product_revenue.py` — per-drug revenue from 10-K XBRL (`srt:ProductOrServiceAxis`).
-   - `llm_filing.py` — quote-verified pipeline, population and exclusivity extraction.
-   - `drug_assets.py` — assembles drugs and derives pipeline peak sales.
-   - `rnpv.py` / `rnpv_benchmarks.py` — pure per-drug rNPV engine and its labelled benchmarks.
-   - `rnpv_valuation.py` — feeds the engine from stored drugs + SEC economics
-     (see [VALUATION.md](VALUATION.md)).
+   - `xbrl_concepts.py` — which us-gaap/dei tags each normalized concept is read from.
+   - `market_returns.py` — benchmark-adjusted returns from stored closes.
+   - `signal_inputs.py` — signal-engine inputs assembled from stored data.
    - `baskets.py` — the anagram rule behind named watchlist baskets (pure).
    - `signals.py` — transparent, explainable scoring engine
      (see [SIGNALS.md](SIGNALS.md)).
-   - `derivations.py` — bridges stored data → engine inputs (signal inputs, biotech profile).
+   - `derivations.py` — stored financial metrics read back by fiscal year.
    - `catalyst_ingestion.py` — fetch → cache → raw store → idempotent upsert of trial catalysts
      (preserves manual events and human-recorded outcomes).
    - `analyst_ingestion.py` — upserts an analyst consensus snapshot + per-institution ratings;
@@ -70,6 +67,16 @@ The backend is deliberately layered so each concern is testable and swappable.
      coverage — and only that component, so one opinion cannot reach the score twice.
    - `evaluation.py` — look-ahead-safe directional-agreement scoring, shared by the
      `/signals/backtest` endpoint and the `python -m app.evaluate` scheduled job.
+
+2a. **Valuation** (`app/valuation/`) — one feature package, routes included.
+   - `product_revenue.py` — per-drug revenue from 10-K XBRL (`srt:ProductOrServiceAxis`).
+   - `llm_filing.py` — quote-verified pipeline, population and exclusivity extraction.
+   - `drug_assets.py` / `drug_sync.py` — assemble the drug models from the latest 10-K.
+   - `rnpv.py` / `rnpv_benchmarks.py` — pure per-drug rNPV engine and its labelled benchmarks.
+   - `rnpv_valuation.py` — values a company on its subgroup's method
+     (see [VALUATION.md](VALUATION.md)); `dcf.py`, `residual_income.py`, `wacc.py`,
+     `subgroup.py` and `valuation_coverage.py` are the pieces it combines.
+   - `routes.py` — the drug and valuation endpoints.
 
 3. **Models** (`app/models/`) — SQLAlchemy 2.0 ORM.
    `Company`, `Filing`, `RawProviderResponse`, `FinancialMetric`, `CatalystEvent`,

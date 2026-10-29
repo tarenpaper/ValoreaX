@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { ValuationResponse } from "../types";
-import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
+import type { ValuationResponse } from "./types";
+import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../../format";
 import { CatalystTreeCard, FinancingNote } from "./ClinicalOutcomes";
 
 /**
@@ -26,8 +26,8 @@ export default function ValuationOverview({ result }: { result: ValuationRespons
   const continuing = result.continuing_value?.value ?? 0;
   const change = useValueChange(result.value_per_share, result.company?.ticker ?? "");
   const coverage = result.coverage;
-  const dcf = result.valuation_method === "dcf" && result.dcf?.status === "available" ? result.dcf : null;
-  const ri = result.valuation_method === "residual_income" && result.residual_income?.status === "available" ? result.residual_income : null;
+  const dcf = result.valuation_method === "dcf" ? result.dcf : null;
+  const ri = result.valuation_method === "residual_income" ? result.residual_income : null;
   const classification = result.classification;
   // A device, tools or services company is valued on DCF by design, not as a fallback.
   const dcfByDesign = classification?.method === "dcf";

@@ -108,7 +108,7 @@ The official [SQLAlchemy 2 batching documentation](https://docs.sqlalchemy.org/e
 | C14 | Valid, tiny | Cached WACC dates are parsed for filtering, then again for included dictionary keys. Parse once. |
 | C15 | Valid, tiny; numeric parity matters | `line.latest()` is called twice in the sort key. Avoiding that is straightforward. Reducing WACC mean/variance/covariance passes has little benefit on at most 253 intervals, and a different algebraic formula can alter floating-point stability. |
 
-References: [news matching](../backend/app/services/news_analysis.py), [news assembly](../backend/app/services/news_service.py), [WACC](../backend/app/services/wacc.py), [valuation cache ordering](../backend/app/services/rnpv_valuation.py), [ML prediction](../backend/app/ml/prediction.py). Python documents both [regex caching](https://docs.python.org/3/library/re.html#re.compile) and [one key calculation per sort item](https://docs.python.org/3/howto/sorting.html#key-functions).
+References: [news matching](../backend/app/services/news_analysis.py), [news assembly](../backend/app/services/news_service.py), [WACC](../backend/app/valuation/wacc.py), [valuation cache ordering](../backend/app/valuation/rnpv_valuation.py), [ML prediction](../backend/app/ml/prediction.py). Python documents both [regex caching](https://docs.python.org/3/library/re.html#re.compile) and [one key calculation per sort item](https://docs.python.org/3/howto/sorting.html#key-functions).
 
 ### D. Provider/network work
 
@@ -121,7 +121,7 @@ References: [news matching](../backend/app/services/news_analysis.py), [news ass
 | D5 | Observed truncation, not an established avoidable defect | The adapter downloads a window then keeps up to 40 articles. The audit itself identifies an API limitation. Narrowing the window changes coverage. No independent current Finnhub endpoint/plan verification was performed in this review. |
 | D6 | Valid caching trade-off | Profile refresh fetches SEC submissions even when facts are cached. A TTL can save traffic but introduces staleness; choose that policy explicitly. |
 
-References: [SEC provider](../backend/app/providers/sec_edgar.py), [drug sync](../backend/app/services/drug_sync.py), [FMP](../backend/app/providers/fmp_analyst.py), [Twelve Data](../backend/app/providers/twelve_data.py).
+References: [SEC provider](../backend/app/providers/sec_edgar.py), [drug sync](../backend/app/valuation/drug_sync.py), [FMP](../backend/app/providers/fmp_analyst.py), [Twelve Data](../backend/app/providers/twelve_data.py).
 
 ### E. Unnecessary data loading
 

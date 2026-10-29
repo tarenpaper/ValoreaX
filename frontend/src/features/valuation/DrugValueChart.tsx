@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { arc, pie, type PieArcDatum } from "d3-shape";
-import type { ValuedAsset } from "../types";
-import { formatCompactUSD, formatPct, formatUSD } from "../format";
-import { useMorph } from "./motion";
+import type { ValuedAsset } from "./types";
+import { formatCompactUSD, formatPct, formatUSD } from "../../format";
+import { useMorph } from "../../components/motion";
 
 const MAX_SLICES = 6;
 const RADIUS = 76;

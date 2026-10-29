@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 from app.models.drug import PIPELINE, ROYALTY
-from app.services.rnpv_benchmarks import (
+from app.valuation.rnpv_benchmarks import (
     DEFAULT_COMMERCIAL_COST_RATE,
     DEFAULT_GROSS_MARGIN,
     HORIZON_YEARS,

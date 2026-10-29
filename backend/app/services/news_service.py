@@ -18,8 +18,8 @@ from sqlalchemy import func, nulls_last, select
 
 from app.models import CatalystEvent, Company, MarketPrice, NewsArticle
 from app.models.serializers import news_to_dict
-from app.services.drug_aliases import expand_aliases
 from app.services.news_analysis import clinical_relevance, mentions
+from app.valuation.drug_aliases import expand_aliases
 
 _PRICE_POINTS = 40
 

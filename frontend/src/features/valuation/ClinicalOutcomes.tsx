@@ -1,5 +1,5 @@
-import type { CatalystTree, Financing } from "../types";
-import { formatCompactUSD, formatNumber, formatPct, formatPrice } from "../format";
+import type { CatalystTree, Financing } from "./types";
+import { formatCompactUSD, formatNumber, formatPct, formatPrice } from "../../format";
 
 const phaseLabel = (phase: string) => phase === "filed" ? "filing" : phase === "approved" ? "approval" : phase.replace("phase_", "Phase ").replace("_", "/");
 

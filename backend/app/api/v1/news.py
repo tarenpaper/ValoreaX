@@ -4,9 +4,10 @@ from __future__ import annotations
 from flask import Blueprint, current_app, jsonify
 
 from app.api.errors import ApiError
-from app.api.v1.helpers import cache_service, get_company_or_404
+from app.api.v1.helpers import get_company_or_404
 from app.extensions import db
 from app.providers import ProviderError, get_news_provider
+from app.services.cache_service import CacheService
 from app.services.news_ingestion import ingest_news
 from app.services.news_service import build_news_view
 
@@ -26,7 +27,7 @@ def ingest_company_news(identifier: str):
     company = get_company_or_404(identifier)
     provider = get_news_provider()
     try:
-        result = ingest_news(db.session, company, provider, cache_service(), current_app.config)
+        result = ingest_news(db.session, company, provider, CacheService(db.session), current_app.config)
     except ProviderError as exc:
         raise ApiError(f"News provider error: {exc}", status=502, code="upstream_error") from exc
 

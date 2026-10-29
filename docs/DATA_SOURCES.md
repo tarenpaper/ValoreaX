@@ -234,7 +234,7 @@ analyst sentiment. If a provider supplies sentiment, that is used and labeled
 Intelligence page needs in one request: the analyzed article stream, a **catalyst
 correlation matrix** (news volume + avg sentiment per pipeline asset — matched by
 drug name, **brand↔generic aliases** e.g. "Casgevy"⇄"exagamglogene autotemcel"
-(`app/services/drug_aliases.py`), combination components, and specific indication
+(`app/valuation/drug_aliases.py`), combination components, and specific indication
 keywords, all shown in each row's `match_terms`), trending topic tags, an app-wide **sector
 sentiment** roll-up, and the price series + event markers for the reaction chart.
 

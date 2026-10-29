@@ -17,9 +17,9 @@ function loadModule(path, imports = {}) {
   return exports;
 }
 const format = loadModule('../src/format.ts');
-const clinical = loadModule('../src/components/ClinicalOutcomes.tsx', { '../format': format });
-const Overview = loadModule('../src/components/ValuationOverview.tsx', { '../format': format, './ClinicalOutcomes': clinical }).default;
-const dcfComponents = loadModule('../src/components/DcfDetails.tsx', { '../format': format });
+const clinical = loadModule('../src/features/valuation/ClinicalOutcomes.tsx', { '../../format': format });
+const Overview = loadModule('../src/features/valuation/ValuationOverview.tsx', { '../../format': format, './ClinicalOutcomes': clinical }).default;
+const dcfComponents = loadModule('../src/features/valuation/DcfDetails.tsx', { '../../format': format });
 const ui = loadModule('../src/components/ui.tsx');
 const FinancialTable = loadModule('../src/components/FinancialTable.tsx', { '../format': format, './ui': ui }).default;
 const baseline = {
@@ -137,8 +137,8 @@ test('financial tables show compact aligned amounts with the exact figure on hov
 
 class FakeApiError extends Error {}
 const errorMessage = error => (error instanceof Error ? error.message : String(error));
-const syncWith = syncDrugs => loadModule('../src/components/valuationSync.ts',
-  { '../api/client': { api: { syncDrugs }, errorMessage } }).syncForValuation;
+const syncWith = syncDrugs => loadModule('../src/features/valuation/valuationSync.ts',
+  { '../../api/client': { api: { syncDrugs }, errorMessage } }).syncForValuation;
 
 test('a failed drug sync is reported instead of blocking the valuation', async () => {
   assert.deepEqual(await syncWith(async () => ({ warnings: ['Pipeline unavailable'] }))('LLY'),

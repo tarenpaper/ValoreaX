@@ -6,11 +6,12 @@ from sqlalchemy import select
 
 from app.api.errors import ApiError
 from app.api.schemas import CatalystCreateSchema, CatalystUpdateSchema
-from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
+from app.api.v1.helpers import get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import CatalystEvent
 from app.models.serializers import catalyst_to_dict
 from app.providers import ProviderError, get_catalyst_provider
+from app.services.cache_service import CacheService
 from app.services.catalyst_ingestion import ingest_catalysts
 
 bp = Blueprint("catalysts", __name__)
@@ -66,7 +67,7 @@ def ingest_company_catalysts(identifier: str):
     provider = get_catalyst_provider()
     try:
         result = ingest_catalysts(
-            db.session, company, provider, cache_service(), current_app.config
+            db.session, company, provider, CacheService(db.session), current_app.config
         )
     except ProviderError as exc:
         raise ApiError(f"Catalyst provider error: {exc}", status=502, code="upstream_error") from exc

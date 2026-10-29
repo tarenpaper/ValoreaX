@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { DcfAssumptions, DcfAvailable, DcfValuation, GrowthDriver } from "../types";
-import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../format";
+import type { DcfAssumptions, DcfAvailable, DcfValuation, GrowthDriver } from "./types";
+import { formatCompactUSD, formatNumber, formatPct, formatPrice, formatUSD } from "../../format";
 
 /** Where starting growth came from when a subgroup reads it from backlog or the installed base. */
 export function GrowthDriverDetails({ driver, used }: { driver: GrowthDriver; used: boolean }) {

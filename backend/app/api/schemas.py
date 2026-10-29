@@ -5,11 +5,11 @@ coerce inbound JSON, raising ValidationError (→ HTTP 422) on bad input.
 """
 from __future__ import annotations
 
-from marshmallow import EXCLUDE, Schema, fields, validate
+from marshmallow import EXCLUDE, Schema, fields, post_load, validate
 
 from app.models.common import CatalystOutcome
 from app.services.baskets import MAX_MEMBERS
-from app.services.rnpv_benchmarks import DISCOUNT_RATE_MAX, DISCOUNT_RATE_MIN
+from app.valuation.rnpv_benchmarks import DISCOUNT_RATE_MAX, DISCOUNT_RATE_MIN
 
 _OUTCOMES = [o.value for o in CatalystOutcome]
 
@@ -76,6 +76,33 @@ class CatalystUpdateSchema(CatalystCreateSchema):
 
     def __init__(self, **kwargs):
         super().__init__(partial=True, **kwargs)
+
+
+class ResearchRequestSchema(ValuationAssumptionsSchema):
+    """A research question; the valuation assumptions keep its evidence aligned with the panel."""
+
+    scope = fields.String(load_default="company", validate=validate.OneOf(
+        ["company", "clinical"], error="Unknown research scope."))
+    question = fields.String(load_default="", validate=validate.Length(
+        max=1000, error="Keep your research question under 1,000 characters."))
+
+    @post_load
+    def _strip(self, data, **kwargs):
+        return {**data, "question": data["question"].strip()}
+
+
+class SignalHistoryQuerySchema(_Base):
+    limit = fields.Integer(load_default=50, validate=validate.Range(min=1, max=500))
+
+
+class AbnormalReturnQuerySchema(_Base):
+    # Omitted: the latest catalyst with an actual date.
+    event_date = fields.Date(load_default=None)
+
+
+class MetricsQuerySchema(_Base):
+    concept = fields.String(load_default=None)
+    fiscal_year = fields.Integer(load_default=None)
 
 
 class SignalRequestSchema(_Base):

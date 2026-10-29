@@ -69,12 +69,9 @@ def _valuation_evidence(session, company, discount_rate=None, **dcf_assumptions)
     exclusivity date is fragile in a way the headline number does not show, so each drug's
     share of the total travels with it.
     """
-    from app.services.rnpv_valuation import value_company
+    from app.valuation.rnpv_valuation import value_company
 
-    try:
-        result = value_company(session, company, discount_rate=discount_rate, include_sensitivity=False, **dcf_assumptions)
-    except (TypeError, ValueError, KeyError, ZeroDivisionError):
-        return None
+    result = value_company(session, company, discount_rate=discount_rate, include_sensitivity=False, **dcf_assumptions)
     if not result['assets'] and not result['unvalued'] and not result.get('coverage'):
         return None
 

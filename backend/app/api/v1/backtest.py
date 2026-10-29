@@ -6,10 +6,12 @@ from flask import Blueprint, current_app, jsonify
 from marshmallow import Schema, ValidationError, fields, validate, validates_schema
 
 from app.api.errors import ApiError
-from app.api.v1.helpers import cache_service, cached_generation, get_company_or_404, get_json_body
+from app.api.v1.helpers import cached_generation, get_company_or_404, get_json_body
+from app.extensions import db
 from app.providers import get_market_provider
 from app.providers.base import ProviderError
 from app.providers.factory import get_news_provider
+from app.services.cache_service import CacheService
 from app.services.investment_backtest import comparison_benchmarks, simulate_comparison
 from app.services.llm_backtest import (
     BACKTEST_PROMPT_VERSION,
@@ -54,7 +56,7 @@ def investment_backtest(identifier):
     warmup = start - timedelta(days=120)
     symbols = [b["symbol"] for b in comparison_benchmarks(current_app.config)]
     benchmark = symbols[0]
-    cache = cache_service()
+    cache = CacheService(db.session)
     cached_flags = []
 
     def history(symbol):

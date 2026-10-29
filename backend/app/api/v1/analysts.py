@@ -5,12 +5,13 @@ from flask import Blueprint, current_app, jsonify
 from sqlalchemy import select
 
 from app.api.errors import ApiError
-from app.api.v1.helpers import cache_service, get_company_or_404
+from app.api.v1.helpers import get_company_or_404
 from app.extensions import db
 from app.models import AnalystRating
 from app.models.serializers import analyst_consensus_to_dict, analyst_rating_to_dict
 from app.providers import ProviderError, get_analyst_provider
 from app.services.analyst_ingestion import ingest_analyst_data
+from app.services.cache_service import CacheService
 
 bp = Blueprint("analysts", __name__)
 
@@ -48,7 +49,7 @@ def ingest_analysts(identifier: str):
     provider = get_analyst_provider()
     try:
         result = ingest_analyst_data(
-            db.session, company, provider, cache_service(), current_app.config
+            db.session, company, provider, CacheService(db.session), current_app.config
         )
     except ProviderError as exc:
         raise ApiError(f"Analyst provider error: {exc}", status=502, code="upstream_error") from exc

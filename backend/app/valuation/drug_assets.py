@@ -24,9 +24,9 @@ import re
 from dataclasses import dataclass
 
 from app.models.drug import FROM_FILING_PIPELINE, FROM_PRODUCT_LINE, MARKETED, PIPELINE, ROYALTY
-from app.services.drug_aliases import expand_aliases, strip_biologic_suffix
-from app.services.product_revenue import non_drug_reason
-from app.services.rnpv_benchmarks import (
+from app.valuation.drug_aliases import expand_aliases, strip_biologic_suffix
+from app.valuation.product_revenue import non_drug_reason
+from app.valuation.rnpv_benchmarks import (
     MAX_TRAILING_GROWTH,
     MIN_TRAILING_GROWTH,
     REVIEW_YEARS,

@@ -8,11 +8,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 
-from .common import CatalystOutcome, TimestampMixin
+from .common import CatalystOutcome, TimestampMixin, one_of
 
 
 class CatalystEvent(TimestampMixin, db.Model):
     __tablename__ = "catalyst_events"
+    # event_type stays open: CatalystEventType lists the common ones, and users record others.
+    __table_args__ = (one_of("outcome", CatalystOutcome, "ck_catalyst_events_outcome"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)

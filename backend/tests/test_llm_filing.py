@@ -10,7 +10,7 @@ import json
 import pytest
 
 from app.providers.base import ProviderError
-from app.services.llm_filing import (
+from app.valuation.llm_filing import (
     EXCLUSIVITY_BUDGET,
     as_evidence,
     effective_loe,

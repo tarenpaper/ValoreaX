@@ -20,7 +20,7 @@ import math
 from datetime import date
 from statistics import median
 
-from app.services.dcf import metric_evidence, number
+from app.valuation.dcf import metric_evidence, number
 
 METHOD = (
     "Residual income: book equity plus the present value of earnings above the cost of "

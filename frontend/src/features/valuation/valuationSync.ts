@@ -1,4 +1,4 @@
-import { api, errorMessage } from "../api/client";
+import { api, errorMessage } from "../../api/client";
 
 /**
  * Sync a company's drug models from its latest 10-K without letting a failure hide the

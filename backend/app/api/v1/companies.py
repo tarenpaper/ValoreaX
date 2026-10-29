@@ -6,13 +6,14 @@ from sqlalchemy import or_, select
 
 from app.api.errors import ApiError
 from app.api.schemas import IngestRequestSchema
-from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
+from app.api.v1.helpers import get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import Company
 from app.models.serializers import company_to_dict, metric_to_dict
 from app.providers import sample_tickers
 from app.providers.base import CompanyNotFound, ProviderError
 from app.services import PRIMARY_CONCEPTS, ingest_company, sidebar
+from app.services.cache_service import CacheService
 from app.services.derivations import annual_metrics_by_year, biotech_profile, latest_annual_metrics
 
 bp = Blueprint("companies", __name__)
@@ -52,7 +53,7 @@ def create_company():
     body = IngestRequestSchema().load(get_json_body())
     ticker = body["ticker"].upper()
     try:
-        result = ingest_company(db.session, ticker, cache_service(), current_app.config,
+        result = ingest_company(db.session, ticker, CacheService(db.session), current_app.config,
                                 owner_id=g.user_id)
     except CompanyNotFound as exc:
         raise ApiError(str(exc), status=404, code="not_found") from exc
@@ -161,7 +162,7 @@ def company_summary(identifier: str):
 def refresh_company(identifier: str):
     """Re-ingest, bypassing the cache for this company's facts."""
     company = get_company_or_404(identifier)
-    cache = cache_service()
+    cache = CacheService(db.session)
     cache.invalidate("company_facts", f"{current_app.config['SEC_PROVIDER']}:{company.cik or company.ticker}")
     try:
         result = ingest_company(db.session, company.ticker, cache, current_app.config,

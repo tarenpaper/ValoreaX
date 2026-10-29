@@ -1,17 +1,16 @@
 """Market-price endpoints and benchmark-adjusted event returns."""
 from __future__ import annotations
 
-from datetime import date
-
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import select
 
 from app.api.errors import ApiError
+from app.api.schemas import AbnormalReturnQuerySchema
 from app.api.v1.helpers import get_company_or_404
 from app.extensions import db
 from app.models import BenchmarkPrice, CatalystEvent, MarketPrice
 from app.models.serializers import price_to_dict
-from app.services.derivations import event_window_abnormal_return
+from app.services.market_returns import event_window_abnormal_return
 from app.services.price_sync import sync_prices
 
 bp = Blueprint("prices", __name__)
@@ -57,13 +56,8 @@ def sync_company_prices(identifier: str):
 def get_abnormal_return(identifier: str):
     """Return a close-to-close issuer excess return for a catalyst/event date."""
     company = get_company_or_404(identifier)
-    raw_event_date = request.args.get("event_date")
-    if raw_event_date:
-        try:
-            event_date = date.fromisoformat(raw_event_date)
-        except ValueError as exc:
-            raise ApiError("event_date must use YYYY-MM-DD format.", status=422) from exc
-    else:
+    event_date = AbnormalReturnQuerySchema().load(request.args)["event_date"]
+    if event_date is None:
         latest = db.session.execute(
             select(CatalystEvent).where(
                 CatalystEvent.company_id == company.id,

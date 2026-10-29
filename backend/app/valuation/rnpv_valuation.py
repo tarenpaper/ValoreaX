@@ -22,19 +22,19 @@ from sqlalchemy import select
 from app.models import Filing, MarketPrice
 from app.models.drug import COMMERCIAL_KINDS, MARKETED, PIPELINE
 from app.models.financial_metric import metric_value
-from app.services.backlog import backlog_growth
 from app.services.biotech_profile import cash_and_burn
 from app.services.cache_service import CacheService
-from app.services.catalyst_tree import catalyst_tree, next_catalyst
-from app.services.dcf import supplement_interest, value_dcf
 from app.services.derivations import annual_metrics_by_year, latest_annual_metrics
-from app.services.drug_assets import CONTINUING_VALUE_ELIGIBLE, ESTABLISHED_YEARS
-from app.services.financing import financing_adjustment
-from app.services.installed_base import growth_driver, stored_extraction
-from app.services.product_revenue import non_drug_reason
-from app.services.residual_income import value_residual_income
-from app.services.rnpv import Asset, Economics, aggregate, project_asset, sensitivity
-from app.services.rnpv_benchmarks import (
+from app.valuation.backlog import backlog_growth
+from app.valuation.catalyst_tree import catalyst_tree, next_catalyst
+from app.valuation.dcf import supplement_interest, value_dcf
+from app.valuation.drug_assets import CONTINUING_VALUE_ELIGIBLE, ESTABLISHED_YEARS
+from app.valuation.financing import financing_adjustment
+from app.valuation.installed_base import growth_driver, stored_extraction
+from app.valuation.product_revenue import non_drug_reason
+from app.valuation.residual_income import value_residual_income
+from app.valuation.rnpv import Asset, Economics, aggregate, project_asset, sensitivity
+from app.valuation.rnpv_benchmarks import (
     CONTINUING_VALUE_HAIRCUT,
     DEFAULT_COMMERCIAL_COST_RATE,
     DEFAULT_DEVELOPMENT_COST_PER_YEAR,
@@ -48,8 +48,8 @@ from app.services.rnpv_benchmarks import (
     YEARS_TO_PEAK,
     development_cost_for,
 )
-from app.services.subgroup import DCF, RESIDUAL_INCOME, classify
-from app.services.valuation_coverage import assess_coverage, gap_fill_value
+from app.valuation.subgroup import DCF, RESIDUAL_INCOME, classify
+from app.valuation.valuation_coverage import assess_coverage, gap_fill_value
 
 
 def company_economics(metrics) -> tuple[Economics, dict]:
@@ -315,7 +315,7 @@ def value_company(session, company, discount_rate: float | None = None,
     quote = session.execute(select(MarketPrice).where(
         MarketPrice.company_id == company.id, MarketPrice.date <= date.today()
     ).order_by(MarketPrice.date.desc()).limit(1)).scalar_one_or_none()
-    from app.services.wacc import company_wacc
+    from app.valuation.wacc import company_wacc
     wacc = company_wacc(session, company, metrics, quote)
     rate_mode = "automatic" if discount_rate is None else "manual"
     discount_rate = wacc["rate"] if discount_rate is None else discount_rate

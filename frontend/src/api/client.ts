@@ -13,10 +13,6 @@ import type {
   CatalystIngestResponse,
   Company,
   CompanySummary,
-  DcfAssumptions,
-  DrugAsset,
-  DrugsResponse,
-  DrugSyncResponse,
   Filing,
   InvestmentBacktest,
   IncomeFlowResponse,
@@ -26,9 +22,9 @@ import type {
   NewsView,
   SignalResponse,
   SignalRun,
-  ValuationResponse,
   WatchlistResponse,
 } from "../types";
+import type { DcfAssumptions, DrugAsset, DrugsResponse, DrugSyncResponse, ValuationResponse } from "../features/valuation/types";
 
 const BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
@@ -62,6 +58,16 @@ export function errorMessage(error: unknown, fallback?: string): string {
   return fallback ?? String(error);
 }
 
+/** The parsed JSON body: null when empty, undefined when not JSON (e.g. a gateway's HTML error page). */
+function parseBody(text: string): any {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = await accessToken();
   const headers = new Headers(options?.headers);
@@ -73,7 +79,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     cache: "no-store",
   });
   const text = await resp.text();
-  const body = text ? JSON.parse(text) : null;
+  const body = parseBody(text);
   if (!resp.ok) {
     if (resp.status === 401) {
       // A late response from a previous account must not sign out a new session.
@@ -90,6 +96,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       err.details ?? null,
     );
   }
+  if (body === undefined) throw new ApiError("The server returned an unreadable response.", "bad_response", resp.status, null);
   return body as T;
 }
 

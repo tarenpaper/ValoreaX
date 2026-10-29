@@ -4,6 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 from sqlalchemy import select
 
+from app.api.schemas import MetricsQuerySchema
 from app.api.v1.helpers import get_company_or_404
 from app.extensions import db
 from app.models import Filing, FinancialMetric
@@ -28,12 +29,11 @@ def list_metrics(identifier: str):
     company = get_company_or_404(identifier)
     stmt = select(FinancialMetric).where(FinancialMetric.company_id == company.id)
 
-    concept = request.args.get("concept")
-    if concept:
-        stmt = stmt.where(FinancialMetric.concept == concept)
-    fy = request.args.get("fiscal_year")
-    if fy and fy.isdigit():
-        stmt = stmt.where(FinancialMetric.fiscal_year == int(fy))
+    query = MetricsQuerySchema().load(request.args)
+    if query["concept"]:
+        stmt = stmt.where(FinancialMetric.concept == query["concept"])
+    if query["fiscal_year"] is not None:
+        stmt = stmt.where(FinancialMetric.fiscal_year == query["fiscal_year"])
 
     stmt = stmt.order_by(FinancialMetric.fiscal_year.desc(), FinancialMetric.concept)
     metrics = db.session.execute(stmt).scalars().all()

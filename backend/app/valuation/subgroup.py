@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from app.models.drug import COMMERCIAL_KINDS, PIPELINE
 from app.models.financial_metric import metric_value
-from app.services.product_revenue import non_drug_reason
+from app.valuation.product_revenue import non_drug_reason
 
 DRUG_RNPV = "drug_rnpv"
 DCF = "dcf"

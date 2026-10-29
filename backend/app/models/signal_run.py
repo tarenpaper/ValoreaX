@@ -14,11 +14,16 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 
-from .common import SignalType, TimestampMixin
+from .common import SignalType, TimestampMixin, between, one_of
 
 
 class SignalRun(TimestampMixin, db.Model):
     __tablename__ = "signal_runs"
+    __table_args__ = (
+        one_of("signal", SignalType, "ck_signal_runs_signal"),
+        between("score", -100, 100, "ck_signal_runs_score"),
+        between("confidence", 0, 1, "ck_signal_runs_confidence"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)

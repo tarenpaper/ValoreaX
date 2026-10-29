@@ -7,7 +7,6 @@ from app.api.v1 import (
     catalysts,
     clinical_ml,
     companies,
-    drugs,
     health,
     metrics,
     navigation,
@@ -17,6 +16,7 @@ from app.api.v1 import (
     signals,
     watchlist,
 )
+from app.valuation import routes as valuation
 
 API_PREFIX = "/api/v1"
 
@@ -39,4 +39,4 @@ def register_blueprints(app) -> None:
     app.register_blueprint(research.bp, url_prefix=API_PREFIX)
     app.register_blueprint(clinical_ml.bp, url_prefix=API_PREFIX)
     # Drugs and the sum-of-the-parts rNPV valuation built from them.
-    app.register_blueprint(drugs.bp, url_prefix=API_PREFIX)
+    app.register_blueprint(valuation.bp, url_prefix=API_PREFIX)

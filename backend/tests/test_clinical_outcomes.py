@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.catalyst_tree import catalyst_tree, next_catalyst
-from app.services.financing import RAISE_DISCOUNT, TARGET_RUNWAY_QUARTERS, financing_adjustment
-from app.services.rnpv import Asset, Economics, project_asset
+from app.valuation.catalyst_tree import catalyst_tree, next_catalyst
+from app.valuation.financing import RAISE_DISCOUNT, TARGET_RUNWAY_QUARTERS, financing_adjustment
+from app.valuation.rnpv import Asset, Economics, project_asset
 
 TODAY = date(2026, 10, 28)
 

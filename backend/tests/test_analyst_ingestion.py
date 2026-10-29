@@ -7,7 +7,7 @@ from app.models import AnalystConsensus, AnalystRating, Company, RawProviderResp
 from app.providers.mock_analyst import MockAnalystProvider
 from app.services.analyst_ingestion import ingest_analyst_data
 from app.services.cache_service import CacheService
-from app.services.derivations import consensus_rating_score, derive_analyst_signal_inputs
+from app.services.signal_inputs import consensus_rating_score, derive_analyst_signal_inputs
 
 CONFIG = {"CACHE_TTL_ANALYST": 3600}
 

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { Catalyst } from "../types";
+import type { Catalyst, CatalystOutcome } from "../types";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
 
-const OUTCOMES = ["pending", "positive", "negative", "mixed", "withdrawn"];
+const OUTCOMES: CatalystOutcome[] = ["pending", "positive", "negative", "mixed", "withdrawn"];
 
 /** The outcome reads as plain text; only a decided outcome takes a meaning colour. */
-const OUTCOME_TEXT: Record<string, string> = {
+const OUTCOME_TEXT: Record<CatalystOutcome, string> = {
   positive: "text-primary",
   negative: "text-error",
   mixed: "text-caution",
@@ -59,7 +59,7 @@ export default function CatalystTimeline({
     }
   }
 
-  async function setOutcome(c: Catalyst, outcome: string) {
+  async function setOutcome(c: Catalyst, outcome: CatalystOutcome) {
     try {
       setError(null);
       await api.updateCatalyst(c.id, { outcome });
@@ -95,7 +95,7 @@ export default function CatalystTimeline({
       <select
         aria-label={`Outcome for ${c.drug_program}`}
         value={c.outcome}
-        onChange={(e) => setOutcome(c, e.target.value)}
+        onChange={(e) => setOutcome(c, e.target.value as CatalystOutcome)}
         className={`cursor-pointer rounded-md border-0 bg-transparent py-0.5 pl-1 text-right text-xs capitalize hover:bg-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${c.outcome === "pending" ? "" : "font-medium"} ${OUTCOME_TEXT[c.outcome]}`}
       >
         {OUTCOMES.map((o) => (

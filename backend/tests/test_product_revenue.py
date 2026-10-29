@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 
-from app.services.product_revenue import company_name_tokens, parse_product_revenue
+from app.valuation.product_revenue import company_name_tokens, parse_product_revenue
 
 # --- Fixture builders -----------------------------------------------------------
 _INSTANCE_HEAD = (

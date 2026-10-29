@@ -14,11 +14,12 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.errors import ApiError
 from app.api.schemas import BasketSchema, WatchRequestSchema
-from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
+from app.api.v1.helpers import get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import Company, WatchlistBasket
 from app.services import sidebar
 from app.services.baskets import MAX_MEMBERS, basket_to_dict, validate_basket_name
+from app.services.cache_service import CacheService
 from app.services.ingestion_service import ingest_company
 from app.services.watchlist import build_watchlist
 
@@ -87,7 +88,7 @@ def watch():
     ingested = False
     if existing is None:
         # Never stored: fetch it. Re-watching something already held costs no provider call.
-        result = ingest_company(db.session, ticker, cache_service(), current_app.config,
+        result = ingest_company(db.session, ticker, CacheService(db.session), current_app.config,
                                 owner_id=g.user_id)
         existing = result.company
         ingested = True

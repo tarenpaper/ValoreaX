@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.rnpv import (
+from app.valuation.rnpv import (
     Asset,
     Economics,
     aggregate,
@@ -11,7 +11,7 @@ from app.services.rnpv import (
     revenue_path,
     sensitivity,
 )
-from app.services.rnpv_benchmarks import erosion_curve, probability_for, years_to_launch
+from app.valuation.rnpv_benchmarks import erosion_curve, probability_for, years_to_launch
 
 ECONOMICS = Economics(gross_margin=0.8, commercial_cost_rate=0.2, tax_rate=0.21,
                       development_cost_per_year=100.0)
@@ -201,7 +201,7 @@ def test_expiry_in_projection_still_applies_full_cliff():
 
 # --- Development cost is per programme by phase, not a slice of the R&D budget -------
 def test_a_later_phase_programme_costs_more_to_run():
-    from app.services.rnpv_benchmarks import development_cost_for
+    from app.valuation.rnpv_benchmarks import development_cost_for
     assert development_cost_for("phase_3") > development_cost_for("phase_2")
     assert development_cost_for("phase_2") > development_cost_for("phase_1")
     assert development_cost_for("approved") == 0.0

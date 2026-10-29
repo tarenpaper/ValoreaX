@@ -298,7 +298,7 @@ def test_drug_shares_are_concentration_only_when_drugs_form_the_company_value(mo
               "dcf": None, "method": "m", "value_per_share": None, "equity_value": None,
               "net_cash": 0.0, "overhead_present_value": None, "discount_rate": 0.08, "wacc": {},
               "discount_rate_mode": "automatic", "note": None}
-    monkeypatch.setattr("app.services.rnpv_valuation.value_company", lambda *a, **k: result)
+    monkeypatch.setattr("app.valuation.rnpv_valuation.value_company", lambda *a, **k: result)
     evidence = _valuation_evidence(None, SimpleNamespace())
     shares = [d["share_of_drug_value"] for d in evidence["drugs"]]
     assert shares == ([0.75, 0.25] if shared else [None, None])

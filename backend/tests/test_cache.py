@@ -80,3 +80,14 @@ def test_no_ttl_never_expires(db):
     assert entry.expires_at is None
     assert cache.get("ns", "forever") == {"x": 1}
     assert cache.last_ttl_remaining is None
+
+
+def test_set_overwrites_in_place_and_keeps_one_row(db):
+    """Writes are upserts: concurrent misses on one key update it rather than collide."""
+    first, second = CacheService(db.session), CacheService(db.session)
+    first.set("wacc_macro", "DGS10", {"rate": 0.04}, ttl=300)
+    second.set("wacc_macro", "DGS10", {"rate": 0.05}, ttl=86400, provider="fred")
+    rows = db.session.query(CacheEntry).filter_by(namespace="wacc_macro", key="DGS10").all()
+    assert len(rows) == 1 and rows[0].provider == "fred"
+    assert first.get("wacc_macro", "DGS10") == {"rate": 0.05}
+    assert first.last_ttl_remaining > 300

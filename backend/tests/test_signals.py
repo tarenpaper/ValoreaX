@@ -282,7 +282,7 @@ def _valued_company(db, ticker, base_revenue, close, owner="owner-1"):
 
 def test_the_reference_is_the_peer_median_once_enough_companies_are_valued(db):
     """SOTP sits below price everywhere, so the premium peers carry is the yardstick."""
-    from app.services.derivations import derive_valuation_signal_inputs
+    from app.services.signal_inputs import derive_valuation_signal_inputs
 
     cheap = _valued_company(db, "CHEAP", base_revenue=900e6, close=40.0)
     _valued_company(db, "MID", base_revenue=900e6, close=80.0)
@@ -300,7 +300,7 @@ def test_the_reference_is_the_peer_median_once_enough_companies_are_valued(db):
 
 def test_a_thin_workspace_falls_back_to_the_company_s_own_range(db):
     """Two companies cannot supply a meaningful median, so the basis changes and says so."""
-    from app.services.derivations import derive_valuation_signal_inputs
+    from app.services.signal_inputs import derive_valuation_signal_inputs
 
     alone = _valued_company(db, "ALONE", base_revenue=900e6, close=40.0)
     _valued_company(db, "OTHER", base_revenue=900e6, close=80.0)
@@ -311,12 +311,50 @@ def test_a_thin_workspace_falls_back_to_the_company_s_own_range(db):
 
 
 def test_another_account_s_companies_never_enter_the_peer_set(db):
-    from app.services.derivations import peer_valuation_multiples
+    from app.services.signal_inputs import peer_valuation_multiples
 
     mine = _valued_company(db, "MINE", base_revenue=900e6, close=40.0, owner="owner-1")
     _valued_company(db, "THEIRS", base_revenue=900e6, close=80.0, owner="owner-2")
     assert set(peer_valuation_multiples(db.session, mine)) == {"MINE"}
 
+
+
+def test_a_peer_with_broken_data_is_skipped_and_logged(db, monkeypatch, caplog):
+    from app.services import signal_inputs
+
+    mine = _valued_company(db, "MINE", base_revenue=900e6, close=40.0)
+    _valued_company(db, "BROKEN", base_revenue=900e6, close=80.0)
+    original = signal_inputs.value_company
+
+    def value(session, company, **kwargs):
+        if company.ticker == "BROKEN":
+            raise ValueError("bad filing data")
+        return original(session, company, **kwargs)
+
+    monkeypatch.setattr(signal_inputs, "value_company", value)
+    assert set(signal_inputs.peer_valuation_multiples(db.session, mine)) == {"MINE"}
+    assert "Skipping peer BROKEN" in caplog.text
+
+
+def test_a_database_error_on_a_peer_is_not_skipped(db, monkeypatch):
+    """The session cannot run another query until rollback, so the error must surface."""
+    import pytest
+    from sqlalchemy.exc import OperationalError
+
+    from app.services import signal_inputs
+
+    mine = _valued_company(db, "MINE", base_revenue=900e6, close=40.0)
+    _valued_company(db, "LOCKED", base_revenue=900e6, close=80.0)
+    original = signal_inputs.value_company
+
+    def value(session, company, **kwargs):
+        if company.ticker == "LOCKED":
+            raise OperationalError("SELECT 1", {}, Exception("database is locked"))
+        return original(session, company, **kwargs)
+
+    monkeypatch.setattr(signal_inputs, "value_company", value)
+    with pytest.raises(OperationalError):
+        signal_inputs.peer_valuation_multiples(db.session, mine)
 
 # --- The own-range basis must not read a market move as company-specific ------------
 def _priced_company(db, ticker, base_revenue, closes, benchmark=None, symbol="XLV"):
@@ -357,7 +395,7 @@ def _ramp(start, end, n=40):
 
 def test_a_market_wide_rally_is_not_read_as_the_company_getting_expensive(db):
     """The move momentum reports as nothing company-specific must not score as expensive."""
-    from app.services.derivations import derive_valuation_signal_inputs
+    from app.services.signal_inputs import derive_valuation_signal_inputs
 
     # Company and benchmark both double: the company merely tracked the market.
     company = _priced_company(db, "TRACK", 900e6, _ramp(50, 100), benchmark=_ramp(200, 400))
@@ -371,7 +409,7 @@ def test_a_market_wide_rally_is_not_read_as_the_company_getting_expensive(db):
 
 def test_a_company_specific_rally_still_reads_as_expensive(db):
     """With the benchmark flat, outrunning it is genuinely a richer multiple."""
-    from app.services.derivations import derive_valuation_signal_inputs
+    from app.services.signal_inputs import derive_valuation_signal_inputs
 
     company = _priced_company(db, "SOLO", 900e6, _ramp(50, 100), benchmark=[200.0] * 40)
     derived = derive_valuation_signal_inputs(db.session, company, benchmark_symbol="XLV")
@@ -379,7 +417,7 @@ def test_a_company_specific_rally_still_reads_as_expensive(db):
 
 
 def test_without_benchmark_history_the_reference_says_it_is_unadjusted(db):
-    from app.services.derivations import derive_valuation_signal_inputs
+    from app.services.signal_inputs import derive_valuation_signal_inputs
 
     company = _priced_company(db, "NOBM", 900e6, _ramp(50, 100))
     derived = derive_valuation_signal_inputs(db.session, company, benchmark_symbol="XLV")

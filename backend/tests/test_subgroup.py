@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import DrugAsset
-from app.services.subgroup import DCF, DRUG_RNPV, classify, industry_hint
+from app.valuation.subgroup import DCF, DRUG_RNPV, classify, industry_hint
 
 
 def metrics(**values):
@@ -124,8 +124,8 @@ def test_a_device_maker_is_valued_on_dcf_even_when_its_drug_lines_could_be(app, 
 
 
 def test_managed_care_routes_to_residual_income_and_is_refused_by_the_dcf():
-    from app.services.dcf import value_dcf
-    from app.services.subgroup import RESIDUAL_INCOME
+    from app.valuation.dcf import value_dcf
+    from app.valuation.subgroup import RESIDUAL_INCOME
     result = classify(company("Hospital & Medical Service Plans"), metrics(revenue=400e9), [])
     assert (result["subgroup"], result["method"], result["terminal_value"]) == ("managed_care", RESIDUAL_INCOME, True)
     assert "financial institutions" in value_dcf({2025: {}}, .1, industry="Hospital & Medical Service Plans")["reason"]

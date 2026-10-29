@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.models import BenchmarkPrice, Company, MarketPrice
-from app.services.derivations import (
+from app.services.market_returns import (
     event_window_abnormal_return,
     trailing_benchmark_adjusted_return,
 )

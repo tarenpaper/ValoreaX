@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { DcfAssumptions, Meta, Metric, SignalResponse, ValuationResponse } from "../types";
+import type { Meta, Metric, SignalResponse } from "../types";
+import type { DcfAssumptions, ValuationResponse } from "../features/valuation/types";
 import ResearchPanel from "../components/ResearchPanel";
 import ClinicalMLPanel from "../components/ClinicalMLPanel";
 import CompanyHeader from "../components/CompanyHeader";
 import FinancialTable from "../components/FinancialTable";
 import IncomeFlowPanel from "../components/IncomeFlowPanel";
-import ValuationPanel from "../components/ValuationPanel";
+import ValuationPanel from "../features/valuation/ValuationPanel";
 import CatalystTimeline from "../components/CatalystTimeline";
 import SignalPanel from "../components/SignalPanel";
 import AnalystPanel from "../components/AnalystPanel";

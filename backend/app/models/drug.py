@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 
-from .common import TimestampMixin
+from .common import TimestampMixin, one_of
 
 # DrugAsset.kind
 MARKETED = "marketed"
@@ -30,12 +30,18 @@ COMMERCIAL_KINDS = (MARKETED, ROYALTY)
 FROM_PRODUCT_LINE = "sec_product_line"   # an XBRL product revenue line
 FROM_FILING_PIPELINE = "filing_pipeline"  # extracted from the 10-K's own pipeline text
 MANUAL = "manual"
+DRUG_KINDS = (MARKETED, PIPELINE, ROYALTY)
+DRUG_ORIGINS = (FROM_PRODUCT_LINE, FROM_FILING_PIPELINE, MANUAL)
+
+# ProductRevenue.classification
+PRODUCT_CLASSIFICATIONS = ("product", "royalty_collaboration", "aggregate", "non_drug", "other")
 
 
 class ProductRevenue(TimestampMixin, db.Model):
     __tablename__ = "product_revenues"
     __table_args__ = (
         UniqueConstraint("company_id", "member", "fiscal_year", name="uq_product_revenue_member_year"),
+        one_of("classification", PRODUCT_CLASSIFICATIONS, "ck_product_revenues_classification"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -47,7 +53,7 @@ class ProductRevenue(TimestampMixin, db.Model):
     value: Mapped[float] = mapped_column(Float)                     # worldwide, USD
     us_value: Mapped[float | None] = mapped_column(Float)
 
-    classification: Mapped[str] = mapped_column(String(24))         # product | royalty_collaboration | aggregate | other
+    classification: Mapped[str] = mapped_column(String(24))         # see PRODUCT_CLASSIFICATIONS
     reason: Mapped[str | None] = mapped_column(Text)
 
     accession_number: Mapped[str | None] = mapped_column(String(32))
@@ -63,7 +69,11 @@ class ProductRevenue(TimestampMixin, db.Model):
 
 class DrugAsset(TimestampMixin, db.Model):
     __tablename__ = "drug_assets"
-    __table_args__ = (UniqueConstraint("company_id", "key", name="uq_drug_asset_company_key"),)
+    __table_args__ = (
+        UniqueConstraint("company_id", "key", name="uq_drug_asset_company_key"),
+        one_of("kind", DRUG_KINDS, "ck_drug_assets_kind"),
+        one_of("origin", DRUG_ORIGINS, "ck_drug_assets_origin"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)

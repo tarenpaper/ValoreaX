@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.residual_income import project, value_residual_income
+from app.valuation.residual_income import project, value_residual_income
 
 AS_OF = date(2026, 10, 25)
 
@@ -112,7 +112,7 @@ def setup_insurer(app, client):
 def test_managed_care_is_valued_on_residual_income_at_the_cost_of_equity(app, client):
     from app.extensions import db
     from app.models import Company
-    from app.services.derivations import derive_valuation_signal_inputs
+    from app.services.signal_inputs import derive_valuation_signal_inputs
     from app.services.signals import SignalInputs, score_signal
     setup_insurer(app, client)
     url = '/api/v1/companies/VALX/valuation'
