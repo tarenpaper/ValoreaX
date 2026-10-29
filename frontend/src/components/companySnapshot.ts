@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { Catalyst, CompanySummary, NewsView } from "../types";
 
 export interface CompanySnapshot {
@@ -25,7 +25,7 @@ export function useCompanySnapshot(ticker: string | null, revision: number) {
       setSnapshot({
         ticker,
         summary: summary.status === "fulfilled" ? summary.value : null,
-        summaryError: summary.status === "rejected" ? (summary.reason instanceof ApiError ? summary.reason.message : String(summary.reason)) : null,
+        summaryError: summary.status === "rejected" ? errorMessage(summary.reason) : null,
         news: news.status === "fulfilled" ? news.value : null,
         catalysts: catalysts.status === "fulfilled" ? catalysts.value.catalysts : null,
       });

@@ -136,15 +136,16 @@ test('financial tables show compact aligned amounts with the exact figure on hov
 });
 
 class FakeApiError extends Error {}
+const errorMessage = error => (error instanceof Error ? error.message : String(error));
 const syncWith = syncDrugs => loadModule('../src/components/valuationSync.ts',
-  { '../api/client': { api: { syncDrugs }, ApiError: FakeApiError } }).syncForValuation;
+  { '../api/client': { api: { syncDrugs }, errorMessage } }).syncForValuation;
 
 test('a failed drug sync is reported instead of blocking the valuation', async () => {
   assert.deepEqual(await syncWith(async () => ({ warnings: ['Pipeline unavailable'] }))('LLY'),
     { warnings: ['Pipeline unavailable'], problem: null });
   for (const failure of [new FakeApiError('The request timed out.'), new TypeError('Failed to fetch')]) {
     const result = await syncWith(async () => { throw failure; })('LLY');
-    assert.deepEqual(result, { warnings: [], problem: failure instanceof FakeApiError ? failure.message : String(failure) });
+    assert.deepEqual(result, { warnings: [], problem: failure.message });
   }
 });
 

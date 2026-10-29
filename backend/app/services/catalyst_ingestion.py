@@ -17,12 +17,13 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import select
 
 from app.models import CatalystEvent, RawProviderResponse
 from app.providers.base import CatalystProvider, CatalystRecord
+from app.services.dates import parse_ymd
 
 from .cache_service import CacheService
 
@@ -47,15 +48,6 @@ def _iso(value: date | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _parse_date(value: str | None) -> date | None:
-    if not value:
-        return None
-    try:
-        return datetime.strptime(value, "%Y-%m-%d").date()
-    except (ValueError, TypeError):
-        return None
-
-
 def _serialize(records: list[CatalystRecord]) -> dict:
     out = []
     for r in records:
@@ -75,8 +67,8 @@ def _deserialize(payload: dict) -> list[CatalystRecord]:
                 event_type=d["event_type"],
                 indication=d.get("indication"),
                 trial_phase=d.get("trial_phase"),
-                expected_date=_parse_date(d.get("expected_date")),
-                actual_date=_parse_date(d.get("actual_date")),
+                expected_date=parse_ymd(d.get("expected_date")),
+                actual_date=parse_ymd(d.get("actual_date")),
                 outcome=d.get("outcome", "pending"),
                 source_url=d.get("source_url"),
                 notes=d.get("notes"),

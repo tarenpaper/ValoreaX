@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError } from "../api/client";
+import { api, ApiError, errorMessage } from "../api/client";
 import type { BacktestExplanation, InvestmentBacktest } from "../types";
 import GroupedNumberInput from "../components/GroupedNumberInput";
 import BacktestIssue from "../components/BacktestIssue";
@@ -82,7 +82,7 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
         ? Object.values(err.details).flat().filter(value => typeof value === "string").join(" ") : "";
       if (generation.current === requestId) {
         setResult(null);
-        setError({ message: details || (err instanceof Error ? err.message : "Unable to run simulation."), source: "request" });
+        setError({ message: details || (errorMessage(err, "Unable to run simulation.")), source: "request" });
       }
     } finally { if (generation.current === requestId) setBusy(false); }
   }

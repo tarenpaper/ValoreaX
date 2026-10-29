@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { DcfAssumptions, ResearchResponse } from "../types";
 import { ErrorNote, Icon, Spinner } from "./ui";
 
@@ -37,7 +37,7 @@ export default function ResearchPanel({ ticker, revision = 0, discountRate = nul
     setResult(null); setError(null);
     api.research(ticker, submitted, scope, discountRate, dcfAssumptions)
       .then(data => { if (active) setResult(data); })
-      .catch(err => { if (active) setError(err instanceof Error ? err.message : "Research unavailable."); });
+      .catch(err => { if (active) setError(errorMessage(err, "Research unavailable.")); });
     return () => { active = false; };
   }, [asked, ticker, attempt, submitted, revision, scope, discountRate, dcfAssumptions]);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { SignalResponse, SignalRun } from "../types";
 import { signalColor } from "../format";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
@@ -106,7 +106,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
       try {
         setResult(await api.runSignal(ticker, { auto_derive: true, persist }));
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : String(e));
+        setError(errorMessage(e));
       } finally {
         setBusy(false);
       }
@@ -125,7 +125,7 @@ export default function SignalPanel({ ticker, className = "", reuseSaved = false
         const run = data.signal_runs[0];
         setResult(run ? fromSavedRun(run, ticker) : null);
       }).catch(e => {
-        if (active) setError(e instanceof ApiError ? e.message : String(e));
+        if (active) setError(errorMessage(e));
       }).finally(() => { if (active) setBusy(false); });
       return () => { active = false; };
     }

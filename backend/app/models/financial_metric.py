@@ -6,6 +6,7 @@ filing accession number, form, period, unit, and an extraction status/confidence
 """
 from __future__ import annotations
 
+import math
 from datetime import date
 
 from sqlalchemy import Date, Float, ForeignKey, String, Text
@@ -49,3 +50,15 @@ class FinancialMetric(TimestampMixin, db.Model):
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<FinancialMetric {self.concept}={self.value} {self.fiscal_year}{self.fiscal_period} [{self.status}]>"
+
+
+def is_usable(metric) -> bool:
+    """Whether a stored metric holds a finite value rather than a missing placeholder."""
+    return (metric is not None and metric.status != MetricStatus.MISSING.value
+            and metric.value is not None and math.isfinite(metric.value))
+
+
+def metric_value(metrics: dict, concept: str) -> float | None:
+    """The value of `concept` in a concept → metric mapping, or None when it is unusable."""
+    metric = metrics.get(concept)
+    return metric.value if is_usable(metric) else None

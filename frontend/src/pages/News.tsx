@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { CatalystMatrixRow, Meta, NewsArticle, NewsMarker, NewsView } from "../types";
 import { formatNumber, formatPrice, formatPct } from "../format";
 import { monthTicks, niceValueAxis } from "../chartAxes";
@@ -42,7 +42,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
     try {
       setView(await api.news(t));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
       setView(null);
     } finally {
       setLoading(false);
@@ -61,7 +61,7 @@ export default function News({ ticker, meta }: { ticker: string | null; meta: Me
     try {
       setView(await api.ingestNews(ticker));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setIngesting(false);
     }

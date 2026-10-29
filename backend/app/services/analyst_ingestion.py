@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import delete, select
 
@@ -21,6 +21,7 @@ from app.providers.base import (
     AnalystDataProvider,
     AnalystRatingRecord,
 )
+from app.services.dates import parse_ymd
 
 from .cache_service import CacheService
 
@@ -39,15 +40,6 @@ class AnalystIngestionResult:
 
 def _iso(value: date | None) -> str | None:
     return value.isoformat() if value is not None else None
-
-
-def _parse_date(value: str | None) -> date | None:
-    if not value:
-        return None
-    try:
-        return datetime.strptime(value, "%Y-%m-%d").date()
-    except (ValueError, TypeError):
-        return None
 
 
 def implied_upside(target_consensus: float | None, current_price: float | None) -> float | None:
@@ -90,12 +82,12 @@ def _deserialize(payload: dict) -> AnalystData:
         target_high=c.get("target_high"), target_low=c.get("target_low"),
         target_consensus=c.get("target_consensus"), target_median=c.get("target_median"),
         current_price=c.get("current_price"), analyst_count=c.get("analyst_count", 0),
-        as_of_date=_parse_date(c.get("as_of_date")),
+        as_of_date=parse_ymd(c.get("as_of_date")),
     )
     ratings = [
         AnalystRatingRecord(
             institution=r["institution"], grade=r.get("grade"), action=r.get("action"),
-            price_target=r.get("price_target"), rating_date=_parse_date(r.get("rating_date")),
+            price_target=r.get("price_target"), rating_date=parse_ymd(r.get("rating_date")),
             external_id=r.get("external_id"),
         )
         for r in payload.get("ratings", [])

@@ -1,15 +1,12 @@
 """Account-scoped Gemini research, cached for five minutes per evidence snapshot."""
-import hashlib
-import json
 from threading import RLock
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from app.api.errors import ApiError
 from app.api.schemas import ValuationAssumptionsSchema
-from app.api.v1.helpers import cache_service, get_company_or_404
+from app.api.v1.helpers import cached_generation, get_company_or_404
 from app.extensions import db
-from app.models.common import utcnow
 from app.services.llm_clinical import clinical_evidence_for, generate_clinical_research
 from app.services.llm_research import evidence_for, generate_research
 
@@ -37,16 +34,9 @@ def research(identifier):
     evidence = (clinical_evidence_for(db.session, company) if scope == 'clinical'
                 else evidence_for(db.session, company, **assumptions))
     generate = generate_clinical_research if scope == 'clinical' else generate_research
-    model = current_app.config['GEMINI_MODEL']
-    digest = hashlib.sha256(json.dumps(
-        {'evidence': evidence, 'question': question},
-        sort_keys=True).encode()).hexdigest()
-    # Bump the prompt version whenever PROMPT or the response schema changes.
-    key = f'{g.user_id}:{company.id}:{model}:{scope}:v4:{digest}'
+    config = current_app.config
     with _lock:
-        def loader():
-            return {'status': 'ready', 'ticker': company.ticker, 'model': model,
-                    'generated_at': utcnow().isoformat(), 'evidence': evidence,
-                    **(generate(current_app.config, evidence, question) if question else generate(current_app.config, evidence))}
-        result, cached = cache_service().get_or_set('gemini_research', key, 300, loader, provider='gemini')
-    return jsonify({**result, 'cached': cached})
+        result = cached_generation(
+            'gemini_research', company, scope, 'v4', evidence, question,
+            lambda: generate(config, evidence, question) if question else generate(config, evidence))
+    return jsonify({**result, 'ticker': company.ticker})

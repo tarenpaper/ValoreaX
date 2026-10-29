@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type {
   DrugAsset,
   DcfAssumptions,
@@ -150,7 +150,7 @@ export default function ValuationPanel({
         setStatus("Calculating valuation…");
         await value(null);
       } catch (e) {
-        if (active) setError(e instanceof ApiError ? e.message : String(e));
+        if (active) setError(errorMessage(e));
       } finally {
         if (active) setStatus(null);
       }
@@ -179,7 +179,7 @@ export default function ValuationPanel({
       try {
         await value(rate);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : String(e));
+        setError(errorMessage(e));
       } finally {
         setBusy(false);
       }
@@ -196,7 +196,7 @@ export default function ValuationPanel({
       await api.updateDrug(id, payload);
       await value(automatic ? null : discountRate);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
       throw e;
     } finally {
       setBusy(false);
@@ -216,7 +216,7 @@ export default function ValuationPanel({
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setBusy(true); setError(null);
     try { await value(null); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -226,7 +226,7 @@ export default function ValuationPanel({
     setDcfAssumptions(assumptions);
     setBusy(true); setError(null);
     try { await value(automatic ? null : discountRate); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
 
@@ -327,7 +327,7 @@ export default function ValuationPanel({
               {!result.sensitivity && !dcf?.sensitivity && !ri?.sensitivity ? <button type="button" disabled={busy || !!status || result.equity_value == null} className="valuation-primary-button" onClick={async () => {
                 setBusy(true); setError(null);
                 try { await value(automatic ? null : discountRate, true); }
-                catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+                catch (e) { setError(errorMessage(e)); }
                 finally { setBusy(false); }
               }}><Icon name="grid_on" size="xs" />{busy ? "Calculating…" : "Calculate sensitivity"}</button> : dcf ? <DcfSensitivity dcf={dcf} /> : ri ? <ResidualIncomeSensitivity ri={ri} /> : result.sensitivity && <Sensitivity grid={result.sensitivity} rate={discountRate} />}
             </div>

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.providers import PricePoint
 from app.services.wacc import calculate_wacc, company_wacc, historical_beta
 
 
@@ -72,7 +73,7 @@ def test_live_inputs_are_cached_and_have_provenance(app, db, monkeypatch):
         name = 'test-live'
         def get_prices(self, ticker, lookback_days):
             calls.append(ticker)
-            return [SimpleNamespace(date=d, close=p) for d, p in (market if ticker == 'SPY' else stock).items()]
+            return [PricePoint(date=d, close=p) for d, p in (market if ticker == 'SPY' else stock).items()]
     monkeypatch.setattr('app.services.wacc.get_market_provider', lambda: Market())
     def treasury(*args, **kwargs):
         calls.append('DGS10')

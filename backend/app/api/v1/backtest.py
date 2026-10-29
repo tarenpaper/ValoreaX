@@ -1,17 +1,14 @@
 """Authenticated historical investment simulation, independent of signal evaluation."""
-import hashlib
-import json
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, current_app, g, jsonify
+from flask import Blueprint, current_app, jsonify
 from marshmallow import Schema, ValidationError, fields, validate, validates_schema
 
 from app.api.errors import ApiError
-from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
-from app.models.common import utcnow
+from app.api.v1.helpers import cache_service, cached_generation, get_company_or_404, get_json_body
 from app.providers import get_market_provider
-from app.providers.base import PricePoint, ProviderError
+from app.providers.base import ProviderError
 from app.providers.factory import get_news_provider
 from app.services.investment_backtest import simulate_comparison
 from app.services.llm_backtest import (
@@ -21,6 +18,7 @@ from app.services.llm_backtest import (
     news_evidence_ids,
     news_windows,
 )
+from app.services.price_cache import cached_series
 
 bp = Blueprint("investment_backtest", __name__)
 
@@ -58,16 +56,10 @@ def investment_backtest(identifier):
     cached_flags = []
 
     def history(symbol):
-        key = f"{provider.name}:{symbol}:{warmup}:{end}:splits:v1"
-
-        def loader():
-            rows = provider.get_history(symbol, warmup, end)
-            return {"prices": [{"date": row.date.isoformat(), "close": row.close} for row in rows],
-                    "fetched_at": datetime.now(ZoneInfo("UTC")).isoformat()}
-
-        payload, cached = cache.get_or_set("backtest_history", key, 300, loader, provider=provider.name)
-        cached_flags.append({"symbol": symbol, "cached": cached, "fetched_at": payload["fetched_at"]})
-        return [PricePoint(date=date.fromisoformat(row["date"]), close=row["close"]) for row in payload["prices"]]
+        series = cached_series(cache, "backtest_history", f"{provider.name}:{symbol}:{warmup}:{end}:splits:v2",
+                               300, lambda: provider.get_history(symbol, warmup, end), provider=provider.name)
+        cached_flags.append({"symbol": symbol, "cached": series.cached, "fetched_at": series.fetched_at})
+        return series.points
 
     stock_prices = history(company.ticker)
     comparisons = {symbol: stock_prices if company.ticker == symbol else history(symbol)
@@ -115,24 +107,12 @@ def _explain(company, result, benchmark, question, cache):
                 "message": "Gemini explanation is ready to connect."}
     evidence = backtest_evidence(result, company.ticker, benchmark,
                                  news=_news_for(company.ticker, result, cache))
-    model = current_app.config["GEMINI_MODEL"]
-    digest = hashlib.sha256(json.dumps({"evidence": evidence, "question": question},
-                                       sort_keys=True).encode()).hexdigest()
-    # Bump the version whenever BACKTEST_PROMPT or its schema changes.
-    key = f"{g.user_id}:{company.id}:{model}:backtest:v4:{digest}"
+    window = (result["entry_date"], result["exit_date"])
+    news_ids = news_evidence_ids(evidence)
     try:
-        window = (result["entry_date"], result["exit_date"])
-
-        news_ids = news_evidence_ids(evidence)
-
-        def loader():
-            return {"status": "ready", "model": model, "generated_at": utcnow().isoformat(),
-                    "evidence": evidence,
-                    **generate_backtest_explanation(current_app.config, evidence, question,
-                                                    window, news_ids)}
-
-        explanation, cached = cache.get_or_set("gemini_backtest", key, 300, loader,
-                                               provider="gemini")
-        return {**explanation, "cached": cached}
+        return cached_generation(
+            "gemini_backtest", company, "backtest", "v4", evidence, question,
+            lambda: generate_backtest_explanation(current_app.config, evidence, question,
+                                                  window, news_ids))
     except ProviderError as exc:
         return {"status": "error", "message": str(exc)}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { AnalystConsensus, AnalystRating } from "../types";
 import { formatPct, formatPrice } from "../format";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
@@ -54,7 +54,7 @@ export default function AnalystPanel({
       setConsensus(res.consensus);
       setRatings(res.ratings);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setIngesting(false);
     }

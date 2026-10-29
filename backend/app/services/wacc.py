@@ -10,13 +10,14 @@ import requests
 from sqlalchemy import select
 
 from app.models import BenchmarkPrice, MarketPrice
+from app.models.financial_metric import metric_value
 from app.providers import (
-    ProviderError,
     get_market_provider,
     market_data_is_live,
     market_data_source,
 )
 from app.services.cache_service import CacheService
+from app.services.price_cache import cached_series
 
 
 def finite(value):
@@ -98,23 +99,15 @@ def company_wacc(session, company, metrics, quote):
     if live:
         provider = get_market_provider()
         for symbol, target in ((company.ticker, stock), ('SPY', market)):
-            key = f'{provider.name}:{symbol}:400'
-            payload = cache.get('wacc_prices', key)
-            if payload is None:
-                try:
-                    points = provider.get_prices(symbol, lookback_days=400)
-                    payload = {'points': [[p.date.isoformat(), p.close] for p in points]}
-                    cache.set('wacc_prices', key, payload, 86400)
-                except ProviderError:
-                    payload = {'points': [], 'unavailable': True}
-                    cache.set('wacc_prices', key, payload, 300)
+            series = cached_series(cache, 'wacc_prices', f'{provider.name}:{symbol}:400:v2', 86400,
+                                   lambda symbol=symbol: provider.get_prices(symbol, lookback_days=400),
+                                   provider=provider.name, failure_ttl=300)
             # Prefer the more recent stored series for overlapping dates.
-            target_copy = {date.fromisoformat(d): v for d, v in payload['points']
-                           if cutoff <= date.fromisoformat(d) <= today}
+            target_copy = {p.date: p.close for p in series.points if cutoff <= p.date <= today}
             target_copy.update(target)
             target.clear()
             target.update(target_copy)
-            if payload.get('unavailable'):
+            if series.unavailable:
                 warnings.append(f'{symbol} history unavailable; using stored prices where possible.')
     beta, observations = historical_beta(stock, market)
     if not stock or not market or min(max(stock), max(market)) < today - timedelta(days=10):
@@ -144,7 +137,7 @@ def company_wacc(session, company, metrics, quote):
     rf = rf or {'rate': .04, 'as_of': None, 'source': 'Assumed 4% (sample/offline mode)'}
     if not rf['as_of']:
         warnings.append(rf['source'])
-    values = {key: m.value for key, m in metrics.items() if m.status != 'missing'}
+    values = {key: metric_value(metrics, key) for key in metrics}
     price_day = max(stock) if stock else None
     price = stock.get(price_day) if price_day else None
     if quote and quote.source == source and (price_day is None or quote.date >= price_day):

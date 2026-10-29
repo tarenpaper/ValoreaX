@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { authRedirect, supabase } from "./supabase";
+import { errorMessage } from "../api/client";
 import "./auth.css";
 
 type Mode = "login" | "signup" | "forgot" | "reset";
@@ -50,7 +51,7 @@ export default function AuthPage({ configured = true, recovery = false, onRecove
         onRecovered?.();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setError(errorMessage(err, "Something went wrong. Please try again."));
     } finally { setBusy(false); }
   }
 

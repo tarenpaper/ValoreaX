@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
+from statistics import median
 
 from sqlalchemy import func, select
 
@@ -300,16 +301,6 @@ NEWS_METHOD_WEIGHT = {"provider": 1.0, "heuristic": 0.6}
 PEER_CACHE_TTL = 300
 
 
-def _median(values: list[float]) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    middle = len(ordered) // 2
-    if len(ordered) % 2:
-        return ordered[middle]
-    return (ordered[middle - 1] + ordered[middle]) / 2
-
-
 def peer_valuation_multiples(session, company, cache=None, own=None) -> dict[str, float]:
     """price ÷ sum-of-the-parts value per share for every valued company this owner holds.
 
@@ -361,7 +352,7 @@ def _own_range_reference(session, company_id: int, value_per_share: float,
         _, _, benchmark_now = aligned[-1]
         carried = [close * (benchmark_now / benchmark) / value_per_share
                    for _, close, benchmark in aligned if benchmark > 0]
-        reference = _median(carried)
+        reference = median(carried) if carried else None
         if reference:
             return reference, (f"{len(carried)} daily closes, carried at "
                                f"{benchmark_symbol.upper()}")
@@ -371,7 +362,7 @@ def _own_range_reference(session, company_id: int, value_per_share: float,
     closes = [row.close for row in price_history.company_rows if row.close and row.close > 0]
     if len(closes) < OWN_RANGE_MIN_OBSERVATIONS:
         return None
-    reference = _median([close / value_per_share for close in closes])
+    reference = median([close / value_per_share for close in closes])
     return (reference, f"{len(closes)} daily closes, no benchmark to adjust against") if reference else None
 
 
@@ -413,7 +404,7 @@ def derive_valuation_signal_inputs(session, company, cache=None,
 
     multiples = peer_valuation_multiples(session, company, cache, own=own)
     if len(multiples) >= PEER_SET_MIN:
-        reference = _median(list(multiples.values()))
+        reference = median(multiples.values())
         return {"valuation_multiple": multiple, "valuation_reference": reference,
                 "valuation_basis": BASIS_PEER,
                 "valuation_basis_detail": f"{len(multiples)} valued companies"}

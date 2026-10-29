@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { Catalyst } from "../types";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
 
@@ -53,7 +53,7 @@ export default function CatalystTimeline({
       await api.ingestCatalysts(ticker);
       await refresh(ticker);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setIngesting(false);
     }
@@ -65,7 +65,7 @@ export default function CatalystTimeline({
       await api.updateCatalyst(c.id, { outcome });
       await refresh(ticker);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     }
   }
 

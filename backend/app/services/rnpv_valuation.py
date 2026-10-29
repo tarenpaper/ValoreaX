@@ -15,10 +15,12 @@ import json
 import math
 from dataclasses import asdict
 from datetime import date
+from statistics import median
 
 from sqlalchemy import select
 
 from app.models import Filing, MarketPrice
+from app.models.financial_metric import metric_value
 from app.services.backlog import backlog_growth
 from app.services.biotech_profile import cash_and_burn
 from app.services.cache_service import CacheService
@@ -47,19 +49,14 @@ from app.services.subgroup import DCF, RESIDUAL_INCOME, classify
 from app.services.valuation_coverage import assess_coverage, gap_fill_value
 
 
-def _value(metrics, concept):
-    metric = metrics.get(concept)
-    return metric.value if metric is not None and metric.value is not None and metric.status != "missing" else None
-
-
 def company_economics(metrics) -> tuple[Economics, dict]:
     """Cost structure from SEC metrics, with a provenance note per input."""
-    revenue = _value(metrics, "revenue") or 0.0
-    cost_of_revenue = _value(metrics, "cost_of_revenue")
-    sga = _value(metrics, "sga")
-    research = _value(metrics, "research_development") or 0.0
-    tax_expense = _value(metrics, "income_tax_expense")
-    pretax = _value(metrics, "pretax_income")
+    revenue = metric_value(metrics, "revenue") or 0.0
+    cost_of_revenue = metric_value(metrics, "cost_of_revenue")
+    sga = metric_value(metrics, "sga")
+    research = metric_value(metrics, "research_development") or 0.0
+    tax_expense = metric_value(metrics, "income_tax_expense")
+    pretax = metric_value(metrics, "pretax_income")
 
     sources = {}
     if revenue > 0 and cost_of_revenue is not None:
@@ -102,7 +99,7 @@ def overhead_per_year(metrics, assets: list[Asset], commercial_rate: float,
     `comparable_revenue` is revenue valued on comparables: its multiple is net of selling
     costs, so those costs are not overhead either.
     """
-    sga = _value(metrics, "sga") or 0.0
+    sga = metric_value(metrics, "sga") or 0.0
     marketed = sum(a.base_revenue for a in assets if a.kind == "marketed")
     allocated = (marketed + comparable_revenue) * commercial_rate
     return max(0.0, sga - allocated)
@@ -181,14 +178,6 @@ def build_asset(row, start_year: int) -> tuple[Asset, dict]:
     return asset, provenance
 
 
-def _median(values: list[float]) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    middle = len(ordered) // 2
-    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
-
-
 def continuing_value(built, results, economics, discount_rate, start_year, horizon) -> dict:
     """Value the programmes the filing gives no population for, on a weaker analog.
 
@@ -213,7 +202,7 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
                 if asset.kind == "marketed" and asset.base_revenue > 0
                 and not asset.unvalued_reason
                 and len(provenance["values"].get("years_reported") or []) >= ESTABLISHED_YEARS]
-    analog = _median(marketed)
+    analog = median(marketed) if marketed else None
     eligible = [(asset, provenance) for (asset, provenance), result in zip(built, results, strict=True)
                 if result.rnpv is None
                 and (provenance["values"].get("unvalued_code") in CONTINUING_VALUE_ELIGIBLE)
@@ -358,9 +347,9 @@ def value_company(session, company, discount_rate: float | None = None,
         assets = [asset for asset, _ in built]
         economics, economics_detail = company_economics(metrics)
 
-        liquidity = _value(metrics, "liquidity") or _value(metrics, "cash") or 0.0
-        net_cash = liquidity - (_value(metrics, "total_debt") or 0.0)
-        shares = _value(metrics, "shares_outstanding")
+        liquidity = metric_value(metrics, "liquidity") or metric_value(metrics, "cash") or 0.0
+        net_cash = liquidity - (metric_value(metrics, "total_debt") or 0.0)
+        shares = metric_value(metrics, "shares_outstanding")
 
         results = [project_asset(asset, economics, discount_rate, start_year, horizon)
                    for asset in assets]

@@ -1,6 +1,6 @@
 import { formatNumber } from "../format";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { ClinicalMLView } from "../types";
 import { ErrorNote, Spinner } from "./ui";
 
@@ -20,7 +20,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
     api.clinicalML(ticker).then(result => {
       if (generation.current === current) setData(result);
     }).catch(err => {
-      if (generation.current === current) setError(err instanceof Error ? err.message : "Trial data unavailable.");
+      if (generation.current === current) setError(errorMessage(err, "Trial data unavailable."));
     });
     return () => { ++generation.current; };
   }, [ticker]);
@@ -36,7 +36,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
         onIngest?.();
       }
     } catch (err) {
-      if (generation.current === current) setError(err instanceof Error ? err.message : "Ingestion failed.");
+      if (generation.current === current) setError(errorMessage(err, "Ingestion failed."));
     } finally {
       if (generation.current === current) setBusy(false);
     }

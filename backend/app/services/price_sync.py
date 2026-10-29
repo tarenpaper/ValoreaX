@@ -1,13 +1,12 @@
 """Refresh an issuer's and the benchmark's recent daily closes from the market provider."""
 from __future__ import annotations
 
-from datetime import date
-
 from sqlalchemy import delete, select
 
 from app.models import BenchmarkPrice, MarketPrice
 from app.providers import PricePoint, ProviderError, get_market_provider
 from app.services.cache_service import CacheService
+from app.services.price_cache import cached_series
 
 RECENT_PRICES_TTL = 300
 
@@ -70,18 +69,14 @@ def sync_prices(session, company, *, benchmark: str, lookback_days: int,
                        if synced_benchmarks is not None else None)
 
     def recent(symbol):
-        def loader():
+        def fetch():
             points = provider.get_prices(symbol, lookback_days=lookback_days)
             if not points:
                 raise ProviderError(f"No daily prices returned for {symbol}.")
-            return {"points": [{"date": p.date.isoformat(), "close": p.close, "volume": p.volume}
-                               for p in points]}
-        payload, was_cached = cache.get_or_set(
-            "recent_prices", f"{provider.name}:{symbol}:{lookback_days}",
-            RECENT_PRICES_TTL, loader, provider=provider.name)
-        points = [PricePoint(date=date.fromisoformat(p["date"]), close=p["close"], volume=p["volume"])
-                  for p in payload["points"]]
-        return points, was_cached
+            return points
+        series = cached_series(cache, "recent_prices", f"{provider.name}:{symbol}:{lookback_days}",
+                               RECENT_PRICES_TTL, fetch, provider=provider.name)
+        return series.points, series.cached
 
     # A benchmark already synced earlier in this navigation counts as cached.
     benchmark_cached = True

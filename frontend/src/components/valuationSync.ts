@@ -1,4 +1,4 @@
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 
 /**
  * Sync a company's drug models from its latest 10-K without letting a failure hide the
@@ -11,6 +11,6 @@ export async function syncForValuation(ticker: string): Promise<{ warnings: stri
     const sync = await api.syncDrugs(ticker);
     return { warnings: sync.warnings, problem: null };
   } catch (e) {
-    return { warnings: [], problem: e instanceof ApiError ? e.message : String(e) };
+    return { warnings: [], problem: errorMessage(e) };
   }
 }

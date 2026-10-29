@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { Basket } from "../types";
 import { Icon } from "./ui";
 
@@ -95,7 +95,7 @@ export default function BasketCards({
       await action();
       await onChanged();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }

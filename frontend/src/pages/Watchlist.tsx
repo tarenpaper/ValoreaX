@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { Basket, Company, WatchlistResponse, WatchlistRow } from "../types";
 import { formatPct, formatPrice, signalColor } from "../format";
 import BasketCards from "../components/BasketCards";
@@ -46,7 +46,7 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
       else await api.ingestCatalysts(row.ticker);
       await reloadRows();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setRowPending(key, false);
     }
@@ -79,7 +79,7 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
       setBaskets(basketRes.baskets);
       setHeld(companyRes.companies);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -100,7 +100,7 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
       setAdding(false);
       await refresh();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -115,7 +115,7 @@ export default function Watchlist({ onOpen }: { onOpen: (ticker: string) => void
       await api.unwatch(row.ticker);
       await reloadRows();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setRowPending(key, false);
     }

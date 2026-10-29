@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 
 from app.models.common import MetricStatus
+from app.services.dates import parse_ymd
 
 # Normalized concept -> ordered list of (taxonomy, xbrl_concept) candidates.
 # Earlier candidates win when present.
@@ -222,15 +223,6 @@ class NormalizationResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def _parse_date(value: str | None) -> date | None:
-    if not value:
-        return None
-    try:
-        return datetime.strptime(value, "%Y-%m-%d").date()
-    except (ValueError, TypeError):
-        return None
-
-
 _ANNUAL_FRAME = re.compile(r"^CY\d{4}(Q4I)?$")
 
 
@@ -296,7 +288,7 @@ def _is_annual_duration(row: dict) -> bool:
     start, end = row.get("start"), row.get("end")
     if not start or not end:
         return False
-    sd, ed = _parse_date(start), _parse_date(end)
+    sd, ed = parse_ymd(start), parse_ymd(end)
     if sd is None or ed is None:
         return False
     return _ANNUAL_MIN_DAYS <= (ed - sd).days <= _ANNUAL_MAX_DAYS
@@ -458,8 +450,8 @@ def _metric_from_row(concept: str, row: dict, source: str, fiscal_year: int,
         unit=_UNIT_BY_CONCEPT.get(concept, row.get("unit", "USD")),
         fiscal_year=fiscal_year,
         fiscal_period=row.get("fp"),
-        period_start=_parse_date(row.get("start")),
-        period_end=_parse_date(row.get("end")),
+        period_start=parse_ymd(row.get("start")),
+        period_end=parse_ymd(row.get("end")),
         xbrl_concept=row.get("concept"),
         taxonomy=row.get("taxonomy"),
         form=row.get("form"),
@@ -498,7 +490,7 @@ def _derived_metric(concept: str, fy: int, value: float | None, rows: list[dict]
     xbrl_concept, note = _provenance(rows, note)
     return NormalizedMetric(
         concept=concept, value=value, unit="USD", fiscal_year=fy, fiscal_period="FY",
-        period_start=_parse_date(anchor.get("start")), period_end=_parse_date(anchor.get("end")),
+        period_start=parse_ymd(anchor.get("start")), period_end=parse_ymd(anchor.get("end")),
         xbrl_concept=xbrl_concept,
         taxonomy="derived", form=anchor.get("form"), accession_number=anchor.get("accn"),
         source="derived",
@@ -592,8 +584,8 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
                     form=anchor.get("form"),
                     fiscal_year=fy,
                     fiscal_period="FY",
-                    period_end=_parse_date(anchor.get("end")),
-                    filed_date=_parse_date(anchor.get("filed")),
+                    period_end=parse_ymd(anchor.get("end")),
+                    filed_date=parse_ymd(anchor.get("filed")),
                 )
 
         # Direct (reported) concepts.
@@ -623,7 +615,7 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
                 NormalizedMetric(
                     concept="operating_income", value=oi_entry["value"], unit="USD",
                     fiscal_year=fy, fiscal_period="FY",
-                    period_start=_parse_date(row.get("start")), period_end=_parse_date(row.get("end")),
+                    period_start=parse_ymd(row.get("start")), period_end=parse_ymd(row.get("end")),
                     xbrl_concept=oi_entry["xbrl"],
                     taxonomy="derived" if oi_entry["status"] == MetricStatus.DERIVED else row.get("taxonomy"),
                     form=row.get("form"), accession_number=row.get("accn"),
@@ -665,7 +657,7 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
             NormalizedMetric(
                 concept="total_debt", value=total_debt, unit="USD",
                 fiscal_year=fy, fiscal_period="FY", period_start=None,
-                period_end=_parse_date(evidence_row.get("end")) if evidence_row else None,
+                period_end=parse_ymd(evidence_row.get("end")) if evidence_row else None,
                 xbrl_concept=("+".join(row["concept"] for row in parts) if parts
                               else DEBT_FREE_CONCEPT if fy in debt_free else None),
                 taxonomy="derived", form=form, accession_number=accn,
@@ -684,7 +676,7 @@ def normalize_company_facts(payload: dict, source: str, max_years: int = 4) -> N
                 NormalizedMetric(
                     concept="ebitda", value=ebitda, unit="USD",
                     fiscal_year=fy, fiscal_period="FY",
-                    period_start=_parse_date(row.get("start")), period_end=_parse_date(row.get("end")),
+                    period_start=parse_ymd(row.get("start")), period_end=parse_ymd(row.get("end")),
                     xbrl_concept=f"{oi_label} + {used_concept.get('depreciation_amortization')}",
                     taxonomy="derived", form=row.get("form"), accession_number=row.get("accn"),
                     source="derived", status=MetricStatus.DERIVED, confidence=1.0,

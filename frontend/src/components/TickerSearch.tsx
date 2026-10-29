@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { Company, Meta } from "../types";
 import { dragOnto, moveWithinGroup, sameOrder } from "./sidebarOrder";
 import { Icon } from "./ui";
@@ -38,7 +38,7 @@ export default function TickerSearch({ meta, activeTicker, onSelect, refreshKey,
   }
 
   function fail(e: unknown) {
-    setError(e instanceof ApiError ? e.message : String(e));
+    setError(errorMessage(e));
   }
 
   /** Show the new order at once and save it; put the old one back if the save fails. */
@@ -106,7 +106,7 @@ export default function TickerSearch({ meta, activeTicker, onSelect, refreshKey,
       setInput("");
       onSelect(t);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }

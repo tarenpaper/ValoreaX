@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { api } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import type { IncomeFlowPeriod, IncomeFlowResponse } from "../types";
 import { formatCompactUSD, formatPct, formatUSD } from "../format";
 import { ErrorNote } from "./ui";
@@ -231,7 +231,7 @@ export default function IncomeFlowPanel({ ticker }: { ticker: string }) {
     let cancelled = false;
     setState(null);
     api.incomeFlow(ticker).then(data => { if (!cancelled) setState({ ticker, data }); })
-      .catch(error => { if (!cancelled) setState({ ticker, error: error instanceof Error ? error.message : String(error) }); });
+      .catch(error => { if (!cancelled) setState({ ticker, error: errorMessage(error) }); });
     return () => { cancelled = true; };
   }, [ticker, retry]);
   return <section className="terminal-panel panel-body income-flow-panel min-w-0 overflow-hidden border border-outline-variant/50 text-on-surface" aria-label="Revenue to net income">

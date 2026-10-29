@@ -1,12 +1,17 @@
 """Shared helpers for the v1 API blueprints."""
 from __future__ import annotations
 
-from flask import g, request
+import hashlib
+import json
+from collections.abc import Callable
+
+from flask import current_app, g, request
 from sqlalchemy import select
 
 from app.api.errors import ApiError
 from app.extensions import db
 from app.models import Company
+from app.models.common import utcnow
 from app.services import CacheService
 
 
@@ -38,3 +43,27 @@ def get_company_or_404(identifier: str) -> Company:
 
 def cache_service() -> CacheService:
     return CacheService(db.session)
+
+
+GEMINI_CACHE_TTL = 300
+
+
+def cached_generation(namespace: str, company: Company, task: str, version: str,
+                      evidence, question: str, generate: Callable[[], dict]) -> dict:
+    """One Gemini answer per account, company, model, task and evidence snapshot.
+
+    Bump `version` whenever the task's prompt or response schema changes, so answers
+    written under the old prompt are not served for the new one.
+    """
+    model = current_app.config["GEMINI_MODEL"]
+    digest = hashlib.sha256(json.dumps({"evidence": evidence, "question": question},
+                                       sort_keys=True).encode()).hexdigest()
+    key = f"{g.user_id}:{company.id}:{model}:{task}:{version}:{digest}"
+
+    def loader():
+        return {"status": "ready", "model": model, "generated_at": utcnow().isoformat(),
+                "evidence": evidence, **generate()}
+
+    result, cached = cache_service().get_or_set(namespace, key, GEMINI_CACHE_TTL, loader,
+                                                provider="gemini")
+    return {**result, "cached": cached}

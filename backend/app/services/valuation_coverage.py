@@ -22,18 +22,13 @@ from __future__ import annotations
 import math
 from statistics import median
 
+from app.models.financial_metric import metric_value
 from app.services.drug_assets import ESTABLISHED_YEARS
 
 MIN_REVENUE_COVERAGE = 0.95
 RECONCILIATION_TOLERANCE = 0.005  # rounded filing amounts, not permission to double count
 COMMERCIAL_KINDS = ("marketed", "royalty")
 MIN_DRUG_COVERAGE = 0.50
-
-
-def _reported(metrics, name):
-    metric = metrics.get(name)
-    return (metric.value if metric is not None and metric.status != "missing"
-            and metric.value is not None and math.isfinite(metric.value) else None)
 
 
 def comparable_multiples(built, results) -> list[dict]:
@@ -57,7 +52,7 @@ def gap_fill_value(built, results, gap_revenue) -> float | None:
 def assess_coverage(metrics, built, results, excluded_kinds=()) -> dict:
     """`excluded_kinds` are the kinds of the company's excluded drug rows."""
     metric = metrics.get("revenue")
-    revenue = _reported(metrics, "revenue")
+    revenue = metric_value(metrics, "revenue")
     year = metric.fiscal_year if metric is not None else None
     modeled = 0.0
     seen = set()
@@ -91,7 +86,7 @@ def assess_coverage(metrics, built, results, excluded_kinds=()) -> dict:
             modeled += amount
 
     fraction = modeled / revenue if revenue is not None and revenue > 0 else None
-    research = _reported(metrics, "research_development")
+    research = metric_value(metrics, "research_development")
     pre_commercial = (revenue is not None and revenue > 0 and research is not None
                       and research > revenue
                       and not any(asset.kind in COMMERCIAL_KINDS for asset, _ in built)

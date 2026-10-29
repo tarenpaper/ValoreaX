@@ -66,19 +66,15 @@ class CatalystCreateSchema(_Base):
     notes = fields.String(load_default=None, allow_none=True)
 
 
-class CatalystUpdateSchema(_Base):
-    """All fields optional for PATCH-style updates."""
+class CatalystUpdateSchema(CatalystCreateSchema):
+    """PATCH-style updates: the create fields and limits, every one optional.
 
-    drug_program = fields.String(validate=validate.Length(min=1, max=256))
-    event_type = fields.String(validate=validate.Length(min=1, max=32))
-    indication = fields.String(allow_none=True)
-    trial_phase = fields.String(allow_none=True)
-    expected_date = fields.Date(allow_none=True)
-    actual_date = fields.Date(allow_none=True)
-    outcome = fields.String(validate=validate.OneOf(_OUTCOMES))
-    source_url = fields.Url(allow_none=True, require_tld=False)
-    notes = fields.String(allow_none=True)
+    Partial loading skips absent fields entirely, so no create default (such as a
+    pending outcome) overwrites a stored value.
+    """
 
+    def __init__(self, **kwargs):
+        super().__init__(partial=True, **kwargs)
 
 
 class SignalRequestSchema(_Base):

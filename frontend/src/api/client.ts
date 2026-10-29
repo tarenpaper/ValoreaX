@@ -56,6 +56,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The message to show for a failed call: the error's own message, else `fallback`. */
+export function errorMessage(error: unknown, fallback?: string): string {
+  if (error instanceof Error) return error.message;
+  return fallback ?? String(error);
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = await accessToken();
   const headers = new Headers(options?.headers);

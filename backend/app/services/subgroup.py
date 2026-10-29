@@ -24,8 +24,8 @@ generate cash. Every classification states the reason behind it and can be overr
 from __future__ import annotations
 
 import json
-import math
 
+from app.models.financial_metric import metric_value
 from app.services.product_revenue import non_drug_reason
 
 DRUG_RNPV = "drug_rnpv"
@@ -89,14 +89,6 @@ def industry_hint(industry: str | None) -> str | None:
     return None
 
 
-def _number(metrics, name):
-    metric = metrics.get(name)
-    if (metric is None or metric.status == "missing" or metric.value is None
-            or not math.isfinite(metric.value)):
-        return None
-    return metric.value
-
-
 def _drug_assets(rows) -> tuple[int, int]:
     """(selling drugs, pipeline programmes) among included rows that are really drugs."""
     selling = pipeline = 0
@@ -156,11 +148,11 @@ def classify(company, metrics, drug_rows, override: str | None = None) -> dict:
     selling, pipeline = _drug_assets(drug_rows)
     evidence = {
         "industry": company.industry, "industry_hint": industry_hint(company.industry),
-        "revenue": _number(metrics, "revenue"),
-        "research_development": _number(metrics, "research_development"),
-        "operating_cash_flow": _number(metrics, "operating_cash_flow"),
+        "revenue": metric_value(metrics, "revenue"),
+        "research_development": metric_value(metrics, "research_development"),
+        "operating_cash_flow": metric_value(metrics, "operating_cash_flow"),
         "selling_drugs": selling, "pipeline_programmes": pipeline,
-        "remaining_performance_obligation": _number(metrics, "remaining_performance_obligation"),
+        "remaining_performance_obligation": metric_value(metrics, "remaining_performance_obligation"),
     }
     backlog, revenue_now = evidence["remaining_performance_obligation"], evidence["revenue"]
     evidence["backlog_to_revenue"] = backlog / revenue_now if backlog is not None and revenue_now else None

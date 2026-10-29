@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
+from app.models.financial_metric import is_usable, metric_value
+
 # Revenue below this share of R&D + SG&A spend counts as pre-revenue. A transparent,
 # adjustable judgement call, not an industry standard.
 PRE_REVENUE_SPEND_RATIO = 0.10
@@ -49,15 +51,6 @@ class Figure:
     inputs: list[str] = field(default_factory=list)
 
 
-def _usable(metric) -> bool:
-    return metric is not None and metric.value is not None and metric.status != "missing"
-
-
-def _value(metrics: dict, concept: str) -> float | None:
-    metric = metrics.get(concept)
-    return metric.value if _usable(metric) else None
-
-
 def _usd(value: float) -> str:
     size = abs(value)
     sign = "-" if value < 0 else ""
@@ -71,7 +64,7 @@ def _usd(value: float) -> str:
 def _stored(metrics: dict, concept: str) -> Figure:
     """A figure that is a stored metric, keeping its own status and provenance."""
     metric = metrics.get(concept)
-    if not _usable(metric):
+    if not is_usable(metric):
         return Figure(None, "USD", "missing", "derived", 0.0, f"{concept} is not reported.", [concept])
     return Figure(metric.value, metric.unit or "USD", metric.status, metric.source,
                   metric.confidence, metric.quality_note, [concept])
@@ -92,8 +85,8 @@ def _not_meaningful(unit: str, inputs: list[str], note: str) -> Figure:
 
 def classify_stage(metrics: dict) -> tuple[str, str]:
     """Deterministic lifecycle classification by economics, with the reason as text."""
-    revenue = _value(metrics, "revenue")
-    spend = (_value(metrics, "research_development") or 0.0) + (_value(metrics, "sga") or 0.0)
+    revenue = metric_value(metrics, "revenue")
+    spend = (metric_value(metrics, "research_development") or 0.0) + (metric_value(metrics, "sga") or 0.0)
     if revenue is None or revenue <= 0:
         return "pre_revenue", "No revenue is reported."
     if spend > 0 and revenue < PRE_REVENUE_SPEND_RATIO * spend:
@@ -101,7 +94,7 @@ def classify_stage(metrics: dict) -> tuple[str, str]:
             f"Revenue of {_usd(revenue)} is {revenue / spend:.0%} of R&D plus SG&A "
             f"({_usd(spend)}), below the {PRE_REVENUE_SPEND_RATIO:.0%} threshold.")
 
-    cash_flow = _value(metrics, "operating_cash_flow")
+    cash_flow = metric_value(metrics, "operating_cash_flow")
     if cash_flow is not None:
         if cash_flow > 0:
             return "cash_generative", f"Operating cash flow is positive ({_usd(cash_flow)})."
@@ -109,7 +102,7 @@ def classify_stage(metrics: dict) -> tuple[str, str]:
             f"Revenue is material ({_usd(revenue)}) but operating cash flow is negative "
             f"({_usd(cash_flow)}).")
 
-    operating_income = _value(metrics, "operating_income")
+    operating_income = metric_value(metrics, "operating_income")
     if operating_income is not None:
         stage = "cash_generative" if operating_income > 0 else "cash_burning"
         return stage, (
@@ -126,7 +119,7 @@ def _burn(metrics: dict) -> tuple[float | None, list[str], list, str, float, boo
     not stored yet — e.g. metrics ingested before operating cash flow was normalized.
     """
     cash_flow = metrics.get("operating_cash_flow")
-    if _usable(cash_flow):
+    if is_usable(cash_flow):
         if cash_flow.value >= 0:
             return None, ["operating_cash_flow"], [cash_flow], (
                 "Operating cash flow is positive, so the company is not burning cash."), 1.0, False
@@ -134,7 +127,7 @@ def _burn(metrics: dict) -> tuple[float | None, list[str], list, str, float, boo
             "Average quarterly burn: annual operating cash flow ÷ 4."), 1.0, True
 
     operating_income = metrics.get("operating_income")
-    if _usable(operating_income):
+    if is_usable(operating_income):
         if operating_income.value >= 0:
             return None, ["operating_income"], [operating_income], (
                 "Operating income is positive, so the company is not burning cash."), 1.0, False
@@ -148,10 +141,10 @@ def _burn(metrics: dict) -> tuple[float | None, list[str], list, str, float, boo
 def _liquidity_parts(metrics: dict) -> tuple[object | None, str, str]:
     """(metric, concept, note) for liquidity, falling back to cash when not yet stored."""
     liquidity = metrics.get("liquidity")
-    if _usable(liquidity):
+    if is_usable(liquidity):
         return liquidity, "liquidity", "Liquidity (cash plus marketable securities)"
     cash = metrics.get("cash")
-    if _usable(cash):
+    if is_usable(cash):
         return cash, "cash", ("Cash only — marketable securities are not available for this "
                               "company yet, so runway is likely understated. Refresh the company.")
     return None, "liquidity", "Liquidity is not reported"
@@ -185,7 +178,7 @@ def _revenue_ratio(metrics: dict, stage: str, numerator: str, label: str, formul
         return _not_meaningful("ratio", inputs, (
             f"{label} is not meaningful: revenue is too small relative to spending."))
     top, revenue = metrics.get(numerator), metrics.get("revenue")
-    if not (_usable(top) and _usable(revenue)) or revenue.value <= 0:
+    if not (is_usable(top) and is_usable(revenue)) or revenue.value <= 0:
         return _computed(None, "ratio", inputs, [], f"{label} needs {formula} inputs.")
     return _computed(top.value / revenue.value, "ratio", inputs, [top, revenue],
                      f"{label} = {formula}.")
@@ -194,7 +187,7 @@ def _revenue_ratio(metrics: dict, stage: str, numerator: str, label: str, formul
 def _rd_share_of_spend(metrics: dict) -> Figure:
     rd, sga = metrics.get("research_development"), metrics.get("sga")
     inputs = ["research_development", "sga"]
-    if not (_usable(rd) and _usable(sga)) or rd.value + sga.value <= 0:
+    if not (is_usable(rd) and is_usable(sga)) or rd.value + sga.value <= 0:
         return _computed(None, "ratio", inputs, [], "R&D share of spend needs R&D and SG&A.")
     return _computed(rd.value / (rd.value + sga.value), "ratio", inputs, [rd, sga],
                      "R&D ÷ (R&D + SG&A): share of operating spend going to the pipeline. "
@@ -204,9 +197,9 @@ def _rd_share_of_spend(metrics: dict) -> Figure:
 def _dilution(metrics: dict, prior: dict) -> Figure:
     shares, previous = metrics.get("shares_outstanding"), prior.get("shares_outstanding")
     inputs = ["shares_outstanding"]
-    if not _usable(shares):
+    if not is_usable(shares):
         return _computed(None, "ratio", inputs, [], "Shares outstanding are not reported.")
-    if not _usable(previous) or previous.value <= 0:
+    if not is_usable(previous) or previous.value <= 0:
         return _computed(None, "ratio", inputs, [], "No prior-year share count to compare against.")
     return _computed(shares.value / previous.value - 1, "ratio", inputs, [shares, previous],
                      "Year-over-year change in shares outstanding (cover-page counts).")
