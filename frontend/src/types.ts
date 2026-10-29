@@ -664,6 +664,8 @@ export interface Meta {
   news_provider: string;
   disclaimer: string;
   available_mock_tickers: string[];
+  /** What a backtest is compared against, in order; the first is the headline benchmark. */
+  comparison_benchmarks?: Array<{ symbol: string; role: string }>;
   cache_ttl_company_facts_s: number;
 }
 

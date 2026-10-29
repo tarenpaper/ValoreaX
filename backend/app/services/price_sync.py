@@ -95,7 +95,7 @@ def sync_prices(session, company, *, benchmark: str, lookback_days: int,
     if synced_benchmarks is not None:
         synced_benchmarks[benchmark_key] = benchmark_count
 
-    is_sample = provider.name == "mock"
+    is_sample = provider.is_sample
     return {
         "company_id": company.id,
         "ticker": company.ticker,

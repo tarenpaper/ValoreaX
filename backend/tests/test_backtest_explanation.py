@@ -169,6 +169,7 @@ def _stub_market(monkeypatch, app):
 
     class Provider:
         name = 'twelve_data'
+        supports_history = True
 
         def get_history(self, symbol, start, end):
             return prices

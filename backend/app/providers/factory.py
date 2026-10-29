@@ -79,12 +79,23 @@ _NEWS_PROVIDERS = {
 }
 
 
-def _cached_provider(kind: str, mapping: dict, config_key: str, default: str, label: str):
+# Data kind → (setting that picks its adapter, default adapter, adapters by name).
+_REGISTRY = {
+    "sec": ("SEC_PROVIDER", "mock", _SEC_PROVIDERS),
+    "market": ("MARKET_DATA_PROVIDER", "mock", _MARKET_PROVIDERS),
+    "catalyst": ("CATALYST_PROVIDER", "manual", _CATALYST_PROVIDERS),
+    "analyst": ("ANALYST_PROVIDER", "mock", _ANALYST_PROVIDERS),
+    "news": ("NEWS_PROVIDER", "mock", _NEWS_PROVIDERS),
+}
+
+
+def _cached_provider(kind: str):
+    setting, default, mapping = _REGISTRY[kind]
     cfg = current_app.config
-    name = cfg.get(config_key, default)
+    name = cfg.get(setting, default)
     factory = mapping.get(name)
     if factory is None:
-        raise ValueError(f"Unknown {label}={name!r}. Options: {sorted(mapping)}")
+        raise ValueError(f"Unknown {setting}={name!r}. Options: {sorted(mapping)}")
     cache = current_app.extensions.setdefault("data_providers", {})
     cached = cache.get(kind)
     if cached is not None and cached[0] == name:
@@ -94,40 +105,40 @@ def _cached_provider(kind: str, mapping: dict, config_key: str, default: str, la
     return instance
 
 
+def configured_providers(config) -> str:
+    """Which adapter every data kind uses, for cache keys that must change with any of them."""
+    return ":".join(f"{kind}={config.get(setting, default)}"
+                    for kind, (setting, default, _) in _REGISTRY.items())
+
+
 def get_sec_provider() -> SecDataProvider:
-    return _cached_provider("sec", _SEC_PROVIDERS, "SEC_PROVIDER", "mock", "SEC_PROVIDER")
+    return _cached_provider("sec")
 
 
 def get_market_provider() -> MarketDataProvider:
-    return _cached_provider(
-        "market", _MARKET_PROVIDERS, "MARKET_DATA_PROVIDER", "mock", "MARKET_DATA_PROVIDER"
-    )
+    return _cached_provider("market")
 
 
 def get_catalyst_provider() -> CatalystProvider:
-    return _cached_provider(
-        "catalyst", _CATALYST_PROVIDERS, "CATALYST_PROVIDER", "manual", "CATALYST_PROVIDER"
-    )
+    return _cached_provider("catalyst")
 
 
 def get_analyst_provider() -> AnalystDataProvider:
-    return _cached_provider(
-        "analyst", _ANALYST_PROVIDERS, "ANALYST_PROVIDER", "mock", "ANALYST_PROVIDER"
-    )
+    return _cached_provider("analyst")
 
 
 def get_news_provider() -> NewsProvider:
-    return _cached_provider("news", _NEWS_PROVIDERS, "NEWS_PROVIDER", "mock", "NEWS_PROVIDER")
+    return _cached_provider("news")
 
 
-def market_data_source() -> str:
-    """The configured market provider's name, which is also the `source` its rows carry."""
-    return current_app.config.get("MARKET_DATA_PROVIDER", "mock")
+def live_data_allowed() -> bool:
+    """Whether services may fetch extra inputs over the network (never in tests)."""
+    return current_app.config.get("ENV") != "testing"
 
 
-def market_data_is_live() -> bool:
-    """Whether market and macro inputs may be fetched over the network (never in tests)."""
-    return current_app.config.get("ENV") != "testing" and market_data_source() != "mock"
+def market_index_symbol() -> str:
+    """The broad-market index used for beta and market comparisons."""
+    return current_app.config["MARKET_INDEX_TICKER"]
 
 
 def sample_tickers() -> list[str]:

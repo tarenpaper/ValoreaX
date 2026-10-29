@@ -98,6 +98,10 @@ class PricePoint:
 
 class MarketDataProvider(ABC):
     name: str = "base"
+    # Synthetic prices: shown with a SAMPLE label and never fetched over the network for WACC.
+    is_sample: bool = False
+    # True when `get_history` serves real dated closes for an arbitrary window.
+    supports_history: bool = False
 
     def get_history(self, ticker: str, start: date, end: date) -> list[PricePoint]:
         """Inclusive daily history; unsupported providers must not fabricate a backtest."""
@@ -134,6 +138,10 @@ class CatalystProvider(ABC):
     """
 
     name: str = "manual"
+    # Illustrative records, labelled SAMPLE wherever they are shown.
+    is_sample: bool = False
+    # Shown with every ingest, when the provider's matching is approximate.
+    match_caveat: str | None = None
 
     @abstractmethod
     def fetch(self, ticker: str, company_name: str | None = None) -> list[CatalystRecord]:
@@ -208,6 +216,8 @@ class NewsProvider(ABC):
     """Source of company news headlines (mock or a licensed API)."""
 
     name: str = "base"
+    # Illustrative headlines, labelled SAMPLE wherever they are shown.
+    is_sample: bool = False
     # True when the provider can serve an arbitrary historical window, not just
     # a lookback from today. Backtest explanations need this to cite sources.
     supports_history: bool = False

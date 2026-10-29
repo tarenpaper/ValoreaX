@@ -1,7 +1,12 @@
 """Refresh sidebar sources on demand, with five-minute DB-backed freshness."""
 from app.extensions import db
 from app.models.common import utcnow
-from app.providers import get_analyst_provider, get_catalyst_provider, get_news_provider
+from app.providers import (
+    configured_providers,
+    get_analyst_provider,
+    get_catalyst_provider,
+    get_news_provider,
+)
 from app.services import CacheService, ingest_company
 from app.services.analyst_ingestion import ingest_analyst_data
 from app.services.catalyst_ingestion import ingest_catalysts
@@ -29,10 +34,7 @@ class NavigationCache(CacheService):
 
 def refresh_source(company, source, config, *, synced_benchmarks=None):
     cache = CacheService(db.session)
-    providers = ':'.join(str(config.get(k)) for k in (
-        'SEC_PROVIDER', 'MARKET_DATA_PROVIDER', 'MARKET_BENCHMARK_TICKER',
-        'CATALYST_PROVIDER', 'ANALYST_PROVIDER', 'NEWS_PROVIDER'))
-    key = f"{company.owner_id}:{company.id}:{source}:{providers}"
+    key = f"{company.owner_id}:{company.id}:{source}:{configured_providers(config)}"
     # Avoid extending the shared price payload's own five-minute clock.
     if source == 'prices':
         return {'source': source, **sync_prices(

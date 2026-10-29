@@ -4,13 +4,14 @@ from sqlalchemy import func, select
 
 from app.models import BenchmarkPrice, CacheEntry, FinancialMetric
 from app.providers import PricePoint, ProviderError
+from app.providers.base import MarketDataProvider
 
 
 def test_navigation_reuses_prices_and_refreshes_after_five_minutes(client, db, monkeypatch):
     client.post('/api/v1/companies', json={'ticker': 'VALX'})
     calls = []
 
-    class Market:
+    class Market(MarketDataProvider):
         name = 'counting'
 
         def get_prices(self, ticker, lookback_days):
@@ -91,7 +92,7 @@ def test_watchlist_refresh_skips_unwatched_companies(client, monkeypatch):
     assert client.delete('/api/v1/watchlist/CARO').status_code == 200
     calls = []
 
-    class Market:
+    class Market(MarketDataProvider):
         name = 'counting'
 
         def get_prices(self, ticker, lookback_days):
@@ -109,7 +110,7 @@ def test_price_sync_does_not_wipe_shared_benchmark(client, db, monkeypatch):
     client.post('/api/v1/companies', json={'ticker': 'CARO'})
     calls = []
 
-    class Market:
+    class Market(MarketDataProvider):
         name = 'counting'
 
         def get_prices(self, ticker, lookback_days):

@@ -85,6 +85,12 @@ def simulate(prices: list[PricePoint], benchmark: list[PricePoint], start: date,
     }
 
 
+def comparison_benchmarks(config) -> list[dict]:
+    """What a backtest is compared against, in order; the first is the headline benchmark."""
+    return [{"symbol": config["MARKET_INDEX_TICKER"], "role": "broad market"},
+            {"symbol": config["MARKET_BENCHMARK_TICKER"], "role": "healthcare sector"}]
+
+
 def simulate_comparison(prices, benchmarks, start, end, investment):
     """Compare identical investments on sessions shared by every requested asset."""
     histories = [prices, *benchmarks.values()]
@@ -124,5 +130,6 @@ def simulate_comparison(prices, benchmarks, start, end, investment):
     omitted = len(set.union(*date_sets) - common)
     if omitted:
         result['warnings'].append(f'Omitted {omitted} date(s) without prices for all compared assets; no interpolation.')
-    result['methodology'] += ' All comparisons use sessions shared by the stock, SPY and XLV. Returns exclude dividends and are not total returns.'
+    result['methodology'] += (f' All comparisons use sessions shared by the stock, {" and ".join(benchmarks)}.'
+                              ' Returns exclude dividends and are not total returns.')
     return result

@@ -19,17 +19,19 @@ from .base import (
     SecDataProvider,
 )
 from .factory import (
+    configured_providers,
     get_analyst_provider,
     get_catalyst_provider,
     get_market_provider,
     get_news_provider,
     get_sec_provider,
-    market_data_is_live,
-    market_data_source,
+    live_data_allowed,
+    market_index_symbol,
     sample_tickers,
 )
 
 __all__ = [
+    "configured_providers",
     "AnalystConsensusData",
     "AnalystData",
     "AnalystDataProvider",
@@ -50,7 +52,7 @@ __all__ = [
     "get_market_provider",
     "get_news_provider",
     "get_sec_provider",
-    "market_data_is_live",
-    "market_data_source",
+    "live_data_allowed",
+    "market_index_symbol",
     "sample_tickers",
 ]

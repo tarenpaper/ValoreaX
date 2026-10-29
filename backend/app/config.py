@@ -45,7 +45,10 @@ class Config:
     MARKET_DATA_PROVIDER: str = os.getenv("MARKET_DATA_PROVIDER", "twelve_data")
     TWELVE_DATA_API_KEY: str = os.getenv("TWELVE_DATA_API_KEY", "")
     TWELVE_DATA_BASE_URL: str = os.getenv("TWELVE_DATA_BASE_URL", "https://api.twelvedata.com")
+    # Sector benchmark: event-window returns, signals and the backtest's sector comparison.
     MARKET_BENCHMARK_TICKER: str = os.getenv("MARKET_BENCHMARK_TICKER", "XLV").upper()
+    # Broad-market index: WACC beta and the backtest's market comparison.
+    MARKET_INDEX_TICKER: str = os.getenv("MARKET_INDEX_TICKER", "SPY").upper()
     MARKET_PRICE_LOOKBACK_DAYS: int = field(
         default_factory=lambda: _int("MARKET_PRICE_LOOKBACK_DAYS", 90)
     )
@@ -128,6 +131,7 @@ class Config:
             "TWELVE_DATA_API_KEY": self.TWELVE_DATA_API_KEY,
             "TWELVE_DATA_BASE_URL": self.TWELVE_DATA_BASE_URL,
             "MARKET_BENCHMARK_TICKER": self.MARKET_BENCHMARK_TICKER,
+            "MARKET_INDEX_TICKER": self.MARKET_INDEX_TICKER,
             "MARKET_PRICE_LOOKBACK_DAYS": self.MARKET_PRICE_LOOKBACK_DAYS,
             "WATCHLIST_LIMIT": self.WATCHLIST_LIMIT,
             "MARKET_EVENT_WINDOW_TRADING_DAYS": self.MARKET_EVENT_WINDOW_TRADING_DAYS,

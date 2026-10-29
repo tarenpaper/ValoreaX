@@ -110,12 +110,14 @@ tests. A real adapter is available through `MARKET_DATA_PROVIDER=twelve_data`:
 MARKET_DATA_PROVIDER=twelve_data
 TWELVE_DATA_API_KEY=your_key_here
 MARKET_BENCHMARK_TICKER=XLV
+MARKET_INDEX_TICKER=SPY
 MARKET_PRICE_LOOKBACK_DAYS=90
 MARKET_EVENT_WINDOW_TRADING_DAYS=5
 ```
 
 The adapter calls Twelve Data's documented `/time_series` endpoint with a `1day` interval and
 stores recent daily close/volume observations for both the issuer and the configured benchmark.
+`MARKET_BENCHMARK_TICKER` is the healthcare-sector benchmark (event-window returns, signals); `MARKET_INDEX_TICKER` is the broad-market index (WACC beta). The backtest compares against both.
 The configured lookback is capped at 5,000 observations, and this MVP is intended for recent
 catalyst-event windows. The application never presents these close-based calculations as total
 returns or a market-model alpha.

@@ -42,6 +42,7 @@ _TEMPLATES = [
 
 class MockNewsProvider(NewsProvider):
     name = "mock"
+    is_sample = True
     supports_history = True
 
     def _items(self, ticker: str, anchor: datetime, max_articles: int,

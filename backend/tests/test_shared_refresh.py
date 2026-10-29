@@ -3,6 +3,7 @@ from datetime import date
 from sqlalchemy import select
 
 from app.providers import PricePoint
+from app.providers.base import MarketDataProvider
 from app.services.cache_service import CacheService
 
 
@@ -10,7 +11,7 @@ def test_second_account_receives_refreshed_shared_prices(client, app, db, token_
     other = app.test_client()
     other.environ_base['HTTP_AUTHORIZATION'] = f"Bearer {token_for('22222222-2222-4222-8222-222222222222')}"
     quote = [100]
-    class Market:
+    class Market(MarketDataProvider):
         name = 'review'
         def get_prices(self, ticker, lookback_days):
             return [PricePoint(date=date.today(), close=quote[0])]

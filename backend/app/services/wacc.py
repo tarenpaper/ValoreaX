@@ -13,8 +13,8 @@ from app.models import BenchmarkPrice, MarketPrice
 from app.models.financial_metric import metric_value
 from app.providers import (
     get_market_provider,
-    market_data_is_live,
-    market_data_source,
+    live_data_allowed,
+    market_index_symbol,
 )
 from app.services.cache_service import CacheService
 from app.services.price_cache import cached_series
@@ -86,19 +86,21 @@ def calculate_wacc(metrics, price, beta, risk_free_rate, equity_risk_premium=0.0
 def company_wacc(session, company, metrics, quote):
     cache = CacheService(session)
     today = date.today()
-    live = market_data_is_live()
+    provider = get_market_provider()
+    # Stored rows carry the provider's own name as their source.
+    source = provider.name
+    live = live_data_allowed() and not provider.is_sample
+    index = market_index_symbol()
     warnings = []
     cutoff = today - timedelta(days=400)
-    source = market_data_source()
     stock = {p.date: p.close for p in session.execute(select(MarketPrice).where(
         MarketPrice.company_id == company.id, MarketPrice.date >= cutoff, MarketPrice.date <= today,
         MarketPrice.source == source)).scalars()}
     market = {p.date: p.close for p in session.execute(select(BenchmarkPrice).where(
-        BenchmarkPrice.symbol == 'SPY', BenchmarkPrice.date >= cutoff, BenchmarkPrice.date <= today,
+        BenchmarkPrice.symbol == index, BenchmarkPrice.date >= cutoff, BenchmarkPrice.date <= today,
         BenchmarkPrice.source == source)).scalars()}
     if live:
-        provider = get_market_provider()
-        for symbol, target in ((company.ticker, stock), ('SPY', market)):
+        for symbol, target in ((company.ticker, stock), (index, market)):
             series = cached_series(cache, 'wacc_prices', f'{provider.name}:{symbol}:400:v2', 86400,
                                    lambda symbol=symbol: provider.get_prices(symbol, lookback_days=400),
                                    provider=provider.name, failure_ttl=300)
@@ -147,7 +149,7 @@ def company_wacc(session, company, metrics, quote):
         warnings.append('Latest equity price is stale; WACC capital weights are unavailable.')
     result = calculate_wacc(values, price, beta, rf['rate'])
     result.update(risk_free_source=rf['source'], risk_free_as_of=rf['as_of'],
-                  beta_observations=observations, benchmark='SPY',
+                  beta_observations=observations, benchmark=index,
                   price_as_of=price_day.isoformat() if price_day else None,
                   fiscal_year=max((m.fiscal_year for m in metrics.values() if m.fiscal_year), default=None))
     result['warnings'].extend(warnings)

@@ -10,7 +10,7 @@ from app.api.v1.helpers import cache_service, cached_generation, get_company_or_
 from app.providers import get_market_provider
 from app.providers.base import ProviderError
 from app.providers.factory import get_news_provider
-from app.services.investment_backtest import simulate_comparison
+from app.services.investment_backtest import comparison_benchmarks, simulate_comparison
 from app.services.llm_backtest import (
     BACKTEST_PROMPT_VERSION,
     backtest_evidence,
@@ -47,12 +47,13 @@ class BacktestSchema(Schema):
 def investment_backtest(identifier):
     company = get_company_or_404(identifier)
     args = BacktestSchema().load(get_json_body())
-    if current_app.config["MARKET_DATA_PROVIDER"] != "twelve_data":
-        raise ApiError("Configure Twelve Data to run a simulation with real historical prices.", status=422)
     provider = get_market_provider()
+    if not provider.supports_history:
+        raise ApiError("Configure Twelve Data to run a simulation with real historical prices.", status=422)
     start, end = args["start_date"], args["end_date"]
     warmup = start - timedelta(days=120)
-    benchmark = "SPY"
+    symbols = [b["symbol"] for b in comparison_benchmarks(current_app.config)]
+    benchmark = symbols[0]
     cache = cache_service()
     cached_flags = []
 
@@ -64,7 +65,7 @@ def investment_backtest(identifier):
 
     stock_prices = history(company.ticker)
     comparisons = {symbol: stock_prices if company.ticker == symbol else history(symbol)
-                   for symbol in ("SPY", "XLV")}
+                   for symbol in symbols}
     try:
         result = simulate_comparison(stock_prices, comparisons, start, end, args["investment"])
     except ValueError as exc:

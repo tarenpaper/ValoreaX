@@ -17,6 +17,7 @@ from app.models import (
     SignalRun,
 )
 from app.models.serializers import company_to_dict, metric_to_dict
+from app.providers.base import MarketDataProvider
 from app.services import PRIMARY_CONCEPTS
 from app.services.derivations import (
     PriceHistory,
@@ -262,7 +263,7 @@ def test_navigation_updates_benchmark_once_per_request(db, client, monkeypatch):
     db.session.commit()
     calls = []
 
-    class Market:
+    class Market(MarketDataProvider):
         name = "audit"
 
         def get_prices(self, ticker, lookback_days):
@@ -292,7 +293,7 @@ def test_navigation_retries_failed_benchmark_for_next_company(db, client, monkey
     db.session.commit()
     calls = []
 
-    class Market:
+    class Market(MarketDataProvider):
         name = "audit_retry"
 
         def get_prices(self, ticker, lookback_days):

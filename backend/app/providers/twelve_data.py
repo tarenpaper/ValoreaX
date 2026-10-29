@@ -18,6 +18,7 @@ class TwelveDataMarketProvider(MarketDataProvider):
     """Fetch recent daily close/volume history from Twelve Data."""
 
     name = "twelve_data_daily"
+    supports_history = True
 
     def __init__(
         self,

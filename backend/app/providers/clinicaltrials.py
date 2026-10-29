@@ -161,6 +161,8 @@ class ClinicalTrialsCatalystProvider(CatalystProvider):
     """Adapter over the public ClinicalTrials.gov v2 REST API."""
 
     name = "clinicaltrials"
+    match_caveat = ("Trials were matched to this issuer by sponsor NAME, which is approximate. "
+                    "Verify each NCT id against the company's own disclosures.")
 
     def __init__(
         self,

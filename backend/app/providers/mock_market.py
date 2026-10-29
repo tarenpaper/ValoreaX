@@ -16,6 +16,7 @@ from .base import MarketDataProvider, PricePoint
 
 class MockMarketProvider(MarketDataProvider):
     name = "mock"
+    is_sample = True
 
     def _seed(self, ticker: str) -> int:
         digest = hashlib.sha256(ticker.upper().encode()).hexdigest()

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.providers import PricePoint
+from app.providers.base import MarketDataProvider
 from app.services.wacc import calculate_wacc, company_wacc, historical_beta
 
 
@@ -69,7 +70,7 @@ def test_live_inputs_are_cached_and_have_provenance(app, db, monkeypatch):
     from app.models import Company
     stock, market = price_history()
     calls = []
-    class Market:
+    class Market(MarketDataProvider):
         name = 'test-live'
         def get_prices(self, ticker, lookback_days):
             calls.append(ticker)
@@ -122,7 +123,7 @@ def test_provider_failures_use_labeled_fallbacks_and_short_cache(app, db, monkey
     from app.models import Company
     from app.providers import ProviderError
     calls = []
-    class Broken:
+    class Broken(MarketDataProvider):
         name = 'broken'
         def get_prices(self, *args, **kwargs):
             calls.append('prices')
@@ -181,3 +182,23 @@ def test_existing_filings_upgrade_interest_expense_from_cached_payload(client, a
     client.post('/api/v1/companies', json={'ticker': 'VALX'})
     assert db.session.execute(select(FinancialMetric.value).where(
         FinancialMetric.concept == 'interest_expense')).scalar_one() == 8000000
+
+
+def test_stored_prices_match_the_provider_name_not_the_config_key(app, db, monkeypatch):
+    """Twelve Data is configured as `twelve_data` but stores rows as `twelve_data_daily`."""
+    from app.models import Company, MarketPrice
+
+    class Market(MarketDataProvider):
+        name = 'twelve_data_daily'
+
+        def get_prices(self, ticker, lookback_days=180):
+            return []
+
+    monkeypatch.setattr('app.services.wacc.get_market_provider', lambda: Market())
+    app.config.update(MARKET_DATA_PROVIDER='twelve_data')
+    company = Company(ticker='TWD', name='Twelve')
+    db.session.add(company)
+    db.session.flush()
+    db.session.add(MarketPrice(company_id=company.id, date=date.today(), close=50, source='twelve_data_daily'))
+    db.session.commit()
+    assert company_wacc(db.session, company, {}, None)['price_as_of'] == date.today().isoformat()

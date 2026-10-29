@@ -140,6 +140,7 @@ def test_endpoint_auth_cache_and_invalid_inputs(app, client, monkeypatch, token_
 
     class Provider:
         name = "twelve_data_daily"
+        supports_history = True
 
         def get_history(self, symbol, start, end):
             calls.append((symbol, start, end))

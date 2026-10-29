@@ -134,7 +134,7 @@ def seed(if_empty: bool = False) -> None:
         print(f"Seeded example company {company.ticker} ({company.name}): "
               f"{result.metric_count} metrics, {result.filing_count} filings.")
 
-        benchmark_symbol = app.config.get("MARKET_BENCHMARK_TICKER", "XLV")
+        benchmark_symbol = app.config["MARKET_BENCHMARK_TICKER"]
         n_prices = _seed_prices(company, benchmark_symbol)
         _seed_catalysts(company)
         _seed_signals(company, benchmark_symbol)

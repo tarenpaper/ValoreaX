@@ -4,6 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, jsonify
 
 from app.providers import sample_tickers
+from app.services.investment_backtest import comparison_benchmarks
 from app.services.provider_status import provider_status
 
 bp = Blueprint("health", __name__)
@@ -32,5 +33,6 @@ def meta():
         "news_provider": current_app.config.get("NEWS_PROVIDER", "mock"),
         "disclaimer": DISCLAIMER,
         "available_mock_tickers": sample_tickers(),
+        "comparison_benchmarks": comparison_benchmarks(current_app.config),
         "cache_ttl_company_facts_s": current_app.config.get("CACHE_TTL_COMPANY_FACTS"),
     })

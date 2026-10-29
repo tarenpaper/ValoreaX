@@ -136,7 +136,7 @@ def ingest_news(session, company, provider: NewsProvider, cache: CacheService,
             "Sentiment/impact/tags are a transparent keyword heuristic where the provider "
             "supplies none — not verified analyst sentiment."
         )
-    if provider.name == "mock" and items:
+    if provider.is_sample and items:
         warnings.append("Provider is 'mock' — illustrative SAMPLE headlines, not real news.")
 
     return NewsIngestionResult(

@@ -159,12 +159,9 @@ def ingest_catalysts(session, company, provider: CatalystProvider, cache: CacheS
 
     session.commit()
 
-    if provider.name == "clinicaltrials":
-        warnings.append(
-            "Trials were matched to this issuer by sponsor NAME, which is approximate. "
-            "Verify each NCT id against the company's own disclosures."
-        )
-    if records and provider.name == "mock":
+    if provider.match_caveat:
+        warnings.append(provider.match_caveat)
+    if records and provider.is_sample:
         warnings.append("Provider is 'mock' — these are illustrative SAMPLE catalysts, not real trials.")
 
     return CatalystIngestionResult(

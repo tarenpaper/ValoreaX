@@ -32,6 +32,7 @@ class MockCatalystProvider(CatalystProvider):
     """In-memory provider returning deterministic sample trial catalysts."""
 
     name = "mock"
+    is_sample = True
 
     def fetch(self, ticker: str, company_name: str | None = None) -> list[CatalystRecord]:
         seed = _seed(ticker)

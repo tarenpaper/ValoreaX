@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, errorMessage } from "../api/client";
-import type { BacktestExplanation, InvestmentBacktest } from "../types";
+import type { BacktestExplanation, InvestmentBacktest, Meta } from "../types";
 import GroupedNumberInput from "../components/GroupedNumberInput";
 import BacktestIssue from "../components/BacktestIssue";
 import { formatCompactUSD, formatNumber, formatPrice, formatPct } from "../format";
@@ -40,7 +40,8 @@ function PeriodChips({ start, end, disabled, onPick }: { start: string; end: str
 
 const input = "mt-2 w-full rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2.5 font-mono text-xs text-on-surface focus:outline-primary";
 
-export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | null; refreshKey?: number }) {
+export default function Backtest({ ticker, meta = null, refreshKey = 0 }: { ticker: string | null; meta?: Meta | null; refreshKey?: number }) {
+  const benchmarks = meta?.comparison_benchmarks ?? [];
   const [start, setStart] = useState(() => priorDate(366));
   const [end, setEnd] = useState(() => priorDate(1));
   const [amount, setAmount] = useState("10000");
@@ -97,7 +98,7 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
 
       </form>
       {/* The benchmarks are fixed, so they are stated rather than drawn as options. */}
-      <p className="mt-4 text-xs text-on-surface-variant">Compared with <span className="font-mono text-on-surface">SPY</span> (broad market) and <span className="font-mono text-on-surface">XLV</span> (healthcare sector).</p>
+      {benchmarks.length > 0 && <p className="mt-4 text-xs text-on-surface-variant">Compared with {benchmarks.map((b, i) => <span key={b.symbol}>{i > 0 && (i === benchmarks.length - 1 ? " and " : ", ")}<span className="font-mono text-on-surface">{b.symbol}</span> ({b.role})</span>)}.</p>}
       <div className="mt-4 border-t border-outline-variant pt-4">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-primary" checked={explain} disabled={busy} onChange={e => setExplain(e.target.checked)} />Explain this result with Plutus</label>
         {explain && <>
@@ -116,7 +117,7 @@ export default function Backtest({ ticker, refreshKey = 0 }: { ticker: string | 
     <header className="flex flex-wrap items-end justify-between gap-4" data-vt="backtest">
       <div className="min-w-0 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Backtest</h1>
-        <p className="max-w-3xl text-sm text-on-surface-variant">What a one-time investment{ticker ? ` in ${ticker}` : ""} would have become, next to the same amount in SPY and XLV.</p>
+        <p className="max-w-3xl text-sm text-on-surface-variant">What a one-time investment{ticker ? ` in ${ticker}` : ""} would have become{benchmarks.length ? `, next to the same amount in ${benchmarks.map(b => b.symbol).join(" and ")}` : ""}.</p>
       </div>
       {result && <div className="flex gap-2">
         <button disabled={busy} onClick={() => downloadBacktest(result)} className="flex items-center gap-2 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-xs font-medium disabled:opacity-40"><Icon name="file_download" size="xs" />Export CSV</button>
@@ -298,7 +299,7 @@ function Results({ result: r, configuration }: { result: InvestmentBacktest; con
     </div></details>
     <details className="rounded-3xl border border-outline-variant bg-surface xl:col-span-12"><summary className="cursor-pointer px-6 py-4 text-sm font-semibold">Daily records <span className="font-normal text-on-surface-variant">· {formatNumber(r.trading_sessions)} trading days</span></summary><Panel>
       <button onClick={() => downloadBacktest(r)} className="mb-3 text-sm text-primary hover:underline">Download as CSV</button>
-      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-outline-variant"><th className="py-2">Date</th><th>Adjusted close</th><th>Portfolio</th><th>SPY</th><th>XLV</th><th>Return</th><th>Trend at close</th></tr></thead><tbody>{r.curve.slice(page * 50, (page + 1) * 50).map(point => <tr key={point.date} className="border-b border-outline-variant/40"><td className="py-2 pr-3">{point.date}</td><td>{money(point.close)}</td><td>{money(point.value)}</td><td>{money(point.comparisons.SPY.value)}</td><td>{money(point.comparisons.XLV.value)}</td><td>{pct(point.return_pct)}</td><td>{label(point.outlook)}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-outline-variant"><th className="py-2">Date</th><th>Adjusted close</th><th>Portfolio</th>{r.benchmarks.map(b => <th key={b.symbol}>{b.symbol}</th>)}<th>Return</th><th>Trend at close</th></tr></thead><tbody>{r.curve.slice(page * 50, (page + 1) * 50).map(point => <tr key={point.date} className="border-b border-outline-variant/40"><td className="py-2 pr-3">{point.date}</td><td>{money(point.close)}</td><td>{money(point.value)}</td>{r.benchmarks.map(b => <td key={b.symbol}>{money(point.comparisons[b.symbol].value)}</td>)}<td>{pct(point.return_pct)}</td><td>{label(point.outlook)}</td></tr>)}</tbody></table></div>
       <div className="mt-4 flex items-center justify-between text-sm"><button className="text-primary disabled:opacity-40" disabled={page === 0} onClick={() => setPage(n => n - 1)}>Previous</button><span>Page {page + 1} of {Math.ceil(r.curve.length / 50)}</span><button className="text-primary disabled:opacity-40" disabled={(page + 1) * 50 >= r.curve.length} onClick={() => setPage(n => n + 1)}>Next</button></div>
     </Panel>
     </details>
@@ -445,5 +446,5 @@ function downloadBacktest(r: InvestmentBacktest) {
   const symbols = [r.ticker, ...r.benchmarks.map(b => b.symbol)];
   const rows = [["Date", ...symbols.flatMap(s => [`${s} value`, `${s} return`, `${s} drawdown`])], ...r.curve.map(p => [p.date, ...[p, ...r.benchmarks.map(b => p.comparisons[b.symbol])].flatMap(v => [v.value, v.return_pct, v.drawdown])])];
   const url = URL.createObjectURL(new Blob([rows.map(row => row.join(",")).join("\n")], { type: "text/csv" }));
-  const link = document.createElement("a"); link.href = url; link.download = `${r.ticker}-SPY-XLV-backtest.csv`; link.click(); URL.revokeObjectURL(url);
+  const link = document.createElement("a"); link.href = url; link.download = `${symbols.join("-")}-backtest.csv`; link.click(); URL.revokeObjectURL(url);
 }

@@ -170,7 +170,7 @@ export default function App({ session }: { session: Session }) {
           <Suspense fallback={<Spinner label="Loading page…" />}>
             {opened.has("news") && <div hidden={tab !== "news"}><News key={viewRevisions.news} ticker={ticker} meta={meta} /></div>}
             {opened.has("watchlist") && <div hidden={tab !== "watchlist"}><Watchlist key={viewRevisions.watchlist} onOpen={selected => navigate("dashboard", selected)} /></div>}
-            {opened.has("backtest") && <div hidden={tab !== "backtest"}><Backtest ticker={ticker} refreshKey={viewRevisions.backtest} /></div>}
+            {opened.has("backtest") && <div hidden={tab !== "backtest"}><Backtest ticker={ticker} meta={meta} refreshKey={viewRevisions.backtest} /></div>}
           </Suspense>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-5 text-[11px] text-on-surface-variant">
             <p>Educational research, not investment advice.</p>
