@@ -1,6 +1,4 @@
 """Refresh sidebar sources on demand, with five-minute DB-backed freshness."""
-from flask import current_app
-
 from app.extensions import db
 from app.models.common import utcnow
 from app.providers import get_analyst_provider, get_catalyst_provider, get_news_provider
@@ -8,6 +6,7 @@ from app.services import CacheService, ingest_company
 from app.services.analyst_ingestion import ingest_analyst_data
 from app.services.catalyst_ingestion import ingest_catalysts
 from app.services.news_ingestion import ingest_news
+from app.services.price_sync import sync_prices
 
 TTL = 300
 
@@ -28,10 +27,7 @@ class NavigationCache(CacheService):
         return super().set(f"nav_{namespace}", key, value, TTL, provider)
 
 
-def refresh_source(company, source, *, synced_benchmarks=None):
-    from app.api.v1.prices import sync_prices
-
-    config = current_app.config
+def refresh_source(company, source, config, *, synced_benchmarks=None):
     cache = CacheService(db.session)
     providers = ':'.join(str(config.get(k)) for k in (
         'SEC_PROVIDER', 'MARKET_DATA_PROVIDER', 'MARKET_BENCHMARK_TICKER',
@@ -39,8 +35,9 @@ def refresh_source(company, source, *, synced_benchmarks=None):
     key = f"{company.owner_id}:{company.id}:{source}:{providers}"
     # Avoid extending the shared price payload's own five-minute clock.
     if source == 'prices':
-        response, _ = sync_prices(company.ticker, synced_benchmarks=synced_benchmarks)
-        return {'source': source, **response.get_json()}
+        return {'source': source, **sync_prices(
+            db.session, company, benchmark=config['MARKET_BENCHMARK_TICKER'].upper(),
+            lookback_days=config['MARKET_PRICE_LOOKBACK_DAYS'], synced_benchmarks=synced_benchmarks)}
     cached = cache.get('navigation_refresh', key)
     if cached is not None:
         return {**cached, 'cached': True}

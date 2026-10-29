@@ -1,5 +1,5 @@
 """Refresh the data used by a sidebar destination before reading its view."""
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, current_app, g, jsonify
 from sqlalchemy import select
 
 from app.api.errors import ApiError
@@ -40,7 +40,8 @@ def refresh_navigation():
     for company in companies:
         for source in SOURCES[view]:
             try:
-                results.append(refresh_source(company, source, synced_benchmarks=synced_benchmarks))
+                results.append(refresh_source(company, source, current_app.config,
+                                              synced_benchmarks=synced_benchmarks))
             except (ProviderError, ApiError) as exc:
                 db.session.rollback()
                 warnings.append(f'{company.ticker} {source}: {str(exc)} Stored data is shown where available.')

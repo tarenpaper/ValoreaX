@@ -6,7 +6,6 @@ from statistics import mean
 import pytest
 from sqlalchemy import event, inspect, select
 
-from app.api.serializers import company_to_dict, metric_to_dict
 from app.models import (
     BenchmarkPrice,
     CatalystEvent,
@@ -17,6 +16,7 @@ from app.models import (
     NewsArticle,
     SignalRun,
 )
+from app.models.serializers import company_to_dict, metric_to_dict
 from app.services import PRIMARY_CONCEPTS
 from app.services.derivations import (
     PriceHistory,
@@ -269,7 +269,7 @@ def test_navigation_updates_benchmark_once_per_request(db, client, monkeypatch):
             calls.append(ticker)
             return [PricePoint(date=date(2026, 1, 1), close=100)]
 
-    monkeypatch.setattr("app.api.v1.prices.get_market_provider", lambda: Market())
+    monkeypatch.setattr("app.services.price_sync.get_market_provider", lambda: Market())
     for _ in range(2):
         with selects(db) as queries:
             response = client.post("/api/v1/navigation/refresh", json={"view": "watchlist"})
@@ -301,7 +301,7 @@ def test_navigation_retries_failed_benchmark_for_next_company(db, client, monkey
                 raise ProviderError("Temporary failure")
             return [PricePoint(date=date(2026, 1, 1), close=100)]
 
-    monkeypatch.setattr("app.api.v1.prices.get_market_provider", lambda: Market())
+    monkeypatch.setattr("app.services.price_sync.get_market_provider", lambda: Market())
     response = client.post("/api/v1/navigation/refresh", json={"view": "watchlist"})
     assert response.status_code == 200
     assert len(response.json["warnings"]) == 1

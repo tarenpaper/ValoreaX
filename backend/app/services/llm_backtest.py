@@ -24,6 +24,7 @@ moves to narrate.
 import json
 from datetime import date, timedelta
 
+from app.providers import gemini
 from app.providers.base import ProviderError
 from app.services.llm_research import (
     check,
@@ -31,6 +32,7 @@ from app.services.llm_research import (
     check_summary_and_limitations,
     invalid_response,
 )
+from app.services.llm_schema import STRING, summary_schema
 
 BACKTEST_PROMPT = """You explain a completed historical investment simulation for a dashboard.
 The period is over and its result is given to you. Do not forecast, recommend, or
@@ -349,3 +351,27 @@ def validate_backtest_result(raw, evidence, window=None, news_ids=None):
         return {key: result[key] for key in RESPONSE_SCHEMA_FIELDS}
     except (ValueError, TypeError, KeyError) as exc:
         invalid_response(exc)
+
+
+# Causes cite news records when coverage exists; otherwise evidence_ids is empty and
+# the entry is rendered as unverified recollection.
+_CONTEXT_ITEM = {'type': 'object', 'properties': {
+    'text': STRING, 'approximate_date': STRING,
+    'confidence': {'type': 'string', 'enum': list(CONFIDENCE_LEVELS)},
+    'evidence_ids': {'type': 'array', 'items': STRING}},
+    'required': ['text', 'approximate_date', 'confidence', 'evidence_ids']}
+
+BACKTEST_SCHEMA = summary_schema(('observations', 'cautions', 'tensions'),
+                                 {'context': {'type': 'array', 'items': _CONTEXT_ITEM}})
+
+
+def generate_backtest_explanation(config, evidence, question="", window=None, news_ids=None):
+    """Retrospective explanation of a completed simulation (never a forecast).
+
+    `window` is the simulated (entry_date, exit_date): context entries must be dated
+    inside it. `news_ids` are the only evidence records a cause may cite.
+    """
+    def validator(raw, supplied):
+        return validate_backtest_result(raw, supplied, window, news_ids)
+
+    return gemini.generate(config, BACKTEST_PROMPT, BACKTEST_SCHEMA, validator, evidence, question)

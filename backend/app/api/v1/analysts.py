@@ -5,10 +5,10 @@ from flask import Blueprint, current_app, jsonify
 from sqlalchemy import select
 
 from app.api.errors import ApiError
-from app.api.serializers import analyst_consensus_to_dict, analyst_rating_to_dict
 from app.api.v1.helpers import cache_service, get_company_or_404
 from app.extensions import db
 from app.models import AnalystRating
+from app.models.serializers import analyst_consensus_to_dict, analyst_rating_to_dict
 from app.providers import ProviderError, get_analyst_provider
 from app.services.analyst_ingestion import ingest_analyst_data
 

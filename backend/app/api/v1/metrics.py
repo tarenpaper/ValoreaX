@@ -4,10 +4,10 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 from sqlalchemy import select
 
-from app.api.serializers import filing_to_dict, metric_to_dict
 from app.api.v1.helpers import get_company_or_404
 from app.extensions import db
 from app.models import Filing, FinancialMetric
+from app.models.serializers import filing_to_dict, metric_to_dict
 from app.services.income_flow import company_income_flow
 
 bp = Blueprint("metrics", __name__)

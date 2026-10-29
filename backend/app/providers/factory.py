@@ -118,3 +118,20 @@ def get_analyst_provider() -> AnalystDataProvider:
 
 def get_news_provider() -> NewsProvider:
     return _cached_provider("news", _NEWS_PROVIDERS, "NEWS_PROVIDER", "mock", "NEWS_PROVIDER")
+
+
+def market_data_source() -> str:
+    """The configured market provider's name, which is also the `source` its rows carry."""
+    return current_app.config.get("MARKET_DATA_PROVIDER", "mock")
+
+
+def market_data_is_live() -> bool:
+    """Whether market and macro inputs may be fetched over the network (never in tests)."""
+    return current_app.config.get("ENV") != "testing" and market_data_source() != "mock"
+
+
+def sample_tickers() -> list[str]:
+    """Tickers the offline SEC sample can ingest, or none when a live SEC source is set."""
+    if current_app.config.get("SEC_PROVIDER", "mock") != "mock":
+        return []
+    return MockSecProvider.available_tickers()

@@ -68,7 +68,7 @@ def test_tensions_are_validated_like_drivers():
 
 
 def test_gemini_transport_and_truncation(monkeypatch):
-    from app.providers.gemini import generate_research
+    from app.services.llm_research import generate_research
     calls = []
 
     class Response:
@@ -118,7 +118,7 @@ def _call_gemini(monkeypatch, body=None, status=200, exc=None, unreadable=False)
         return Response()
 
     monkeypatch.setattr('app.providers.gemini.requests.post', post)
-    from app.providers.gemini import generate_research
+    from app.services.llm_research import generate_research
     return generate_research({'GEMINI_API_KEY': 'k', 'GEMINI_MODEL': 'gemini-3.6-flash'}, [{'id': 'E1'}])
 
 

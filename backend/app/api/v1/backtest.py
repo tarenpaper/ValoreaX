@@ -13,10 +13,10 @@ from app.models.common import utcnow
 from app.providers import get_market_provider
 from app.providers.base import PricePoint, ProviderError
 from app.providers.factory import get_news_provider
-from app.providers.gemini import generate_backtest_explanation
 from app.services.investment_backtest import simulate_comparison
 from app.services.llm_backtest import (
     backtest_evidence,
+    generate_backtest_explanation,
     inflection_points,
     news_evidence_ids,
     news_windows,

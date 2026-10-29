@@ -19,7 +19,9 @@ import html
 import json
 import re
 
+from app.providers import gemini
 from app.services.llm_research import check, invalid_response
+from app.services.llm_schema import CITED, STRING, items
 
 # Passage selection budgets, in characters (~4 chars per token).
 BUSINESS_BUDGET = 40_000
@@ -367,3 +369,52 @@ Respond with ONLY a JSON object:
 protection is one of compound_patent, data_protection, other.
 territory is one of us, europe, japan, other.
 """
+
+
+# Filing extraction: every item cites an excerpt and quotes it.
+BUSINESS_SCHEMA = {'type': 'object', 'properties': {
+    'pipeline': items({'name': STRING, 'aliases': {'type': 'array', 'items': STRING},
+                       'indication': STRING, 'phase': {'type': 'string', 'enum': list(PHASES)},
+                       'milestone': STRING, **CITED},
+                      ['name', 'phase', 'evidence_id', 'quote']),
+    'marketed': items({'name': STRING, 'indication': STRING, **CITED},
+                      ['name', 'evidence_id', 'quote']),
+    'populations': items({'indication': STRING, 'patients': {'type': 'number'},
+                          'geography': {'type': 'string', 'enum': list(GEOGRAPHIES)}, **CITED},
+                         ['indication', 'patients', 'geography', 'evidence_id', 'quote']),
+    'modalities': items({'product': STRING,
+                         'modality': {'type': 'string', 'enum': ['biologic', 'small_molecule']}, **CITED},
+                        ['product', 'modality', 'evidence_id', 'quote'])},
+    'required': ['pipeline', 'marketed', 'populations', 'modalities']}
+
+EXCLUSIVITY_SCHEMA = {'type': 'object', 'properties': {
+    'rows': items({'product': STRING, 'protection': {'type': 'string', 'enum': list(PROTECTIONS)},
+                   'territory': {'type': 'string', 'enum': list(TERRITORIES)},
+                   'expiry_year': {'type': 'integer'}, **CITED},
+                  ['product', 'protection', 'territory', 'expiry_year', 'evidence_id', 'quote']),
+    'caveats': items({'text': STRING, **CITED}, ['text', 'evidence_id', 'quote'])},
+    'required': ['rows', 'caveats']}
+
+# Extraction returns many quoted rows, far more output than a research summary, and takes
+# correspondingly longer to generate. It runs inside the drug-sync request, so the read
+# timeout must stay below the serverless function limit: a call the platform kills cannot
+# fall back, and its result is never cached, so every later visit would repeat it.
+FILING_OUTPUT_TOKENS = 32_768
+FILING_READ_TIMEOUT = 120
+
+
+def generate_filing(config, prompt, schema, validator, evidence):
+    """One extraction call over 10-K excerpts, with the filing-sized output budget."""
+    return gemini.generate(config, prompt, schema, validator, evidence,
+                           max_output_tokens=FILING_OUTPUT_TOKENS,
+                           read_timeout=int(config.get('GEMINI_FILING_TIMEOUT') or FILING_READ_TIMEOUT))
+
+
+def generate_filing_business(config, evidence):
+    """Pipeline programmes, marketed products and patient populations from a 10-K."""
+    return generate_filing(config, BUSINESS_PROMPT, BUSINESS_SCHEMA, validate_business, evidence)
+
+
+def generate_filing_exclusivity(config, evidence):
+    """Patent and exclusivity expiry rows from a 10-K."""
+    return generate_filing(config, EXCLUSIVITY_PROMPT, EXCLUSIVITY_SCHEMA, validate_exclusivity, evidence)

@@ -1,6 +1,6 @@
 """Marshmallow request schemas (input validation).
 
-Output serialization lives in serializers.py; these schemas only validate and
+Output serialization lives in app/models/serializers.py; these schemas only validate and
 coerce inbound JSON, raising ValidationError (→ HTTP 422) on bad input.
 """
 from __future__ import annotations

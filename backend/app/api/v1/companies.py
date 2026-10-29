@@ -6,12 +6,12 @@ from sqlalchemy import or_, select
 
 from app.api.errors import ApiError
 from app.api.schemas import IngestRequestSchema
-from app.api.serializers import company_to_dict, metric_to_dict
 from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import Company
+from app.models.serializers import company_to_dict, metric_to_dict
+from app.providers import sample_tickers
 from app.providers.base import CompanyNotFound, ProviderError
-from app.providers.mock_provider import MockSecProvider
 from app.services import PRIMARY_CONCEPTS, ingest_company, sidebar
 from app.services.derivations import annual_metrics_by_year, biotech_profile, latest_annual_metrics
 
@@ -32,11 +32,11 @@ def list_companies():
         companies = sidebar.sidebar_companies(db.session, g.user_id)
 
     provider = current_app.config.get("SEC_PROVIDER", "mock")
-    suggestions = []
-    if provider == "mock":
+    suggestions = sample_tickers()
+    if suggestions:
         ingested = set(db.session.execute(
             select(Company.ticker).where(Company.owner_id == g.user_id, Company.archived.is_(False))).scalars())
-        suggestions = [t for t in MockSecProvider.available_tickers() if t not in ingested]
+        suggestions = [t for t in suggestions if t not in ingested]
     # List payloads skip relationship counts: `len(c.filings)` lazy-loads four
     # collections per row. Detail/ingest still include them.
     return jsonify({

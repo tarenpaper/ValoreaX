@@ -76,7 +76,7 @@ Relevant existing backend tests: **58 passed**, covering market returns, evaluat
 | A9 | Valid database work; not repeated provider calls in the normal cached case | Every watched company calls benchmark upsert, loading and comparing the shared series again. But benchmark provider data already shares a five-minute cache, so this is primarily repeated SQL/parsing/comparison work. Hoisting must retain per-company error handling and standalone price-sync behavior. |
 | A10 | Valid; MAX(id) fix incorrect | Watchlist loads all stored prices and every signal run although it only displays seven sparkline closes and the latest signal. Signal history can grow. Use per-company ranking ordered by `created_at DESC`, with an explicit tie-breaker. MAX(id) is not equivalent to newest timestamp; a counterexample was reproduced. Prices normally cover the configured recent window, so their growth risk is smaller than implied. |
 
-References: [price alignment and callers](../backend/app/services/derivations.py), [evaluation](../backend/app/services/evaluation.py), [company summary](../backend/app/api/v1/companies.py), [count serialization](../backend/app/api/serializers.py), [watchlist aggregation](../backend/app/services/watchlist.py), [price synchronization](../backend/app/api/v1/prices.py).
+References: [price alignment and callers](../backend/app/services/derivations.py), [evaluation](../backend/app/services/evaluation.py), [company summary](../backend/app/api/v1/companies.py), [count serialization](../backend/app/models/serializers.py), [watchlist aggregation](../backend/app/services/watchlist.py), [price synchronization](../backend/app/services/price_sync.py).
 
 ### B. Bulk writes
 

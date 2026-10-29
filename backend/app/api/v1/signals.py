@@ -10,10 +10,10 @@ from sqlalchemy import select
 
 from app.api.errors import ApiError
 from app.api.schemas import SignalRequestSchema
-from app.api.serializers import signal_run_to_dict
 from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import SignalRun
+from app.models.serializers import signal_run_to_dict
 from app.services import SignalInputs, score_signal
 from app.services.derivations import (
     PriceHistory,

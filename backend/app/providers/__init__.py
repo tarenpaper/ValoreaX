@@ -24,6 +24,9 @@ from .factory import (
     get_market_provider,
     get_news_provider,
     get_sec_provider,
+    market_data_is_live,
+    market_data_source,
+    sample_tickers,
 )
 
 __all__ = [
@@ -47,4 +50,7 @@ __all__ = [
     "get_market_provider",
     "get_news_provider",
     "get_sec_provider",
+    "market_data_is_live",
+    "market_data_source",
+    "sample_tickers",
 ]

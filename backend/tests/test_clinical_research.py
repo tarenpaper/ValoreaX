@@ -53,8 +53,8 @@ def test_evidence_excludes_notes_and_bounds_results(app, client):
 
 
 def test_no_results_cannot_receive_positive_outlook(monkeypatch):
-    from app.providers.gemini import generate_clinical_research
-    monkeypatch.setattr('app.providers.gemini._generate', lambda *args: {
+    from app.services.llm_clinical import generate_clinical_research
+    monkeypatch.setattr('app.providers.gemini.generate', lambda *args: {
         'outlook': 'positive', 'limitations': []})
     result = generate_clinical_research({}, [{'data': {'results_available_in_evidence': False}}])
     assert result['outlook'] == 'insufficient_data'

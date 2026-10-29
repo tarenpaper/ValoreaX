@@ -75,11 +75,12 @@ The backend is deliberately layered so each concern is testable and swappable.
    `Company`, `Filing`, `RawProviderResponse`, `FinancialMetric`, `CatalystEvent`,
    `MarketPrice`, `SignalRun`, `CacheEntry`, `ProductRevenue`, `DrugAsset`, `WatchlistBasket`. Raw provider payloads live in their own
    table (`RawProviderResponse`) — **raw and normalized data never share a table**.
+   `serializers.py` turns rows into JSON-safe dicts (provenance always attached); it sits
+   here so services that build evidence or views can use it without importing the API.
 
 4. **API** (`app/api/`) — Flask blueprints under `/api/v1`.
    - `errors.py` — one consistent error envelope.
    - `schemas.py` — marshmallow request validation.
-   - `serializers.py` — explicit output serialization (provenance always attached).
    - `v1/*.py` — one module per resource.
 
 ## Key design decisions

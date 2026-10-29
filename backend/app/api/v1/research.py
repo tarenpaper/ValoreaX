@@ -10,9 +10,8 @@ from app.api.schemas import ValuationAssumptionsSchema
 from app.api.v1.helpers import cache_service, get_company_or_404
 from app.extensions import db
 from app.models.common import utcnow
-from app.providers.gemini import generate_clinical_research, generate_research
-from app.services.llm_clinical import clinical_evidence_for
-from app.services.llm_research import evidence_for
+from app.services.llm_clinical import clinical_evidence_for, generate_clinical_research
+from app.services.llm_research import evidence_for, generate_research
 
 bp = Blueprint('research', __name__)
 _lock = RLock()

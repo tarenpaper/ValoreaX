@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, jsonify
 
-from app.providers.mock_provider import MockSecProvider
+from app.providers import sample_tickers
 from app.services.provider_status import provider_status
 
 bp = Blueprint("health", __name__)
@@ -31,6 +31,6 @@ def meta():
         "analyst_provider": current_app.config.get("ANALYST_PROVIDER", "mock"),
         "news_provider": current_app.config.get("NEWS_PROVIDER", "mock"),
         "disclaimer": DISCLAIMER,
-        "available_mock_tickers": MockSecProvider.available_tickers() if provider == "mock" else [],
+        "available_mock_tickers": sample_tickers(),
         "cache_ttl_company_facts_s": current_app.config.get("CACHE_TTL_COMPANY_FACTS"),
     })

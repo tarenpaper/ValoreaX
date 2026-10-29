@@ -26,6 +26,8 @@ from app.services.llm_filing import (
     EXCLUSIVITY_BUDGET,
     as_evidence,
     effective_loe,
+    generate_filing_business,
+    generate_filing_exclusivity,
     html_to_text,
     select_business_passages,
     select_exclusivity_passages,
@@ -52,8 +54,6 @@ def _extract(cache, company, accession, report, config, warnings, product_names)
         warnings.append("Gemini is not configured, so the pipeline and exclusivity dates are "
                         "unavailable. Marketed drugs are still modeled.")
         return {"pipeline": [], "marketed": [], "populations": [], "modalities": []}, {"rows": [], "caveats": []}
-
-    from app.providers.gemini import generate_filing_business, generate_filing_exclusivity
 
     text = html_to_text(report.primary_html)
     jobs = {

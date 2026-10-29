@@ -7,11 +7,15 @@ import math
 from datetime import date, timedelta
 
 import requests
-from flask import current_app
 from sqlalchemy import select
 
 from app.models import BenchmarkPrice, MarketPrice
-from app.providers import ProviderError, get_market_provider
+from app.providers import (
+    ProviderError,
+    get_market_provider,
+    market_data_is_live,
+    market_data_source,
+)
 from app.services.cache_service import CacheService
 
 
@@ -81,10 +85,10 @@ def calculate_wacc(metrics, price, beta, risk_free_rate, equity_risk_premium=0.0
 def company_wacc(session, company, metrics, quote):
     cache = CacheService(session)
     today = date.today()
-    live = current_app.config.get('ENV') != 'testing' and current_app.config.get('MARKET_DATA_PROVIDER') != 'mock'
+    live = market_data_is_live()
     warnings = []
     cutoff = today - timedelta(days=400)
-    source = current_app.config.get('MARKET_DATA_PROVIDER')
+    source = market_data_source()
     stock = {p.date: p.close for p in session.execute(select(MarketPrice).where(
         MarketPrice.company_id == company.id, MarketPrice.date >= cutoff, MarketPrice.date <= today,
         MarketPrice.source == source)).scalars()}

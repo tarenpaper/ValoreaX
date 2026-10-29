@@ -17,7 +17,7 @@ def test_navigation_reuses_prices_and_refreshes_after_five_minutes(client, db, m
             calls.append(ticker)
             return [PricePoint(date=datetime.now(UTC).date(), close=100 + len(calls))]
 
-    monkeypatch.setattr('app.api.v1.prices.get_market_provider', lambda: Market())
+    monkeypatch.setattr('app.services.price_sync.get_market_provider', lambda: Market())
     payload = {'view': 'watchlist'}
     first = client.post('/api/v1/navigation/refresh', json=payload)
     assert first.status_code == 200 and first.json['warnings'] == []
@@ -58,7 +58,7 @@ def test_navigation_failure_preserves_stored_prices_and_retries(client, monkeypa
         calls.append(True)
         raise ProviderError('Provider unavailable')
 
-    monkeypatch.setattr('app.api.v1.prices.get_market_provider', fail)
+    monkeypatch.setattr('app.services.price_sync.get_market_provider', fail)
     for _ in range(2):
         result = client.post('/api/v1/navigation/refresh', json={'view': 'watchlist'})
         assert result.status_code == 200
@@ -98,7 +98,7 @@ def test_watchlist_refresh_skips_unwatched_companies(client, monkeypatch):
             calls.append(ticker)
             return [PricePoint(date=datetime.now(UTC).date(), close=10)]
 
-    monkeypatch.setattr('app.api.v1.prices.get_market_provider', lambda: Market())
+    monkeypatch.setattr('app.services.price_sync.get_market_provider', lambda: Market())
     result = client.post('/api/v1/navigation/refresh', json={'view': 'watchlist'})
     assert result.status_code == 200 and result.json['warnings'] == []
     assert calls == ['VALX', 'XLV']
@@ -116,7 +116,7 @@ def test_price_sync_does_not_wipe_shared_benchmark(client, db, monkeypatch):
             calls.append(ticker)
             return [PricePoint(date=datetime.now(UTC).date(), close=100 + len(calls))]
 
-    monkeypatch.setattr('app.api.v1.prices.get_market_provider', lambda: Market())
+    monkeypatch.setattr('app.services.price_sync.get_market_provider', lambda: Market())
     assert client.post('/api/v1/companies/VALX/prices/sync').status_code == 201
     first = db.session.execute(
         select(func.count()).select_from(BenchmarkPrice).where(BenchmarkPrice.symbol == 'XLV')

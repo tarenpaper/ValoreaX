@@ -34,9 +34,9 @@ def gemini(monkeypatch):
             return payload
         return generate
 
-    monkeypatch.setattr("app.providers.gemini.generate_filing_business",
+    monkeypatch.setattr("app.services.drug_sync.generate_filing_business",
                         stub("business", {"pipeline": [{"name": "VLX-1"}]}))
-    monkeypatch.setattr("app.providers.gemini.generate_filing_exclusivity",
+    monkeypatch.setattr("app.services.drug_sync.generate_filing_exclusivity",
                         stub("exclusivity", {"rows": [{"product": "Valexor"}]}))
     return SimpleNamespace(calls=calls, failing=failing)
 
@@ -82,14 +82,15 @@ def test_a_failed_extraction_warns_keeps_the_other_and_is_not_cached(db, gemini)
 
 @pytest.mark.parametrize("configured,expected", [(None, 120), (45, 45)])
 def test_filing_read_timeout_stays_inside_the_function_limit(monkeypatch, configured, expected):
-    from app.providers import gemini
+    from app.services import llm_filing
 
     seen = []
-    monkeypatch.setattr(gemini, "_generate", lambda *a, read_timeout, **kw: seen.append(read_timeout) or {})
+    monkeypatch.setattr("app.providers.gemini.generate",
+                        lambda *a, read_timeout, **kw: seen.append(read_timeout) or {})
     config = {"GEMINI_FILING_TIMEOUT": configured} if configured else {}
-    gemini.generate_filing_business(config, [])
-    gemini.generate_filing_exclusivity(config, [])
+    llm_filing.generate_filing_business(config, [])
+    llm_filing.generate_filing_exclusivity(config, [])
     assert seen == [expected, expected]
     # vercel.json allows 300s; a read timeout that long is killed by the platform before
     # the sync can fall back, and nothing is cached, so every visit would repeat it.
-    assert gemini.FILING_READ_TIMEOUT < 300
+    assert llm_filing.FILING_READ_TIMEOUT < 300

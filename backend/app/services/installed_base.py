@@ -22,14 +22,17 @@ from __future__ import annotations
 import json
 import re
 
+from app.providers.base import ProviderError
 from app.services.llm_filing import (
     _normalized,
     _quote_supports,
     as_evidence,
+    generate_filing,
     html_to_text,
     select_passages,
 )
 from app.services.llm_research import check, invalid_response
+from app.services.llm_schema import CITED, STRING, items
 
 EXTRACTION_VERSION = 1
 PASSAGE_BUDGET = 16_000
@@ -66,6 +69,14 @@ Respond with ONLY a JSON object:
 "fiscal_year":2025,"evidence_id":"E1","quote":"..."}]}
 metric is one of procedures, installed_base.
 """
+
+
+SCHEMA = {'type': 'object', 'properties': {
+    'rows': items({'platform': STRING, 'metric': {'type': 'string', 'enum': list(METRICS)},
+                   'current_text': STRING, 'prior_text': STRING, 'fiscal_year': {'type': 'integer'},
+                   **CITED},
+                  ['platform', 'metric', 'current_text', 'prior_text', 'evidence_id', 'quote'])},
+    'required': ['rows']}
 
 
 def _number(text):
@@ -142,7 +153,6 @@ def stored_extraction(cache, company) -> dict | None:
 
 def sync_installed_base(cache, company, provider, config, warnings: list[str]) -> dict | None:
     """Read the installed base from the latest 10-K once per filing; cached under the company."""
-    from app.providers.base import ProviderError
     try:
         accession = provider.latest_annual_report_id(company.ticker)
     except ProviderError as exc:
@@ -161,7 +171,6 @@ def sync_installed_base(cache, company, provider, config, warnings: list[str]) -
     evidence = evidence_from_filing(report.primary_html)
     rows = []
     if evidence:
-        from app.providers.gemini import generate_filing_installed_base
         try:
             rows = generate_filing_installed_base(config, evidence)["rows"]
         except ProviderError as exc:
@@ -170,3 +179,8 @@ def sync_installed_base(cache, company, provider, config, warnings: list[str]) -
     extraction = {"accession_number": report.accession_number, "version": EXTRACTION_VERSION, "rows": rows}
     cache.set(CACHE_NAMESPACE, str(company.id), extraction, None, provider="gemini")
     return extraction
+
+
+def generate_filing_installed_base(config, evidence):
+    """Installed base and procedure volume for two years from a medtech 10-K."""
+    return generate_filing(config, PROMPT, SCHEMA, validate, evidence)

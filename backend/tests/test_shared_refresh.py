@@ -14,7 +14,7 @@ def test_second_account_receives_refreshed_shared_prices(client, app, db, token_
         name = 'review'
         def get_prices(self, ticker, lookback_days):
             return [PricePoint(date=date.today(), close=quote[0])]
-    monkeypatch.setattr('app.api.v1.prices.get_market_provider', lambda: Market())
+    monkeypatch.setattr('app.services.price_sync.get_market_provider', lambda: Market())
     for account in (client, other):
         assert account.post('/api/v1/companies', json={'ticker':'VALX'}).status_code == 201
         assert account.post('/api/v1/companies/VALX/prices/sync').status_code == 201

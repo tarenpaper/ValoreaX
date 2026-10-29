@@ -6,10 +6,10 @@ from sqlalchemy import select
 
 from app.api.errors import ApiError
 from app.api.schemas import CatalystCreateSchema, CatalystUpdateSchema
-from app.api.serializers import catalyst_to_dict
 from app.api.v1.helpers import cache_service, get_company_or_404, get_json_body
 from app.extensions import db
 from app.models import CatalystEvent
+from app.models.serializers import catalyst_to_dict
 from app.providers import ProviderError, get_catalyst_provider
 from app.services.catalyst_ingestion import ingest_catalysts
 

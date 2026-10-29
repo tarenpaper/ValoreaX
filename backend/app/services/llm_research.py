@@ -4,9 +4,11 @@ from datetime import date
 
 from sqlalchemy import select
 
-from app.api.serializers import analyst_consensus_to_dict, metric_to_dict, price_to_dict
 from app.models import MarketPrice, SignalRun
+from app.models.serializers import analyst_consensus_to_dict, metric_to_dict, price_to_dict
+from app.providers import gemini
 from app.services.derivations import latest_annual_metrics
+from app.services.llm_schema import summary_schema
 
 PROMPT = """You write concise healthcare equity research explanations for a dashboard.
 Address the user question when provided, using only the supplied evidence.
@@ -188,3 +190,14 @@ def validate_result(raw, evidence):
                 for key in ('summary', 'outlook', 'drivers', 'risks', 'tensions', 'limitations')}
     except (ValueError, TypeError, KeyError) as exc:
         invalid_response(exc)
+
+
+RESEARCH_SCHEMA = summary_schema(
+    ('drivers', 'risks', 'tensions'),
+    {'outlook': {'type': 'string',
+                 'enum': ['positive', 'mixed', 'negative', 'insufficient_data']}})
+
+
+def generate_research(config, evidence, question=""):
+    """Company research synthesis grounded in the supplied evidence."""
+    return gemini.generate(config, PROMPT, RESEARCH_SCHEMA, validate_result, evidence, question)
