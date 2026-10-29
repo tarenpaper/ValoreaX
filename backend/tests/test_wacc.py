@@ -104,6 +104,7 @@ def test_valuation_automatic_manual_and_sensitivity_use_same_rate(client, monkey
     automatic = client.post(path, json={'include_sensitivity': True}).json
     assert automatic['discount_rate'] == .087
     assert automatic['discount_rate_mode'] == 'automatic'
+    assert automatic['discount_rate_bounds'] == {'min': .01, 'max': .5}
     assert automatic['sensitivity']['value_per_share'][2][2] == round(automatic['value_per_share'], 2)
     manual = client.post(path, json={'discount_rate': .12}).json
     assert manual['discount_rate'] == .12 and manual['discount_rate_mode'] == 'manual'

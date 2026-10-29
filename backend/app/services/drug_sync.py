@@ -12,13 +12,13 @@ Two rules protect the user's work and their bill:
 """
 from __future__ import annotations
 
-import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from sqlalchemy import select
 
 from app.models import DrugAsset, ProductRevenue
+from app.models.drug import FROM_FILING_PIPELINE, FROM_PRODUCT_LINE
 from app.providers.base import ProviderError
 from app.services.drug_assets import ASSET_BUILD_VERSION, build_assets
 from app.services.llm_filing import (
@@ -149,16 +149,14 @@ def _store_assets(session, company, assets, retire_origins=()):
     seen = {asset["key"] for asset in assets}
     for key, row in existing.items():
         if key not in seen and row.origin in retire_origins:
-            extracted = json.loads(row.extracted or "{}")
-            extracted["retired_from_filing"] = True
-            row.extracted = json.dumps(extracted)
+            row.extracted_values = {**row.extracted_values, "retired_from_filing": True}
     for asset in assets:
         row = existing.get(asset["key"]) or DrugAsset(company_id=company.id, key=asset["key"])
         existing[asset["key"]] = row
         row.name, row.kind, row.origin = asset["name"], asset["kind"], asset["origin"]
         row.xbrl_member, row.indication = asset["xbrl_member"], asset["indication"]
         row.phase = asset["phase"]
-        row.extracted = json.dumps(asset["extracted"])
+        row.extracted_values = asset["extracted"]
         session.add(row)
 
 
@@ -178,7 +176,7 @@ def sync_drugs(session, company, provider, cache, config, force: bool = False) -
     # A filing never changes, so the accession alone normally decides. It cannot express a
     # change in what we extract from it, though, so stale-shaped assets rebuild as well.
     # The extraction itself stays cached, so this costs no Gemini call.
-    extracted_assets = [json.loads(row.extracted or "{}") or {} for row in company.drug_assets]
+    extracted_assets = [row.extracted_values for row in company.drug_assets]
     current_shape = bool(extracted_assets) and all(
         values.get("build_version") == ASSET_BUILD_VERSION
         for values in extracted_assets if not values.get("retired_from_filing"))
@@ -206,9 +204,9 @@ def sync_drugs(session, company, provider, cache, config, force: bool = False) -
     _apply_exclusivity(assets, exclusivity)
 
     _store_product_lines(session, company, lines, report.accession_number)
-    retire_origins = {"sec_product_line"} if lines else set()
+    retire_origins = {FROM_PRODUCT_LINE} if lines else set()
     if business.get("extraction_complete"):
-        retire_origins.add("filing_pipeline")
+        retire_origins.add(FROM_FILING_PIPELINE)
     _store_assets(session, company, assets, retire_origins)
     session.commit()
 

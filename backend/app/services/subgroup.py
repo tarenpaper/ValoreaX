@@ -23,8 +23,7 @@ generate cash. Every classification states the reason behind it and can be overr
 """
 from __future__ import annotations
 
-import json
-
+from app.models.drug import COMMERCIAL_KINDS, PIPELINE
 from app.models.financial_metric import metric_value
 from app.services.product_revenue import non_drug_reason
 
@@ -95,12 +94,12 @@ def _drug_assets(rows) -> tuple[int, int]:
     for row in rows:
         if not row.included or non_drug_reason(row.name, row.xbrl_member):
             continue
-        values = {**json.loads(row.extracted or "{}"), **json.loads(row.overrides or "{}")}
+        values = row.effective_values
         if values.get("retired_from_filing"):
             continue
-        if row.kind in ("marketed", "royalty") and (values.get("base_revenue") or 0) > 0:
+        if row.kind in COMMERCIAL_KINDS and (values.get("base_revenue") or 0) > 0:
             selling += 1
-        elif row.kind == "pipeline":
+        elif row.kind == PIPELINE:
             pipeline += 1
     return selling, pipeline
 

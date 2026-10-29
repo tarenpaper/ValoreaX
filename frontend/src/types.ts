@@ -357,6 +357,8 @@ export interface ValuationResponse {
     note: string;
   };
   discount_rate_mode: "automatic" | "manual";
+  /** The rates the backend accepts; the rate input enforces the same range. */
+  discount_rate_bounds: { min: number; max: number };
   wacc: WaccEstimate;
   current_price: number | null;
   price_as_of: string | null;

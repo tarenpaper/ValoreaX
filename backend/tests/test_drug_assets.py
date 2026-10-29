@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 
+from app.models import DrugAsset
 from app.services.drug_assets import (
     analog_rate,
     asset_key,
@@ -252,7 +252,7 @@ def test_quoted_modality_changes_the_projection_and_is_marked_as_filing_evidence
                              "quote": "TRIKAFTA is a monoclonal antibody."}]
     extracted = build_assets([TRIKAFTA], filing, 2026)[0]
     extracted["extracted"]["loe_year"] = 2028
-    row = SimpleNamespace(id=1, included=True, overrides=None, modality=None,
+    row = DrugAsset(id=1, included=True, overrides=None, modality=None,
                           extracted=json.dumps(extracted["extracted"]), **{
                               key: extracted[key] for key in
                               ("key", "name", "kind", "origin", "indication", "phase", "xbrl_member")})

@@ -7,8 +7,12 @@ from app.api.errors import ApiError
 from app.api.schemas import ValuationAssumptionsSchema
 from app.api.v1.helpers import cached_generation, get_company_or_404
 from app.extensions import db
-from app.services.llm_clinical import clinical_evidence_for, generate_clinical_research
-from app.services.llm_research import evidence_for, generate_research
+from app.services.llm_clinical import (
+    CLINICAL_PROMPT_VERSION,
+    clinical_evidence_for,
+    generate_clinical_research,
+)
+from app.services.llm_research import PROMPT_VERSION, evidence_for, generate_research
 
 bp = Blueprint('research', __name__)
 _lock = RLock()
@@ -33,10 +37,11 @@ def research(identifier):
     assumptions = ValuationAssumptionsSchema().load(body)
     evidence = (clinical_evidence_for(db.session, company) if scope == 'clinical'
                 else evidence_for(db.session, company, **assumptions))
-    generate = generate_clinical_research if scope == 'clinical' else generate_research
+    generate, version = ((generate_clinical_research, CLINICAL_PROMPT_VERSION) if scope == 'clinical'
+                         else (generate_research, PROMPT_VERSION))
     config = current_app.config
     with _lock:
         result = cached_generation(
-            'gemini_research', company, scope, 'v4', evidence, question,
+            'gemini_research', company, scope, version, evidence, question,
             lambda: generate(config, evidence, question) if question else generate(config, evidence))
     return jsonify({**result, 'ticker': company.ticker})

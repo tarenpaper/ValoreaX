@@ -9,6 +9,7 @@ from marshmallow import EXCLUDE, Schema, fields, validate
 
 from app.models.common import CatalystOutcome
 from app.services.baskets import MAX_MEMBERS
+from app.services.rnpv_benchmarks import DISCOUNT_RATE_MAX, DISCOUNT_RATE_MIN
 
 _OUTCOMES = [o.value for o in CatalystOutcome]
 
@@ -27,7 +28,7 @@ class DiscountRateSchema(_Base):
     """
 
     discount_rate = fields.Float(load_default=None, allow_none=True,
-                                 validate=validate.Range(min=0.01, max=0.5))
+                                 validate=validate.Range(min=DISCOUNT_RATE_MIN, max=DISCOUNT_RATE_MAX))
 
 
 class ValuationAssumptionsSchema(DiscountRateSchema):

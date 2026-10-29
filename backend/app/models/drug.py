@@ -10,6 +10,8 @@ edits.
 """
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import Boolean, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,6 +23,8 @@ from .common import TimestampMixin
 MARKETED = "marketed"
 PIPELINE = "pipeline"
 ROYALTY = "royalty"
+# Kinds that earn revenue today, so the filing reports their sales.
+COMMERCIAL_KINDS = (MARKETED, ROYALTY)
 
 # DrugAsset.origin
 FROM_PRODUCT_LINE = "sec_product_line"   # an XBRL product revenue line
@@ -82,6 +86,28 @@ class DrugAsset(TimestampMixin, db.Model):
     overrides: Mapped[str | None] = mapped_column(Text)
 
     company = relationship("Company", back_populates="drug_assets")
+
+    @property
+    def extracted_values(self) -> dict:
+        """What the filing says about this drug."""
+        return json.loads(self.extracted) if self.extracted else {}
+
+    @extracted_values.setter
+    def extracted_values(self, values: dict) -> None:
+        self.extracted = json.dumps(values)
+
+    @property
+    def override_values(self) -> dict:
+        """The user's edits, kept apart so a re-sync never discards them."""
+        return json.loads(self.overrides) if self.overrides else {}
+
+    def apply_overrides(self, changes: dict) -> None:
+        self.overrides = json.dumps({**self.override_values, **changes})
+
+    @property
+    def effective_values(self) -> dict:
+        """The filing's values with the user's edits on top: what the model uses."""
+        return {**self.extracted_values, **self.override_values}
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<DrugAsset {self.name} {self.kind} included={self.included}>"

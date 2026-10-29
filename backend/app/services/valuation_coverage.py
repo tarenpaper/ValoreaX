@@ -22,12 +22,12 @@ from __future__ import annotations
 import math
 from statistics import median
 
+from app.models.drug import COMMERCIAL_KINDS, MARKETED
 from app.models.financial_metric import metric_value
 from app.services.drug_assets import ESTABLISHED_YEARS
 
 MIN_REVENUE_COVERAGE = 0.95
 RECONCILIATION_TOLERANCE = 0.005  # rounded filing amounts, not permission to double count
-COMMERCIAL_KINDS = ("marketed", "royalty")
 MIN_DRUG_COVERAGE = 0.50
 
 
@@ -36,7 +36,7 @@ def comparable_multiples(built, results) -> list[dict]:
     found = []
     for (asset, provenance), result in zip(built, results, strict=True):
         values = provenance.get("values") or {}
-        if (asset.kind == "marketed" and result.rnpv is not None and result.rnpv > 0
+        if (asset.kind == MARKETED and result.rnpv is not None and result.rnpv > 0
                 and asset.base_revenue > 0 and not values.get("retired_from_filing")
                 and len(values.get("years_reported") or []) >= ESTABLISHED_YEARS):
             found.append({"name": asset.name, "multiple": result.rnpv / asset.base_revenue})

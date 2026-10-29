@@ -12,6 +12,7 @@ from app.providers.base import ProviderError
 from app.providers.factory import get_news_provider
 from app.services.investment_backtest import simulate_comparison
 from app.services.llm_backtest import (
+    BACKTEST_PROMPT_VERSION,
     backtest_evidence,
     generate_backtest_explanation,
     inflection_points,
@@ -111,7 +112,7 @@ def _explain(company, result, benchmark, question, cache):
     news_ids = news_evidence_ids(evidence)
     try:
         return cached_generation(
-            "gemini_backtest", company, "backtest", "v4", evidence, question,
+            "gemini_backtest", company, "backtest", BACKTEST_PROMPT_VERSION, evidence, question,
             lambda: generate_backtest_explanation(current_app.config, evidence, question,
                                                   window, news_ids))
     except ProviderError as exc:

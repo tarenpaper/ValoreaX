@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from app.models.drug import FROM_FILING_PIPELINE, FROM_PRODUCT_LINE, MARKETED, PIPELINE, ROYALTY
 from app.services.drug_aliases import expand_aliases, strip_biologic_suffix
 from app.services.product_revenue import non_drug_reason
 from app.services.rnpv_benchmarks import (
@@ -267,14 +268,14 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
         filing_match = next((m for m in marketed_items
                              if _alias_set(m["name"]) & _alias_set(line.label)), None)
         indication = filing_match.get("indication") if filing_match else None
-        kind = "marketed" if line.classification == "product" else "royalty"
+        kind = MARKETED if line.classification == "product" else ROYALTY
         modality, modality_quote = (_modality_for(line.label, None, modalities)
-                                    if kind == "marketed" else (None, None))
-        if kind == "marketed":
+                                    if kind == MARKETED else (None, None))
+        if kind == MARKETED:
             marketed_index.append((_alias_set(line.label), indication))
         assets.append({
             "key": asset_key(line.label, indication), "name": line.label, "kind": kind,
-            "origin": "sec_product_line", "xbrl_member": line.member, "indication": indication,
+            "origin": FROM_PRODUCT_LINE, "xbrl_member": line.member, "indication": indication,
             "phase": "approved", "extracted": {
                 "base_revenue": latest.value, "fiscal_year": latest.fiscal_year,
                 "growth_rate": trailing_growth({y: v.value for y, v in line.years.items()}),
@@ -330,7 +331,7 @@ def build_assets(product_lines: list, business: dict, today_year: int) -> list[d
             code = NO_SUCCESS_RATE
         assets.append({
             "key": asset_key(program["name"], program.get("indication")), "name": program["name"],
-            "kind": "pipeline", "origin": "filing_pipeline", "xbrl_member": None,
+            "kind": PIPELINE, "origin": FROM_FILING_PIPELINE, "xbrl_member": None,
             "indication": program.get("indication"), "phase": program["phase"],
             "extracted": {
                 "peak_sales": derived.get("peak_sales"), "probability": probability,

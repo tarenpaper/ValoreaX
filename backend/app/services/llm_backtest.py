@@ -34,6 +34,9 @@ from app.services.llm_research import (
 )
 from app.services.llm_schema import STRING, summary_schema
 
+# Cached answers are keyed by this; bump it whenever BACKTEST_PROMPT or BACKTEST_SCHEMA changes.
+BACKTEST_PROMPT_VERSION = "v4"
+
 BACKTEST_PROMPT = """You explain a completed historical investment simulation for a dashboard.
 The period is over and its result is given to you. Do not forecast, recommend, or
 extrapolate to the future, and do not say whether to buy, sell or hold now.

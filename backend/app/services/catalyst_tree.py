@@ -19,6 +19,7 @@ import re
 from dataclasses import asdict
 from datetime import date
 
+from app.models.drug import PIPELINE
 from app.services.rnpv import Asset, project_asset
 from app.services.rnpv_benchmarks import PHASE_SUCCESS
 
@@ -55,7 +56,7 @@ def _lead(built, results, continuing):
     """(asset, provenance, rnpv, basis) of the most valuable pipeline programme, or None."""
     disclosed = [(asset, provenance, result.rnpv, "disclosed_population")
                  for (asset, provenance), result in zip(built, results, strict=True)
-                 if asset.kind == "pipeline" and result.rnpv is not None and result.rnpv > 0
+                 if asset.kind == PIPELINE and result.rnpv is not None and result.rnpv > 0
                  and provenance.get("phase") in NEXT_PHASE]
     if disclosed:
         return max(disclosed, key=lambda c: c[2])

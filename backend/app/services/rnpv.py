@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
+from app.models.drug import PIPELINE, ROYALTY
 from app.services.rnpv_benchmarks import (
     DEFAULT_COMMERCIAL_COST_RATE,
     DEFAULT_GROSS_MARGIN,
@@ -101,7 +102,7 @@ def revenue_path(asset: Asset, start_year: int, horizon: int) -> list[tuple[int,
         return 1.0 if index < 0 else erosion[min(index, len(erosion) - 1)]
     for offset in range(horizon):
         year = start_year + offset
-        if asset.kind == "pipeline":
+        if asset.kind == PIPELINE:
             launch = asset.launch_year if asset.launch_year is not None else start_year
             if year < launch:
                 revenue = 0.0
@@ -119,7 +120,7 @@ def revenue_path(asset: Asset, start_year: int, horizon: int) -> list[tuple[int,
                 revenue = previous * (1 + asset.growth_rate * decay)
 
         if asset.loe_year is not None and year >= asset.loe_year:
-            if asset.kind != "pipeline" and asset.loe_year <= baseline_year:
+            if asset.kind != PIPELINE and asset.loe_year <= baseline_year:
                 revenue = asset.base_revenue * retention(year) / retention(baseline_year)
                 path.append((year, revenue))
                 continue
@@ -139,14 +140,14 @@ def project_asset(asset: Asset, economics: Economics, discount_rate: float,
                            asset.peak_sales, asset.loe_year, [], asset.unvalued_reason)
 
     # Royalty and collaboration streams arrive net of the partner's costs.
-    gross_margin = 1.0 if asset.kind == "royalty" else economics.gross_margin
-    commercial_rate = 0.0 if asset.kind == "royalty" else economics.commercial_cost_rate
+    gross_margin = 1.0 if asset.kind == ROYALTY else economics.gross_margin
+    commercial_rate = 0.0 if asset.kind == ROYALTY else economics.commercial_cost_rate
 
     years: list[AssetYear] = []
     present_value = 0.0
     unrisked = 0.0
     for offset, (year, revenue) in enumerate(revenue_path(asset, start_year, horizon), start=1):
-        in_development = (asset.kind == "pipeline" and asset.launch_year is not None
+        in_development = (asset.kind == PIPELINE and asset.launch_year is not None
                           and year < asset.launch_year)
         per_year = (asset.development_cost_per_year if asset.development_cost_per_year is not None
                     else economics.development_cost_per_year)

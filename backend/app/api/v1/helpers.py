@@ -52,8 +52,9 @@ def cached_generation(namespace: str, company: Company, task: str, version: str,
                       evidence, question: str, generate: Callable[[], dict]) -> dict:
     """One Gemini answer per account, company, model, task and evidence snapshot.
 
-    Bump `version` whenever the task's prompt or response schema changes, so answers
-    written under the old prompt are not served for the new one.
+    `version` is the task's prompt version, defined beside its prompt and bumped whenever
+    the prompt or response schema changes, so answers written under the old prompt are
+    not served for the new one.
     """
     model = current_app.config["GEMINI_MODEL"]
     digest = hashlib.sha256(json.dumps({"evidence": evidence, "question": question},

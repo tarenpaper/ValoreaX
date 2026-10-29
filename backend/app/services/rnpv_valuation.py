@@ -20,6 +20,7 @@ from statistics import median
 from sqlalchemy import select
 
 from app.models import Filing, MarketPrice
+from app.models.drug import COMMERCIAL_KINDS, MARKETED, PIPELINE
 from app.models.financial_metric import metric_value
 from app.services.backlog import backlog_growth
 from app.services.biotech_profile import cash_and_burn
@@ -38,6 +39,8 @@ from app.services.rnpv_benchmarks import (
     DEFAULT_COMMERCIAL_COST_RATE,
     DEFAULT_DEVELOPMENT_COST_PER_YEAR,
     DEFAULT_GROSS_MARGIN,
+    DISCOUNT_RATE_MAX,
+    DISCOUNT_RATE_MIN,
     EXCLUSIVITY_YEARS_FROM_LAUNCH,
     HORIZON_YEARS,
     MAX_EFFECTIVE_TAX_RATE,
@@ -100,23 +103,17 @@ def overhead_per_year(metrics, assets: list[Asset], commercial_rate: float,
     costs, so those costs are not overhead either.
     """
     sga = metric_value(metrics, "sga") or 0.0
-    marketed = sum(a.base_revenue for a in assets if a.kind == "marketed")
+    marketed = sum(a.base_revenue for a in assets if a.kind == MARKETED)
     allocated = (marketed + comparable_revenue) * commercial_rate
     return max(0.0, sga - allocated)
 
 
-def _merged(row) -> dict:
-    extracted = json.loads(row.extracted) if row.extracted else {}
-    overrides = json.loads(row.overrides) if row.overrides else {}
-    return {**extracted, **overrides}, extracted, overrides
-
-
 def build_asset(row, start_year: int) -> tuple[Asset, dict]:
     """One stored drug as an engine input, plus the provenance of each value."""
-    values, extracted, overrides = _merged(row)
+    values, extracted, overrides = row.effective_values, row.extracted_values, row.override_values
     reason = values.get("unvalued_reason")
     # An explicit user estimate can supply what extraction could not derive.
-    if row.kind == "pipeline" and {"peak_sales", "probability"} & overrides.keys():
+    if row.kind == PIPELINE and {"peak_sales", "probability"} & overrides.keys():
         reason = None
     if values.get("retired_from_filing"):
         reason = "This asset is absent from the latest successfully processed filing."
@@ -127,7 +124,7 @@ def build_asset(row, start_year: int) -> tuple[Asset, dict]:
     launch_year = values.get("launch_year") or start_year
     loe_year = values.get("loe_year")
     assumed_loe = False
-    if row.kind == "pipeline":
+    if row.kind == PIPELINE:
         if values.get("peak_sales") is None:
             reason = reason or "No peak sales could be derived for this program."
         if values.get("probability") is None:
@@ -151,7 +148,7 @@ def build_asset(row, start_year: int) -> tuple[Asset, dict]:
         unvalued_reason=reason,
         base_revenue_year=values.get("fiscal_year"),
         development_cost_per_year=(development_cost_for(row.phase)
-                                   if row.kind == "pipeline" else 0.0),
+                                   if row.kind == PIPELINE else 0.0),
     )
     provenance = {
         "id": row.id, "key": row.key, "indication": row.indication, "phase": row.phase,
@@ -199,7 +196,7 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
     # one drags the median far below any plausible peak: Vertex's median across all four
     # products is $0.5B, because Casgevy and Journavx have barely started selling.
     marketed = [asset.base_revenue for asset, provenance in built
-                if asset.kind == "marketed" and asset.base_revenue > 0
+                if asset.kind == MARKETED and asset.base_revenue > 0
                 and not asset.unvalued_reason
                 and len(provenance["values"].get("years_reported") or []) >= ESTABLISHED_YEARS]
     analog = median(marketed) if marketed else None
@@ -364,7 +361,7 @@ def value_company(session, company, discount_rate: float | None = None,
         gap_revenue = gap["revenue"] if gap else 0.0
         # Only gap revenue no current product already carries: an unvalued product's selling
         # costs are credited through `active_assets` and must not be credited twice.
-        carried = sum(a.base_revenue for a in active_assets if a.kind in ("marketed", "royalty"))
+        carried = sum(a.base_revenue for a in active_assets if a.kind in COMMERCIAL_KINDS)
         comparable_revenue = (max(0.0, min(gap_revenue, coverage["reported_revenue"] - carried))
                               if gap else 0.0)
         overhead = (overhead_per_year(metrics, active_assets, economics.commercial_cost_rate,
@@ -511,4 +508,5 @@ def value_company(session, company, discount_rate: float | None = None,
         }
 
     cached, _ = CacheService(session).get_or_set(SOTP_CACHE_NS, key, SOTP_CACHE_TTL, compute)
-    return {**cached, "discount_rate_mode": rate_mode, "wacc": wacc}
+    return {**cached, "discount_rate_mode": rate_mode, "wacc": wacc,
+            "discount_rate_bounds": {"min": DISCOUNT_RATE_MIN, "max": DISCOUNT_RATE_MAX}}

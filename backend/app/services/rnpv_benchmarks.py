@@ -99,6 +99,9 @@ EROSION = {
 DEFAULT_MODALITY = "small_molecule"
 
 DEFAULT_DISCOUNT_RATE = 0.10
+# The rates a user may choose. Sent with each valuation so the UI enforces the same range.
+DISCOUNT_RATE_MIN = 0.01
+DISCOUNT_RATE_MAX = 0.5
 # Nothing is projected beyond this, so a drug with no known exclusivity date cannot be
 # valued in perpetuity by accident.
 HORIZON_YEARS = 25

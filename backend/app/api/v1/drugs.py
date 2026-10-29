@@ -1,8 +1,6 @@
 """Drug models and the sum-of-the-parts valuation built from them."""
 from __future__ import annotations
 
-import json
-
 from flask import Blueprint, current_app, jsonify
 from marshmallow import EXCLUDE, Schema, fields, validate
 
@@ -61,8 +59,7 @@ class ValuationSchema(ValuationAssumptionsSchema):
 
 
 def _asset_to_dict(row):
-    extracted = json.loads(row.extracted) if row.extracted else {}
-    overrides = json.loads(row.overrides) if row.overrides else {}
+    extracted, overrides = row.extracted_values, row.override_values
     return {
         "id": row.id, "key": row.key, "name": row.name, "kind": row.kind, "origin": row.origin,
         "indication": row.indication, "phase": row.phase,
@@ -123,8 +120,7 @@ def update_drug(asset_id):
     if data.get("reset_overrides"):
         row.overrides = None
     if "overrides" in data:
-        current = json.loads(row.overrides) if row.overrides else {}
-        row.overrides = json.dumps({**current, **data["overrides"]})
+        row.apply_overrides(data["overrides"])
     if "included" in data:
         row.included = data["included"]
     db.session.commit()

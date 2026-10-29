@@ -167,7 +167,8 @@ export default function ValuationPanel({
   useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current); }, []);
 
   const revalue = (rate: number) => {
-    if (!Number.isFinite(rate) || rate < 0.01 || rate > 0.5) return;
+    const bounds = result?.discount_rate_bounds;
+    if (!bounds || !Number.isFinite(rate) || rate < bounds.min || rate > bounds.max) return;
     setError(null);
     setAutomatic(false);
     setDiscountRate(rate);
@@ -300,7 +301,7 @@ export default function ValuationPanel({
             <div className="valuation-assumptions rounded-2xl border border-outline-variant p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div><h3 className="text-sm font-semibold">{equityRate ? "Discounting excess returns" : "Discounting future cash flows"}</h3><p className="mt-1 max-w-lg text-xs leading-relaxed text-on-surface-variant">{equityRate ? "Earnings above book belong to shareholders, so they are discounted at the estimated cost of equity, not WACC. Explore your own rate." : "Use the company’s estimated weighted average cost of capital (WACC), or explore your own rate."}</p></div>
-                <label className="text-xs text-on-surface-variant">{equityRate ? "Cost of equity (%)" : "Discount rate (%)"}<input type="number" step={0.5} min={1} max={50} disabled={!!status} value={+(discountRate * 100).toFixed(1)} onChange={event => revalue(Number(event.target.value) / 100)} className="mt-1 block w-24 rounded-xl border border-outline-variant bg-background px-3 py-2 font-mono text-sm text-on-surface focus-visible:outline-primary" /></label>
+                <label className="text-xs text-on-surface-variant">{equityRate ? "Cost of equity (%)" : "Discount rate (%)"}<input type="number" step={0.5} min={result.discount_rate_bounds.min * 100} max={result.discount_rate_bounds.max * 100} disabled={!!status} value={+(discountRate * 100).toFixed(1)} onChange={event => revalue(Number(event.target.value) / 100)} className="mt-1 block w-24 rounded-xl border border-outline-variant bg-background px-3 py-2 font-mono text-sm text-on-surface focus-visible:outline-primary" /></label>
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low p-3 text-xs">
                 <span>{equityRate ? "Estimated cost of equity" : result.wacc.status === "fallback" ? "Fallback rate" : "Estimated company WACC"}: <strong>{formatPct(equityRate ? result.wacc.cost_of_equity : result.wacc.rate, 2)}</strong></span>

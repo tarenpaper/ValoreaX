@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models import DrugAsset
 from app.services.subgroup import DCF, DRUG_RNPV, classify, industry_hint
 
 
@@ -12,8 +13,8 @@ def metrics(**values):
 
 
 def drug(kind, base_revenue=0, name="Drugamab", included=True):
-    return SimpleNamespace(kind=kind, name=name, xbrl_member=None, included=included,
-                           extracted=json.dumps({"base_revenue": base_revenue}), overrides=None)
+    return DrugAsset(kind=kind, name=name, xbrl_member=None, included=included,
+                     extracted=json.dumps({"base_revenue": base_revenue}), overrides=None)
 
 
 def company(industry):

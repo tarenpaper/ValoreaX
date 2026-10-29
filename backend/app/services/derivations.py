@@ -22,6 +22,7 @@ from app.models import (
     MarketPrice,
     NewsArticle,
 )
+from app.models.drug import PIPELINE
 from app.services.biotech_profile import build_profile, runway_quarters
 from app.services.signals import BASIS_DCF, BASIS_OWN_RANGE, BASIS_PEER, BASIS_RESIDUAL_INCOME
 
@@ -445,7 +446,7 @@ def derive_structural_signal_inputs(session, company, valuation=None) -> dict:
             inputs["exclusivity_years"] = round(
                 sum(rnpv * years for rnpv, years in weighted) / weight_sum, 3)
 
-    pipeline = sum(a["rnpv"] for a in valued if a["kind"] == "pipeline")
+    pipeline = sum(a["rnpv"] for a in valued if a["kind"] == PIPELINE)
     inputs["pipeline_value_share"] = round(max(0.0, pipeline) / total, 4)
 
     top = max(valued, key=lambda a: a["rnpv"])
