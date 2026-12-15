@@ -1,8 +1,10 @@
 import { formatNumber } from "../format";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { ClinicalMLView } from "../types";
 import ProgrammeEstimate from "./ProgrammeEstimate";
+import { useSegmentIndicator } from "./segmented";
+import { countTrials, ESTIMATE_FILTERS, type EstimateFilter, orderTrials } from "./trialList";
 import { ErrorNote, Spinner } from "./ui";
 
 export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; onIngest?: () => void }) {
@@ -10,13 +12,23 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(12);
+  const [filter, setFilter] = useState<EstimateFilter>("all");
   const generation = useRef(0);
+  const filterSwitch = useSegmentIndicator<HTMLDivElement>(`${!!data}-${filter}`);
+  const trials = useMemo(() => orderTrials(data?.trials ?? [], filter), [data, filter]);
+  const counts = useMemo(() => countTrials(data?.trials ?? []), [data]);
+
+  function choose(value: EstimateFilter) {
+    setFilter(value);
+    setVisible(12);
+  }
 
   useEffect(() => {
     const current = ++generation.current;
     setData(null);
     setError(null);
     setVisible(12);
+    setFilter("all");
     setBusy(false);
     api.clinicalML(ticker).then(result => {
       if (generation.current === current) setData(result);
@@ -34,6 +46,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
       const result = await api.ingestClinicalML(ticker);
       if (generation.current === current) {
         setData(result);
+        setVisible(12);
         onIngest?.();
       }
     } catch (err) {
@@ -72,16 +85,28 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
           </article>)}
         </div>
       </div>}
-      {data.trials.length > 0 && <div className="mb-1 mt-5 flex flex-wrap gap-3 border-t border-outline-variant pt-4 text-xs text-on-surface-variant">
-        <span>{data.trials.length} registry studies</span>
-        {data.retrieved_at && <span>Retrieved {new Date(data.retrieved_at).toLocaleString()}</span>}
-        {data.truncated && <span>Partial cohort; ingestion limit reached</span>}
+      {data.trials.length > 0 && <div className="mb-1 mt-5 border-t border-outline-variant pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-3 text-xs text-on-surface-variant">
+            <span>{data.trials.length} registry studies · highest estimated chance first</span>
+            {data.retrieved_at && <span>Retrieved {new Date(data.retrieved_at).toLocaleString()}</span>}
+            {data.truncated && <span>Partial cohort; ingestion limit reached</span>}
+          </div>
+          <div ref={filterSwitch.group} className="relative flex rounded-full bg-surface-container p-1" role="group" aria-label="Show studies">
+            <span ref={filterSwitch.indicator} className="seg-indicator seg-pill is-round" aria-hidden="true" />
+            {ESTIMATE_FILTERS.map(option => <button key={option.value} type="button" aria-pressed={filter === option.value} onClick={() => choose(option.value)}
+              className={`relative z-[1] min-h-8 rounded-full px-3 py-1 text-xs transition-colors ${filter === option.value ? "font-medium text-on-surface" : "text-on-surface-variant hover:text-on-surface"}`}>
+              {option.label} <span className="font-mono tabular-nums">{counts[option.value]}</span>
+            </button>)}
+          </div>
+        </div>
+        {trials.length === 0 && <p className="mt-3 text-sm text-on-surface-variant">{filter === "estimated" ? "No study has an estimate yet. Each study under No estimate says why." : "Every study has an estimate."}</p>}
       </div>}
       {/* The waiting-model note already invites collecting evidence, so it is not said twice. */}
       {data.trials.length === 0 && !(data.ingestion_enabled && data.model_status === "not_configured") && <p className="mt-3 text-sm text-on-surface-variant">{data.ingestion_enabled ? "Ingest trial evidence to inspect drug interventions, indications, and prediction coverage." : "Enable the ClinicalTrials.gov provider to collect real trial evidence."}</p>}
-      <div className="max-h-[580px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Clinical trial evidence, scroll for more studies" tabIndex={data.trials.length > 4 ? 0 : undefined}>
+      <div className="max-h-[580px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Clinical trial evidence, scroll for more studies" tabIndex={trials.length > 4 ? 0 : undefined}>
       <div className="divide-y divide-outline-variant/60">
-        {data.trials.slice(0, visible).map(trial => <article key={trial.nct_id} className="py-4">
+        {trials.slice(0, visible).map(trial => <article key={trial.nct_id} className="py-4">
           <div className="flex items-start justify-between gap-3">
             <span className="text-xs"><a href={trial.source_url} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-primary hover:underline">{trial.nct_id}</a>{trial.company_match === "drug_name_search" && <span className="text-on-surface-variant"> · found by drug name</span>}</span>
             <span className="text-xs text-on-surface-variant">{trial.phase.replaceAll("PHASE", "Phase ").replaceAll("+", " / ")}{trial.next_phase ? ` → ${trial.next_phase.replace("PHASE", "Phase ")}` : ""}</span>
@@ -99,7 +124,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
           </div>
         </article>)}
       </div>
-      {data.trials.length > visible && <button onClick={() => setVisible(value => value + 12)} className="mt-4 text-sm font-medium text-primary hover:underline">Show more trials</button>}
+      {trials.length > visible && <button onClick={() => setVisible(value => value + 12)} className="mt-4 text-sm font-medium text-primary hover:underline">Show more trials</button>}
       </div>
       <details className="mt-4 text-xs text-on-surface-variant"><summary className="cursor-pointer">Coverage and limitations</summary><ul className="mt-2 list-disc space-y-1 pl-4">{data.limitations.map(note => <li key={note}>{note}</li>)}</ul></details>
     </>}
