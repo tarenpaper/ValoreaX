@@ -27,6 +27,12 @@ MODEL_PHASE = {"phase_1": "PHASE1", "phase_1_2": "PHASE1", "phase_2": "PHASE2", 
 NEXT_PHASE = {"phase_1": "phase_2", "phase_1_2": "phase_2", "phase_2": "phase_3", "phase_2_3": "phase_3"}
 # The model may move the published pass rate's odds by at most this factor either way.
 MAX_ODDS_FACTOR = 2.0
+# Registry phase of a scored trial -> the valuation phase whose published rate applies.
+TRIAL_PHASE = {"PHASE1": "phase_1", "PHASE2": "phase_2"}
+# Readouts this far ahead count toward the signal's catalyst component.
+OUTLOOK_HORIZON_DAYS = 365
+# A drug with no value in the valuation still counts, a little: 2% of the company.
+UNVALUED_WEIGHT = 0.02
 # Shorter names match too much by substring ("ab" is inside many drug names).
 MIN_NAME_LENGTH = 4
 # Words that say nothing about which disease a trial studies.
@@ -167,11 +173,93 @@ def programme_estimate(trials: list[dict], artifact: dict | None, *, name: str,
         chosen, basis = scored, "drug_trials"
     for t in chosen:
         t["used"] = True
-    probability = sum(t["probability"] for t in chosen) / len(chosen)
+    result["basis"] = basis
+    return _shifted(result, sum(t["probability"] for t in chosen) / len(chosen), reference)
+
+
+def _shifted(result: dict, probability: float, reference: float) -> dict:
+    """Fill in the model's view: its score, the phase average and the shifted pass rate."""
     adjusted, factor, capped = adjust(result["benchmark_pass_probability"], probability, reference)
     result.update(status="available", model_probability=probability, reference_probability=reference,
-                  odds_factor=factor, capped=capped, pass_probability=adjusted, basis=basis)
+                  odds_factor=factor, capped=capped, pass_probability=adjusted)
     return result
+
+
+def readout_estimate(trial: dict | None, artifact: dict | None) -> dict:
+    """The chance that the drug advances after this readout, from the readout's own trial."""
+    phase = TRIAL_PHASE.get((trial or {}).get("phase") or "")
+    result = {
+        "nct_id": (trial or {}).get("nct_id"), "phase": phase, "next_phase": NEXT_PHASE.get(phase or ""),
+        "status": "unavailable", "reason": None,
+        "benchmark_pass_probability": benchmark_pass(phase) if phase else None,
+        "model_probability": None, "reference_probability": None, "odds_factor": None,
+        "capped": False, "pass_probability": None, "max_odds_factor": MAX_ODDS_FACTOR,
+    }
+    if artifact is None or artifact.get("status") != "research_candidate":
+        result["reason"] = "No evaluated clinical model is loaded."
+    elif trial is None:
+        result["reason"] = ("This readout's trial has not been ingested yet: use Ingest trial evidence "
+                            "under Clinical phase advancement.")
+    elif phase is None:
+        result["reason"] = "The model covers standalone Phase 1 and Phase 2 trials only."
+    elif trial.get("probability") is None:
+        result["reason"] = (trial.get("reasons") or ["The model abstained for this trial."])[0]
+    elif (reference := phase_reference(artifact, trial["phase"])) is None:
+        result["reason"] = "The model has no held-out average for this phase to compare against."
+    else:
+        return _shifted(result, trial["probability"], reference)
+    return result
+
+
+def outlook_factor(estimate: dict) -> float:
+    """-1..+1: how far the model moves the published odds, as a share of the most it may."""
+    return math.log(estimate["odds_factor"]) / math.log(MAX_ODDS_FACTOR)
+
+
+def readout_outlook(readouts: list[dict], assets: list[dict]) -> dict | None:
+    """Value-weighted model view of a company's upcoming readouts, or None without one.
+
+    ``readouts`` carry drug_program, nct_id, expected_date and an available estimate;
+    ``assets`` are the valued drugs (name, aliases, rnpv). Each drug counts by its share
+    of the company's drug value, so the outlook also says how much value is at stake:
+    readouts for a drug worth 5% of the company move it a twentieth as far as readouts
+    for the whole company. Several readouts of one drug are averaged first.
+    """
+    if not readouts:
+        return None
+    total = sum(max(a["rnpv"] or 0.0, 0.0) for a in assets)
+    drugs: dict[str, dict] = {}
+    for readout in readouts:
+        program = _compact(readout["drug_program"])
+        asset = next((a for a in assets if any(k in program for k in drug_keys(a["name"], a.get("aliases")))),
+                     None)
+        name = asset["name"] if asset else readout["drug_program"]
+        share = (max(asset["rnpv"] or 0.0, 0.0) / total) if asset and total else 0.0
+        entry = drugs.setdefault(name, {"drug": name, "value_share": share,
+                                        "weight": share if share > 0 else UNVALUED_WEIGHT,
+                                        "valued": share > 0, "readouts": []})
+        estimate = readout["estimate"]
+        entry["readouts"].append({
+            "nct_id": readout["nct_id"], "expected_date": readout["expected_date"],
+            "pass_probability": estimate["pass_probability"],
+            "benchmark_pass_probability": estimate["benchmark_pass_probability"],
+            "odds_factor": estimate["odds_factor"], "factor": outlook_factor(estimate)})
+    for entry in drugs.values():
+        n = len(entry["readouts"])
+        entry["factor"] = sum(r["factor"] for r in entry["readouts"]) / n
+        entry["pass_probability"] = sum(r["pass_probability"] for r in entry["readouts"]) / n
+        entry["benchmark_pass_probability"] = sum(r["benchmark_pass_probability"] for r in entry["readouts"]) / n
+    weight = min(1.0, sum(e["weight"] for e in drugs.values()))
+    # Weights are shares of one company, so they sum to at most 1; the cap guards the
+    # small fixed weight of unvalued drugs.
+    factor = max(-1.0, min(1.0, sum(e["weight"] * e["factor"] for e in drugs.values())))
+    ranked = sorted(drugs.values(), key=lambda e: -e["weight"])
+    note = "; ".join(
+        f"{e['drug']} {e['pass_probability']:.0%} vs {e['benchmark_pass_probability']:.0%} published"
+        + (f" ({e['value_share']:.0%} of drug value)" if e["valued"] else " (not valued)")
+        + (f" over {len(e['readouts'])} readouts" if len(e["readouts"]) > 1 else "")
+        for e in ranked[:3]) + (f"; {len(ranked) - 3} more" if len(ranked) > 3 else "")
+    return {"factor": factor, "value_at_stake": weight, "drugs": ranked, "note": note}
 
 
 def weigh_tree(estimate: dict, tree: dict) -> dict:

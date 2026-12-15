@@ -279,3 +279,42 @@ def test_auto_derived_signal_values_the_company_once(client, ingested, monkeypat
     monkeypatch.setattr("app.services.signal_inputs.value_company", counting)
     assert client.post(f"{V1}/companies/VALX/signals", json={"manual_confidence": 0.8}).status_code == 201
     assert calls["n"] == 1
+
+
+def test_the_model_reads_upcoming_readouts_only_without_a_recent_outcome(client, ingested, app, monkeypatch):
+    from datetime import date, timedelta
+
+    from app.extensions import db
+    from app.models import CatalystEvent
+    from app.services import signal_inputs
+    asked = []
+
+    def outlook(session, company, config, as_of, valuation):
+        asked.append(as_of)
+        return {"factor": 0.5, "value_at_stake": 0.4, "drugs": [],
+                "note": "VLX-9 45% vs 29% published (40% of drug value)"}
+
+    monkeypatch.setattr(signal_inputs, "outlook_for_signal", outlook)
+    with app.app_context():
+        company_id = ingested["company"]["id"]
+        db.session.add(CatalystEvent(
+            company_id=company_id, drug_program="VLX-310", event_type="phase_readout",
+            trial_phase="Phase 2", expected_date=date.today() - timedelta(days=90),
+            actual_date=date.today() - timedelta(days=85), outcome="positive", source="manual"))
+        db.session.commit()
+    # A Phase 2 readout resolved positive 85 days ago, and that decides.
+    body = client.post(f"{V1}/companies/VALX/signals", json={}).get_json()
+    catalyst = next(c for c in body["components"] if c["name"] == "catalyst_outcome")
+    assert catalyst["basis"] is None and catalyst["input_value"] == "positive" and not asked
+    with app.app_context():
+        event = db.session.query(CatalystEvent).filter_by(drug_program="VLX-310").one()
+        event.actual_date = date.today() - timedelta(days=200)
+        db.session.commit()
+    body = client.post(f"{V1}/companies/VALX/signals", json={}).get_json()
+    catalyst = next(c for c in body["components"] if c["name"] == "catalyst_outcome")
+    assert catalyst["basis"] == "clinical_model" and catalyst["contribution"] == 5.0
+    assert body["auto_derived"]["catalyst_outcome"].startswith("clinical model (experimental)")
+    assert "40% of drug value at stake" in body["auto_derived"]["catalyst_outcome"]
+    # A user-supplied outcome is never replaced.
+    body = client.post(f"{V1}/companies/VALX/signals", json={"catalyst_outcome": "negative"}).get_json()
+    assert next(c for c in body["components"] if c["name"] == "catalyst_outcome")["input_value"] == "negative"

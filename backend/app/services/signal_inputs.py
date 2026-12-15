@@ -20,6 +20,7 @@ from app.models import (
 )
 from app.models.drug import PIPELINE
 from app.services.cache_service import CacheService
+from app.services.clinical_ml import outlook_for_signal
 from app.services.derivations import biotech_profile
 from app.services.market_returns import (
     PriceHistory,
@@ -79,7 +80,10 @@ def next_catalyst_context(session, company_id: int, as_of: date | None = None) -
     outcome = resolved[0].outcome if resolved else ("pending" if upcoming else None)
     event_type = resolved[0].event_type if resolved else (upcoming[0].event_type if upcoming else None)
     days_to_next = (upcoming[0].expected_date - as_of).days if upcoming else None
-    return {"catalyst_outcome": outcome, "event_type": event_type, "days_to_next_catalyst": days_to_next}
+    resolved_on = (resolved[0].actual_date or resolved[0].expected_date) if resolved else None
+    return {"catalyst_outcome": outcome, "event_type": event_type, "days_to_next_catalyst": days_to_next,
+            "resolved_on": resolved_on,
+            "next_event_type": upcoming[0].event_type if upcoming else None}
 
 
 # --- Signal inputs derived from the drug valuation, filings and news ----------------
@@ -87,6 +91,9 @@ def next_catalyst_context(session, company_id: int, as_of: date | None = None) -
 PEER_SET_MIN = 3                  # fewer valued peers than this and the median means nothing
 OWN_RANGE_MIN_OBSERVATIONS = 30   # a trailing median needs a real window, not a few closes
 NEWS_WINDOW_DAYS = 90
+# A resolved catalyst outcome older than this no longer outranks the model's view of
+# the readouts ahead.
+RECENT_OUTCOME_DAYS = 180
 NEWS_IMPACT_TIERS = ("critical", "high")
 # A provider's own sentiment score is trusted above our keyword heuristic.
 NEWS_METHOD_WEIGHT = {"provider": 1.0, "heuristic": 0.6}
@@ -352,6 +359,18 @@ def assemble_signal_inputs(session, company, given: dict, config, as_of: date) -
         derived_from["news_sentiment"] = "news_articles (high impact only)"
 
     context = next_catalyst_context(session, company.id, as_of=as_of)
+    # A real outcome from the last six months decides the catalyst component. Otherwise
+    # the clinical model's view of the coming year's readouts does, if it has one.
+    recent = context["resolved_on"] is not None and (as_of - context["resolved_on"]).days <= RECENT_OUTCOME_DAYS
+    if kwargs["catalyst_outcome"] is None and not recent:
+        outlook = outlook_for_signal(session, company, config, as_of, own_valuation)
+        if outlook is not None:
+            kwargs.update(catalyst_outcome="pending", event_type=context["next_event_type"],
+                          readout_outlook=round(outlook["factor"], 4),
+                          readout_outlook_note=outlook["note"])
+            derived_from["catalyst_outcome"] = (
+                f"clinical model (experimental) on readouts due within a year; "
+                f"{outlook['value_at_stake']:.0%} of drug value at stake")
     for key in ("catalyst_outcome", "event_type", "days_to_next_catalyst"):
         if kwargs[key] is None and context[key] is not None:
             kwargs[key] = context[key]

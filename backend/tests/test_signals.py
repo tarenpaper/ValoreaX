@@ -423,3 +423,21 @@ def test_without_benchmark_history_the_reference_says_it_is_unadjusted(db):
     derived = derive_valuation_signal_inputs(db.session, company, benchmark_symbol="XLV")
     assert derived["valuation_basis"] == BASIS_OWN_RANGE
     assert "no benchmark to adjust against" in derived["valuation_basis_detail"]
+
+
+def test_the_clinical_model_scores_a_pending_readout_at_half_the_catalyst_weight():
+    from app.services.signals import MODEL_CATALYST_SHARE, W_CATALYST
+    full = component(score_signal(SignalInputs(catalyst_outcome="pending", event_type="phase_readout",
+                                               readout_outlook=1.5, readout_outlook_note="VX-1 45%")),
+                     "catalyst_outcome")
+    assert full["contribution"] == W_CATALYST * MODEL_CATALYST_SHARE and full["basis"] == "clinical_model"
+    assert "VX-1 45%" in full["explanation"] and "experimental" in full["explanation"]
+    down = component(score_signal(SignalInputs(catalyst_outcome="pending", readout_outlook=-0.4)),
+                     "catalyst_outcome")
+    assert down["contribution"] == round(-0.4 * W_CATALYST * MODEL_CATALYST_SHARE, 2)
+    # A resolved outcome ignores the model, and a pending one without it stays neutral.
+    resolved = component(score_signal(SignalInputs(catalyst_outcome="negative", readout_outlook=1.0)),
+                         "catalyst_outcome")
+    assert resolved["contribution"] == -W_CATALYST and resolved["basis"] is None
+    assert component(score_signal(SignalInputs(catalyst_outcome="pending")), "catalyst_outcome")[
+        "contribution"] == 0

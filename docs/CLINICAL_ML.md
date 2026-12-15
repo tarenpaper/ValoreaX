@@ -304,9 +304,23 @@ score and the model's average held-out prediction for that phase, capped at 2×
 either way. A drug the model rates average keeps the published rate. Comparing
 against the model's own average also cancels its tendency to over-predict.
 
-What does not change: today's value, the rNPV probabilities, the success and
-failure values and the stock signal all still use the published rates. The model
-line is shown beside them and computed outside the cached valuation.
+What does not change: today's value, the rNPV probabilities and the success and
+failure values all still use the published rates. The model line is shown beside
+them and computed outside the cached valuation.
+
+## Use in ValoreaX: upcoming readouts and the signal
+
+* **Clinical catalysts tab.** Each upcoming Phase 1 or Phase 2 registry readout shows
+  the chance its own trial leads to the next phase, beside the published rate, shifted
+  as above. Readouts of other phases show nothing; a Phase 1 or Phase 2 readout without
+  an estimate says why.
+* **Ingest.** "Ingest trial evidence" also fetches every pending registry readout's trial
+  by its NCT ID (up to 100), so the readouts on the timeline are covered even when the
+  sponsor and drug-name searches miss them.
+* **Signal.** Without a resolved catalyst from the last six months, the catalyst factor
+  reads the readouts due within a year: each drug's shift weighted by its share of drug
+  value, at most ±10 of 20 points. See [SIGNALS.md](SIGNALS.md#upcoming-readouts-and-the-clinical-model).
+  A run for a past date uses only trial evidence ingested by then.
 
 Primary references: [ClinicalTrials.gov study structure](https://clinicaltrials.gov/data-api/about-api/study-data-structure),
 [ClinicalTrials.gov phase definitions](https://clinicaltrials.gov/study-basics),

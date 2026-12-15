@@ -93,7 +93,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
       <p className="text-sm text-on-surface-variant">Trial readouts and registry milestones for {ticker}, soonest first.</p>
     </header>
     <div className="grid items-start gap-6 xl:grid-cols-12">
-      <div className="min-w-0 xl:col-span-7" data-vt="catalysts"><CatalystTimeline ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[760px]" /></div>
+      <div className="min-w-0 xl:col-span-7" data-vt="catalysts"><CatalystTimeline key={`catalysts-${ticker}-${clinicalRevision}`} ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[760px]" /></div>
       <div className="min-w-0 space-y-6 xl:col-span-5">
         <ResearchPanel key={`clinical-${ticker}-${clinicalRevision}`} ticker={ticker} scope="clinical" />
         <ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} />

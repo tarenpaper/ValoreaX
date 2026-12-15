@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { Catalyst, CatalystOutcome } from "../types";
+import { formatNumber, formatPct } from "../format";
+import type { Catalyst, CatalystOutcome, ReadoutEstimate } from "../types";
 import { ErrorNote, Icon, Spinner, TerminalPanel } from "./ui";
 
 const OUTCOMES: CatalystOutcome[] = ["pending", "positive", "negative", "mixed", "withdrawn"];
@@ -13,6 +14,30 @@ const OUTCOME_TEXT: Record<CatalystOutcome, string> = {
   withdrawn: "text-on-surface-variant",
   pending: "text-on-surface-variant",
 };
+
+const nextPhase = (phase: string | null) => phase ? phase.replace("phase_", "Phase ") : "the next phase";
+
+/** The model's chance this readout leads on, beside the published rate it shifts. */
+export function ReadoutChance({ estimate, trialPhase }: { estimate: ReadoutEstimate; trialPhase: string | null }) {
+  if (estimate.status !== "available" || estimate.pass_probability === null || estimate.odds_factor === null
+    || estimate.model_probability === null || estimate.reference_probability === null) {
+    // Later-phase readouts are outside the model, so they need no note.
+    return trialPhase === "Phase 1" || trialPhase === "Phase 2"
+      ? <p className="mt-1 text-[11px] leading-relaxed text-on-surface-variant">No model estimate: {estimate.reason}</p>
+      : null;
+  }
+  const up = estimate.odds_factor >= 1;
+  const factor = up ? estimate.odds_factor : 1 / estimate.odds_factor;
+  return <details className="mt-1 text-xs text-on-surface-variant">
+    <summary className="cursor-pointer list-none">
+      <span className="font-mono font-semibold tabular-nums text-on-surface">{formatPct(estimate.pass_probability, 0)}</span> chance of reaching {nextPhase(estimate.next_phase)}
+      {" · "}published {formatPct(estimate.benchmark_pass_probability, 0)} · experimental model
+    </summary>
+    <p className="mt-1 leading-relaxed">
+      The model scores this trial {formatPct(estimate.model_probability, 0)} against {formatPct(estimate.reference_probability, 0)} for the average recent trial at its phase, which {up ? "raises" : "lowers"} the published odds {formatNumber(factor, 1)}×{estimate.capped ? `, the most it may (${formatNumber(estimate.max_odds_factor, 0)}×)` : ""}. It feeds the signal's catalyst factor, weighted by the drug's share of the valuation.
+    </p>
+  </details>;
+}
 
 export default function CatalystTimeline({
   ticker,
@@ -91,6 +116,7 @@ export default function CatalystTimeline({
           {c.indication ? `: ${c.indication}` : ""}
           {c.source_url && <>{" · "}<a href={c.source_url} target="_blank" rel="noopener noreferrer" className="font-mono hover:text-primary hover:underline">{c.external_id ?? "Source record"}</a></>}
         </p>
+        {c.advancement && upcoming.includes(c) && <ReadoutChance estimate={c.advancement} trialPhase={c.trial_phase} />}
       </div>
       <select
         aria-label={`Outcome for ${c.drug_program}`}

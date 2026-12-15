@@ -603,3 +603,55 @@ def test_bundle_ships_only_a_passing_model_with_the_serving_index(trained, tmp_p
     model_path.write_text(json.dumps(failed))
     with pytest.raises(ValueError, match="passed held-out evaluation"):
         bundle(str(model_path), str(index_path), str(tmp_path / "out2"))
+
+
+def test_readouts_are_fetched_by_id_and_estimated_point_in_time(client, db, app, monkeypatch):
+    from datetime import date, timedelta
+
+    from app.models import CatalystEvent
+    from app.services.clinical_ml import readout_estimates
+    company = Company(ticker="READ", name="Readout sponsor", owner_id=ACCOUNT_ID)
+    db.session.add(company)
+    db.session.flush()
+    soon = date.today() + timedelta(days=60)
+    db.session.add_all([
+        CatalystEvent(company_id=company.id, drug_program="VX-121", event_type="phase_readout",
+                      trial_phase="Phase 2", expected_date=soon, outcome="pending",
+                      source="clinicaltrials", external_id="NCT00000003"),
+        # Past, resolved and manual events are not readouts to fetch.
+        CatalystEvent(company_id=company.id, drug_program="VX-121", event_type="phase_readout",
+                      expected_date=date.today() - timedelta(days=5), outcome="pending",
+                      source="clinicaltrials", external_id="NCT00000004"),
+        CatalystEvent(company_id=company.id, drug_program="VX-121", event_type="pdufa",
+                      expected_date=soon, outcome="pending", source="manual"),
+    ])
+    db.session.commit()
+    app.config["CATALYST_PROVIDER"] = "clinicaltrials"
+    calls = []
+
+    def fetch(self, **kwargs):
+        calls.append(kwargs)
+        return StudyBatch([study(3)] if kwargs.get("ids") else [study(1)], False)
+
+    monkeypatch.setattr(ClinicalTrialsCatalystProvider, "fetch_studies", fetch)
+    data = client.post("/api/v1/companies/READ/clinical-ml/ingest").get_json()
+    assert [c.get("ids") for c in calls] == [None, ["NCT00000003"]]
+    assert {t["nct_id"]: t["company_match"] for t in data["trials"]}["NCT00000003"] == "catalyst_readout"
+    listed = client.get("/api/v1/companies/READ/catalysts").get_json()["catalysts"]
+    by_id = {c["external_id"]: c["advancement"] for c in listed}
+    assert by_id["NCT00000003"]["reason"] == "No evaluated clinical model is loaded."
+    assert by_id["NCT00000004"] is None and by_id[None] is None
+    # With a passing model, the readout is estimated from its own trial, but a signal run
+    # for a date before the cohort was retrieved could not have seen that trial.
+    from app.services import clinical_ml
+    artifact = {"status": "research_candidate", "evaluation": {"by_phase": {
+        "PHASE2": {"calibration_bins": [{"count": 1, "mean_prediction": 0.2}]}}}}
+    monkeypatch.setattr(clinical_ml, "load_model", lambda config: (artifact, None))
+    monkeypatch.setattr(clinical_ml, "scored_trials", lambda payload, model: [
+        {"nct_id": row["nct_id"], "phase": "PHASE2", "probability": 0.3, "reasons": []}
+        for row in payload.get("snapshots", [])])
+    db.session.refresh(company)
+    today = readout_estimates(db.session, company, app.config, date.today())
+    assert [e["status"] for e in today.values()] == ["available"]
+    past = readout_estimates(db.session, company, app.config, date.today() - timedelta(days=30))
+    assert all("not been ingested" in e["reason"] for e in past.values())

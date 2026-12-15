@@ -21,6 +21,7 @@ const BASIS_LABEL: Record<string, string> = {
   own_range: "vs usual",
   dcf_value: "vs DCF",
   manual_upside: "manual",
+  clinical_model: "model",
 };
 
 const DISCLAIMER = (

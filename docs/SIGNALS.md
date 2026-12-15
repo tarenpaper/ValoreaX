@@ -19,7 +19,7 @@ Contributions sum to a score in [-100, +100].
 
 The confidence floor comes first: a high score on thin data is a WATCHLIST, not a call.
 
-## Components (engine `v5`)
+## Components (engine `v6`)
 
 Version 5 adds a distinct `dcf_value` valuation basis for companies using the consolidated
 cash-flow fallback. Price/DCF is compared with 1× modeled value, with growth/WACC dependence
@@ -30,12 +30,26 @@ continue to use the peer median or the company's own price range.
 | Component | Weight | Fed by |
 | --- | --- | --- |
 | `valuation` | 25 | price ÷ sum-of-the-parts value, vs a reference multiple |
-| `catalyst_outcome` | 20 | the latest resolved catalyst, scaled for high-impact events |
+| `catalyst_outcome` | 20 | the latest resolved catalyst, scaled for high-impact events; else the clinical model's view of upcoming readouts (at most 10) |
 | `exclusivity_runway` | 15 | revenue-weighted years to loss of exclusivity |
 | `financial_health` | 15 | runway or FCF margin, plus dilution |
 | `analyst_consensus` | 15 | the rating distribution, normalised to a tilt |
 | `abnormal_return` | 5 | issuer return minus benchmark |
 | `news_sentiment` | 5 | high-impact articles only |
+
+### Upcoming readouts and the clinical model
+
+A resolved catalyst from the last 180 days decides `catalyst_outcome`. Without one,
+the experimental clinical model ([CLINICAL_ML.md](CLINICAL_ML.md)) reads the Phase 1
+and Phase 2 registry readouts due within a year. For each readout's own trial it says how
+far the drug's chance of reaching the next phase sits above or below the published rate,
+as a share of the most it may move it (2× in odds): −1 to +1. A drug's readouts are
+averaged, and each drug counts by its share of the company's drug value (2% when the
+valuation gives it no value), so the factor also says how much value is at stake. It may
+use at most half the catalyst weight, ±10, and is labelled `model`. With no estimate the
+component falls back to the earlier rule: an older resolved outcome, or a pending
+readout at zero. A run for a past date uses only trial evidence ingested by then, and an
+outcome the user supplies is never replaced. This came in with engine `v6`.
 
 A missing input produces **no component**, never a zero. `skipped` names each absent factor
 and why, because a gap is not a neutral reading.

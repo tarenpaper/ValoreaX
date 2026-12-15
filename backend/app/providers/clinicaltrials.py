@@ -178,14 +178,15 @@ class ClinicalTrialsCatalystProvider(CatalystProvider):
         self._max_studies = max_studies
 
     def fetch_studies(self, *, query: str | None = None, sponsor: str | None = None,
-                      intervention: str | None = None, limit: int = 1000) -> StudyBatch:
+                      intervention: str | None = None, ids: list[str] | None = None,
+                      limit: int = 1000) -> StudyBatch:
         """Full records for ML, including studies without milestone dates.
 
         Bounded pagination is explicit: callers must disclose truncated cohorts.
         No status filter is applied, avoiding an active-trials-only training cohort.
         """
-        if not (query or sponsor or intervention) or not 1 <= limit <= 100_000:
-            raise ValueError("Supply a query, sponsor or intervention and a limit between 1 and 100000.")
+        if not (query or sponsor or intervention or ids) or not 1 <= limit <= 100_000:
+            raise ValueError("Supply a query, sponsor, intervention or IDs and a limit between 1 and 100000.")
         self._session.mount("https://", HTTPAdapter(max_retries=Retry(
             total=3, backoff_factor=0.5, status_forcelist=[429, 500, 502, 503, 504],
             allowed_methods=["GET"], respect_retry_after_header=False,
@@ -196,6 +197,10 @@ class ClinicalTrialsCatalystProvider(CatalystProvider):
             params["query.term"] = query
         if intervention:
             params["query.intr"] = intervention
+        if ids:
+            if not all(re.fullmatch(r"NCT\d{8}", nct) for nct in ids):
+                raise ValueError("Study IDs must be NCT identifiers.")
+            params["filter.ids"] = ",".join(ids)
         if sponsor:
             params["query.spons"] = _normalize_sponsor(sponsor)
             if not params["query.spons"]:

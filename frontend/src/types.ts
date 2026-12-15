@@ -105,6 +105,23 @@ export interface Catalyst {
   source: string;
   external_id: string | null;
   updated_at: string | null;
+  /** The clinical model's chance this pending registry readout leads to the next phase. */
+  advancement?: ReadoutEstimate | null;
+}
+
+export interface ReadoutEstimate {
+  nct_id: string | null;
+  phase: string | null;
+  next_phase: string | null;
+  status: "available" | "unavailable";
+  reason: string | null;
+  benchmark_pass_probability: number | null;
+  model_probability: number | null;
+  reference_probability: number | null;
+  odds_factor: number | null;
+  capped: boolean;
+  max_odds_factor: number;
+  pass_probability: number | null;
 }
 
 export interface CatalystIngestResponse {

@@ -28,7 +28,7 @@ from dataclasses import asdict, dataclass, field
 
 from app.models.common import SignalType
 
-ENGINE_VERSION = "v5"
+ENGINE_VERSION = "v6"
 
 # Component weights (absolute max contribution of each). They sum to 100.
 W_VALUATION = 25.0
@@ -69,6 +69,9 @@ _OUTCOME_FACTOR = {
     "pending": 0.0,
 }
 _HIGH_IMPACT_EVENTS = {"pdufa", "adcomm", "phase_readout", "approval", "crl"}
+# The clinical model is experimental, so its view of pending readouts may use at most
+# this share of the catalyst weight; a resolved outcome can use all of it.
+MODEL_CATALYST_SHARE = 0.5
 
 # How the valuation component read the price: which reference the multiple was
 # compared against, or that an explicit upside was supplied instead.
@@ -99,6 +102,10 @@ class SignalInputs:
     catalyst_outcome: str | None = None          # pending/positive/negative/mixed/withdrawn
     event_type: str | None = None                # catalyst type (scales resolved-outcome impact)
     days_to_next_catalyst: int | None = None     # proximity of the next expected catalyst
+    # Clinical model on pending readouts: -1..+1, how far it moves the published pass odds,
+    # weighted by each drug's share of drug value. Used only while the outcome is pending.
+    readout_outlook: float | None = None
+    readout_outlook_note: str | None = None      # display only: the drugs behind it
     abnormal_return: float | None = None         # recent return vs benchmark, as a fraction
     analyst_consensus: float | None = None       # rating tilt, -1 (Strong Sell)..+1 (Strong Buy)
     analyst_label: str | None = None             # human label for the explanation (display only)
@@ -195,9 +202,20 @@ def _valuation_component(inputs: SignalInputs) -> SignalComponent | None:
     )
 
 
-def _catalyst_component(outcome: str | None, event_type: str | None) -> SignalComponent | None:
+def _catalyst_component(outcome: str | None, event_type: str | None,
+                        outlook: float | None = None, outlook_note: str | None = None) -> SignalComponent | None:
     if outcome is None:
         return None
+    if outcome.lower() == "pending" and outlook is not None:
+        contribution = _clamp(outlook, -1.0, 1.0) * W_CATALYST * MODEL_CATALYST_SHARE
+        return SignalComponent(
+            name="catalyst_outcome", input_value=round(outlook, 4), weight=W_CATALYST,
+            contribution=round(contribution, 2), basis="clinical_model",
+            explanation=(f"Upcoming readouts, by the experimental clinical model's chance of reaching "
+                         f"the next phase against the published rate ({outlook_note or 'n/a'}); "
+                         f"weighted by drug value, at most ±{W_CATALYST * MODEL_CATALYST_SHARE:.0f} "
+                         f"→ {contribution:+.1f}"),
+        )
     base = _OUTCOME_FACTOR.get(outcome.lower(), 0.0)
     high_impact = (event_type or "").lower() in _HIGH_IMPACT_EVENTS
     mult = 1.2 if high_impact else 1.0
@@ -415,7 +433,8 @@ def score_signal(inputs: SignalInputs) -> SignalResult:
     components = [
         c for c in (
             _valuation_component(inputs),
-            _catalyst_component(inputs.catalyst_outcome, inputs.event_type),
+            _catalyst_component(inputs.catalyst_outcome, inputs.event_type,
+                                inputs.readout_outlook, inputs.readout_outlook_note),
             _exclusivity_component(inputs.exclusivity_years, inputs.pipeline_value_share),
             _financial_health_component(inputs),
             _analyst_component(inputs.analyst_consensus, inputs.analyst_label),

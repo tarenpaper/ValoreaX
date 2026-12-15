@@ -13,6 +13,7 @@ from app.models.serializers import catalyst_to_dict
 from app.providers import ProviderError, get_catalyst_provider
 from app.services.cache_service import CacheService
 from app.services.catalyst_ingestion import ingest_catalysts
+from app.services.clinical_ml import readout_estimates
 
 bp = Blueprint("catalysts", __name__)
 
@@ -38,11 +39,13 @@ def list_catalysts(identifier: str):
         .where(CatalystEvent.company_id == company.id)
         .order_by(CatalystEvent.expected_date)
     ).scalars().all()
+    # The clinical model's chance that each upcoming registry readout leads to the next phase.
+    estimates = readout_estimates(db.session, company, current_app.config)
     return jsonify({
         "company_id": company.id,
         "ticker": company.ticker,
         "count": len(events),
-        "catalysts": [catalyst_to_dict(c) for c in events],
+        "catalysts": [{**catalyst_to_dict(c), "advancement": estimates.get(c.id)} for c in events],
     })
 
 

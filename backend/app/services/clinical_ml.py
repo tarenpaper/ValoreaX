@@ -2,7 +2,7 @@
 import json
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -12,7 +12,14 @@ from app.ml.registry import attach_context, load_index
 from app.models import RawProviderResponse
 from app.models.drug import PIPELINE
 from app.providers.clinicaltrials import ClinicalTrialsCatalystProvider
-from app.services.clinical_programmes import MODEL_PHASE, programme_estimate, weigh_tree
+from app.services.clinical_programmes import (
+    MODEL_PHASE,
+    OUTLOOK_HORIZON_DAYS,
+    programme_estimate,
+    readout_estimate,
+    readout_outlook,
+    weigh_tree,
+)
 
 
 def _resource_key(company):
@@ -33,6 +40,18 @@ def latest_cohort(session, company):
 # also searched by name. Bounded so one ingest stays a few dozen requests.
 MAX_DRUG_SEARCHES = 25
 DRUG_SEARCH_LIMIT = 50
+# Upcoming readouts on the catalyst timeline are fetched by their own trial IDs.
+MAX_READOUTS = 100
+
+
+def pending_readouts(company, as_of: date | None = None) -> list:
+    """Registry catalysts still pending on or after as_of, soonest first."""
+    as_of = as_of or date.today()
+    events = [c for c in company.catalysts
+              if c.source == "clinicaltrials" and c.outcome == "pending" and c.external_id
+              and re.fullmatch(r"NCT\d{8}", c.external_id)
+              and c.expected_date is not None and c.expected_date >= as_of]
+    return sorted(events, key=lambda c: (c.expected_date, c.id or 0))
 
 
 def drug_search_names(company) -> list[str]:
@@ -61,11 +80,15 @@ def ingest(session, company, config):
     rows = [snapshot(study, observed, query=f"sponsor:{company.name}") for study in batch.studies]
     seen = {row["nct_id"] for row in rows}
     truncated = batch.truncated
-    for name in drug_search_names(company):
-        found = provider.fetch_studies(intervention=name, limit=DRUG_SEARCH_LIMIT)
+    searches = [(f"intervention:{name}", provider.fetch_studies(intervention=name, limit=DRUG_SEARCH_LIMIT))
+                for name in drug_search_names(company)]
+    readouts = sorted({c.external_id for c in pending_readouts(company)} - seen)[:MAX_READOUTS]
+    if readouts:
+        searches.append(("readout", provider.fetch_studies(ids=readouts, limit=len(readouts))))
+    for query, found in searches:
         truncated = truncated or found.truncated
         for study in found.studies:
-            row = snapshot(study, observed, query=f"intervention:{name}")
+            row = snapshot(study, observed, query=query)
             if row["nct_id"] not in seen:
                 seen.add(row["nct_id"])
                 rows.append(row)
@@ -121,6 +144,7 @@ def scored_trials(payload: dict, artifact: dict | None) -> list[dict]:
                        "conditions": (protocol.get("conditionsModule") or {}).get("conditions") or [],
                        "registry_status": (protocol.get("statusModule") or {}).get("overallStatus"),
                        "company_match": ("drug_name_search" if row.get("query", "").startswith("intervention:")
+                                         else "catalyst_readout" if row.get("query") == "readout"
                                          else "unverified_sponsor_name")})
     return trials
 
@@ -151,6 +175,38 @@ def tree_estimate(session, company, config, tree: dict) -> dict:
                                   phase=tree["phase"], indication=tree.get("indication"),
                                   readout_nct=readout)
     return weigh_tree(estimate, tree)
+
+
+def readout_estimates(session, company, config, as_of: date | None = None) -> dict[int, dict]:
+    """Model estimate for each pending registry readout, by catalyst ID.
+
+    Point in time: a cohort retrieved after ``as_of`` was not available then, so a
+    signal run for an earlier date gets no estimates.
+    """
+    payload = _cohort(session, company)
+    retrieved = payload.get("retrieved_at")
+    if as_of is not None and (retrieved is None or datetime.fromisoformat(retrieved).date() > as_of):
+        payload = {}
+    artifact, _ = load_model(config)
+    trials = {t["nct_id"]: t for t in scored_trials(payload, artifact)}
+    return {c.id: {**readout_estimate(trials.get(c.external_id), artifact), "nct_id": c.external_id}
+            for c in pending_readouts(company, as_of)}
+
+
+def outlook_for_signal(session, company, config, as_of: date, valuation: dict | None) -> dict | None:
+    """The value-weighted model view of readouts due within a year of as_of, if any."""
+    horizon = as_of + timedelta(days=OUTLOOK_HORIZON_DAYS)
+    estimates = readout_estimates(session, company, config, as_of)
+    readouts = [{"drug_program": c.drug_program, "nct_id": c.external_id,
+                 "expected_date": c.expected_date.isoformat(), "estimate": estimates[c.id]}
+                for c in pending_readouts(company, as_of)
+                if c.expected_date <= horizon and estimates[c.id]["status"] == "available"]
+    # Unvalued drugs carry no weight of their own, but still group a drug's readouts
+    # under one name ("14C-VX-407" with "VX-407").
+    assets = [{"name": a["name"], "rnpv": a.get("rnpv"),
+               "aliases": ((a.get("provenance") or {}).get("values") or {}).get("aliases") or []}
+              for a in [*((valuation or {}).get("assets") or []), *((valuation or {}).get("unvalued") or [])]]
+    return readout_outlook(readouts, assets)
 
 
 def view(session, company, config):

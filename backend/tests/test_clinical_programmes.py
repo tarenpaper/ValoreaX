@@ -1,12 +1,18 @@
 """Drug-level estimates: matching a valued drug to its trials and shifting the published rate."""
+import math
+
 import pytest
 
 from app.services.clinical_programmes import (
     MAX_ODDS_FACTOR,
+    UNVALUED_WEIGHT,
     adjust,
     benchmark_pass,
+    outlook_factor,
     phase_reference,
     programme_estimate,
+    readout_estimate,
+    readout_outlook,
     weigh_tree,
 )
 
@@ -107,3 +113,51 @@ def test_tree_is_weighted_at_both_rates_and_only_with_an_estimate():
     assert weighed["model_weighted_value_per_share"] == pytest.approx(20.0)
     assert weigh_tree({"status": "unavailable", "pass_probability": None}, tree)[
         "model_weighted_value_per_share"] is None
+
+
+
+def test_a_readout_is_estimated_from_its_own_trial():
+    estimate = readout_estimate(trial(7, 0.3), ARTIFACT)
+    expected, factor, _ = adjust(benchmark_pass("phase_2"), 0.3, 0.2)
+    assert estimate["status"] == "available" and estimate["nct_id"] == "NCT00000007"
+    assert estimate["pass_probability"] == pytest.approx(expected) and estimate["next_phase"] == "phase_3"
+    assert outlook_factor(estimate) == pytest.approx(math.log(factor) / math.log(MAX_ODDS_FACTOR))
+    assert "not been ingested" in readout_estimate(None, ARTIFACT)["reason"]
+    assert "Phase 1 and Phase 2" in readout_estimate(trial(7, 0.3, phase="PHASE3"), ARTIFACT)["reason"]
+    assert readout_estimate(trial(7, None), ARTIFACT)["reason"] == "Programme history is missing."
+    assert readout_estimate(trial(7, 0.3), None)["reason"] == "No evaluated clinical model is loaded."
+
+
+def readout(program, odds_factor, nct=1):
+    estimate = {"odds_factor": odds_factor, "pass_probability": 0.4, "benchmark_pass_probability": 0.29}
+    return {"drug_program": program, "nct_id": f"NCT{nct:08d}", "expected_date": "2027-03-01",
+            "estimate": estimate}
+
+
+def test_readouts_count_by_their_drugs_share_of_value():
+    assets = [{"name": "VX-121", "aliases": ["vanzacaftor"], "rnpv": 300.0},
+              {"name": "VX-993", "aliases": [], "rnpv": 100.0}, {"name": "Old", "aliases": [], "rnpv": -50.0}]
+    outlook = readout_outlook([readout("Vanzacaftor 20 mg", 2.0), readout("VX-121 tablets", 1.0, 2),
+                               readout("VX-993", 0.5, 3), readout("Unknown-77", 2.0, 4)], assets)
+    by_drug = {d["drug"]: d for d in outlook["drugs"]}
+    # Two readouts of one drug average: (+1 + 0) / 2.
+    assert by_drug["VX-121"]["factor"] == pytest.approx(0.5) and by_drug["VX-121"]["weight"] == pytest.approx(0.75)
+    assert by_drug["VX-993"]["factor"] == pytest.approx(-1.0) and by_drug["VX-993"]["weight"] == pytest.approx(0.25)
+    assert by_drug["Unknown-77"]["weight"] == UNVALUED_WEIGHT and not by_drug["Unknown-77"]["valued"]
+    assert outlook["factor"] == pytest.approx(0.75 * 0.5 - 0.25 + UNVALUED_WEIGHT)
+    assert outlook["value_at_stake"] == 1.0
+    assert outlook["note"].startswith("VX-121 40% vs 29% published (75% of drug value)")
+    assert readout_outlook([], assets) is None
+
+
+def test_a_small_drug_moves_the_outlook_only_as_far_as_its_value():
+    assets = [{"name": "Big", "aliases": [], "rnpv": 950.0}, {"name": "Tiny-1", "aliases": [], "rnpv": 50.0}]
+    outlook = readout_outlook([readout("Tiny-1", 2.0)], assets)
+    assert outlook["factor"] == pytest.approx(0.05) and outlook["value_at_stake"] == pytest.approx(0.05)
+
+
+
+def test_readouts_of_an_unvalued_drug_group_under_its_name():
+    assets = [{"name": "VX-407", "aliases": [], "rnpv": None}]
+    outlook = readout_outlook([readout("14C-VX-407", 1.0), readout("VX-407", 2.0, 2)], assets)
+    assert [(d["drug"], d["weight"], len(d["readouts"])) for d in outlook["drugs"]] == [("VX-407", UNVALUED_WEIGHT, 2)]
