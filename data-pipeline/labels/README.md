@@ -40,3 +40,39 @@ a signal to widen the cohort, not to relax the rules.
 `data/reviewed-transitions.jsonl` — one JSON object per line, exactly the
 schema in `docs/CLINICAL_ML.md`. An annotated example lives in
 `reviewed-transitions.jsonl.example` (schema illustration only, not real data).
+
+## Review sheet workflow
+
+`python -m labels.adjudicate` labels the clear-cut candidates automatically
+(rules in its docstring). Use the review sheet for the rest, and to audit a
+sample of the automated labels: a human decision on a trial overrides the
+automated one when `pipeline.py` merges them.
+
+`python -m importers.candidates` drafts a label for every eligible trial
+from the local registry index and CTO's phase linkage, each link checked for
+same product, same indication, next phase, sponsor and registration after
+the landmark. `python -m labels.review export` writes
+`data/review-sheet.csv`: every case the rules left open, with the reason in
+`open_because`, plus a random 5% audit sample of automated labels (marked
+`automated (audit sample)`). Cases one check short of a label come first.
+
+For each row, fill in:
+
+- `decision`: `accept`, `reject` or `unresolved` (blank also means unresolved).
+- `reviewer` and `rationale`: who decided, and the evidence in a sentence.
+- Any draft field that is wrong. Most often that's `drug_group` (unify aliases
+  and code names), `indication`, or `next_trial_nct` when a lead in
+  `other_leads` is the real successor.
+
+Then `python -m labels.review promote` appends accepted rows to
+`data/reviewed-transitions.jsonl`. Every row goes through `validate_label`.
+If any accepted row fails, nothing is written and the errors name the rows.
+The sheet's order is triage, not approval: every draft comes from registry
+matching and weak supervision.
+
+Before the first training run, `python -m labels.holdout` (run by `pipeline.py`) locks away about
+20% of drug families as the validation holdout. Keep `--salt` and
+`--fraction` fixed after that.
+
+A hand audit of 30 random automated labels is in `audit-2026-12.md`: 26 were
+correct, which puts automated label precision at roughly 70–95%.

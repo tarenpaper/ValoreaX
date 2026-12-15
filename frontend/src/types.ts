@@ -444,6 +444,7 @@ export interface ClinicalMLTrial {
   phase: string;
   next_phase: string | null;
   registry_status: string | null;
+  company_match: "unverified_sponsor_name" | "drug_name_search";
   source_url: string;
   snapshot_at: string;
   status: "research_estimate" | "insufficient_evidence";
@@ -452,6 +453,28 @@ export interface ClinicalMLTrial {
   text_vocabulary_coverage: number;
   reasons: string[];
   drivers: { feature: string; log_odds_contribution: number }[];
+}
+
+/** One drug's chance of reaching its next phase: the published rate, shifted by the model. */
+export interface ClinicalMLProgramme {
+  programme: string;
+  indication: string | null;
+  phase: string | null;
+  next_phase: string | null;
+  status: "available" | "unavailable";
+  reason: string | null;
+  benchmark_pass_probability: number | null;
+  model_probability: number | null;
+  reference_probability: number | null;
+  odds_factor: number | null;
+  capped: boolean;
+  max_odds_factor: number;
+  pass_probability: number | null;
+  basis: "next_readout_trial" | "indication_trials" | "drug_trials" | null;
+  trials: {
+    nct_id: string; source_url: string | null; probability: number | null; conditions: string[];
+    registry_status: string | null; indication_match: boolean; reasons: string[]; used: boolean;
+  }[];
 }
 
 export interface ClinicalMLView {
@@ -464,6 +487,7 @@ export interface ClinicalMLView {
   truncated: boolean;
   ingestion_enabled: boolean;
   trials: ClinicalMLTrial[];
+  programmes: ClinicalMLProgramme[];
   limitations: string[];
   evaluation: null | {
     model: { n: number; brier: number; roc_auc: number | null };

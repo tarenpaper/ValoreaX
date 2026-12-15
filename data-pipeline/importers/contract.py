@@ -30,3 +30,11 @@ def load_contract():
     if not data_py.exists():
         raise FileNotFoundError(f"Backend contract not found at {data_py}")
     return _load("valoreax_ml_data_contract", data_py)
+
+
+def load_module(name: str):
+    """Load another stdlib-only backend ML module (e.g. ``registry``) by path."""
+    path = _BACKEND / "app" / "ml" / f"{name}.py"
+    if not path.exists():
+        raise FileNotFoundError(f"Backend module not found at {path}")
+    return _load(f"valoreax_ml_{name}", path)

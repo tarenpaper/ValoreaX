@@ -29,27 +29,59 @@ def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def snapshot(study: dict, retrieved_at: str, *, query: str = "") -> dict:
-    """Retrieval time is evidence availability; never backdate to a registry event."""
+def results_posted_at(study: dict) -> datetime | None:
+    value = ((study.get("protocolSection") or {}).get("statusModule") or {}).get(
+        "resultsFirstPostDateStruct", {}).get("date")
+    if not value:
+        return None
+    return timestamp((value if len(value) == 10 else value + "-01") + "T00:00:00Z")
+
+
+def snapshot(study: dict, retrieved_at: str, *, query: str = "",
+             effective_at: str | None = None) -> dict:
+    """Retrieval time is evidence availability; never backdate to a registry event.
+
+    ``effective_at`` marks a *reconstructed* snapshot: a record retrieved later,
+    with later-posted results removed, standing in for the record as of an
+    earlier date. ``retrieved_at`` stays the true retrieval time; the stand-in
+    date is carried separately so it can never be mistaken for observed history.
+    """
     timestamp(retrieved_at)
     nct = study.get("protocolSection", {}).get("identificationModule", {}).get("nctId", "")
     if not isinstance(nct, str) or not re.fullmatch(r"NCT\d{8}", nct):
         raise ValueError("A snapshot requires a valid NCT identifier.")
-    return {"schema_version": SNAPSHOT_VERSION, "nct_id": nct,
-            "retrieved_at": retrieved_at, "source": "clinicaltrials.gov",
-            "source_url": f"https://clinicaltrials.gov/study/{nct}",
-            "query": query, "content_hash": digest(study), "study": study}
+    row = {"schema_version": SNAPSHOT_VERSION, "nct_id": nct,
+           "retrieved_at": retrieved_at, "source": "clinicaltrials.gov",
+           "source_url": f"https://clinicaltrials.gov/study/{nct}",
+           "query": query, "content_hash": digest(study), "study": study,
+           "provenance": "observed"}
+    if effective_at is not None:
+        if not timestamp(effective_at) < timestamp(retrieved_at):
+            raise ValueError("A reconstructed snapshot must stand in for an earlier date.")
+        posted = results_posted_at(study)
+        if study.get("resultsSection") and (posted is None or posted > timestamp(effective_at)):
+            raise ValueError("A reconstructed snapshot cannot contain results posted later.")
+        row.update({"provenance": "reconstructed", "effective_at": effective_at})
+    return row
 
 
 def validate_snapshot(row: dict) -> dict:
-    expected = snapshot(row["study"], row["retrieved_at"])
-    if any(row.get(key) != expected[key] for key in (
-        "schema_version", "nct_id", "source", "source_url", "content_hash"
+    expected = snapshot(row["study"], row["retrieved_at"], effective_at=row.get("effective_at"))
+    if any(row.get(key, default) != expected[key] for key, default in (
+        ("schema_version", None), ("nct_id", None), ("source", None), ("source_url", None),
+        ("content_hash", None), ("provenance", "observed")
     )):
         raise ValueError("Snapshot identity, source, schema or content hash is invalid.")
     if timestamp(row["retrieved_at"]) > datetime.now(UTC):
         raise ValueError("Snapshot retrieval time cannot be in the future.")
     return row
+
+
+def available_at(row: dict, allow_reconstructed: bool) -> datetime | None:
+    """When a snapshot's content counts as known for a point-in-time join."""
+    if row.get("provenance", "observed") == "observed":
+        return timestamp(row["retrieved_at"])
+    return timestamp(row["effective_at"]) if allow_reconstructed else None
 
 
 def eligibility(study: dict) -> list[str]:
@@ -110,8 +142,59 @@ def validate_label(label: dict) -> dict:
     return {**label, "drug_group": label["drug_group"].strip().casefold()}
 
 
-def build_dataset(snapshots: list[dict], labels: list[dict], as_of: str):
-    """One trial per dataset. Earliest known eligible data is not invented from latest data."""
+DEFAULT_HORIZON_YEARS = 3
+
+
+def horizon_days(record: dict) -> int:
+    """The outcome window in days; labels without ``horizon_years`` use three years."""
+    return 365 * int(record.get("horizon_years") or DEFAULT_HORIZON_YEARS)
+
+
+def validate_follow_up(record: dict) -> dict:
+    """A trial followed from ``prediction_at`` to ``observed_until``, as reviewed then.
+
+    ``event_at`` is the next-phase registration if the programme advanced within
+    the horizon by ``observed_until``, else null. Unlike a label, a record may
+    stop before the horizon closes (censored): the hazard model uses the
+    stretch that was observed and nothing after it.
+    """
+    from datetime import timedelta
+    if record.get("target") != TARGET:
+        raise ValueError(f"Follow-up target must be {TARGET}.")
+    if not re.fullmatch(r"NCT\d{8}", str(record.get("nct_id", ""))):
+        raise ValueError("Follow-up requires a valid NCT identifier.")
+    if record.get("from_phase") not in TRANSITIONS or record.get("to_phase") != TRANSITIONS.get(
+        record.get("from_phase")
+    ):
+        raise ValueError("Only PHASE1→PHASE2 and PHASE2→PHASE3 follow-up is supported.")
+    horizon = record.get("horizon_years")
+    if type(horizon) is not int or not 1 <= horizon <= 10:
+        raise ValueError("Follow-up requires an integer horizon_years.")
+    for key in ("drug_group", "reviewer", "rationale"):
+        if not isinstance(record.get(key), str) or not record[key].strip():
+            raise ValueError(f"Follow-up requires {key}.")
+    start, until, reviewed = [timestamp(record.get(k)) for k in (
+        "prediction_at", "observed_until", "reviewed_at")]
+    if not start < until <= reviewed:
+        raise ValueError("Require prediction_at < observed_until <= reviewed_at.")
+    if until > start + timedelta(days=horizon_days(record)):
+        raise ValueError("observed_until cannot pass the horizon.")
+    if record.get("event_at") is not None:
+        event = timestamp(record["event_at"])
+        if not start < event <= until:
+            raise ValueError("Require prediction_at < event_at <= observed_until.")
+        if not re.fullmatch(r"NCT\d{8}", str(record.get("next_trial_nct", ""))):
+            raise ValueError("An event needs the next-phase NCT ID.")
+    return {**record, "drug_group": record["drug_group"].strip().casefold()}
+
+
+def build_dataset(snapshots: list[dict], labels: list[dict], as_of: str, *,
+                  allow_reconstructed: bool = False, validate=validate_label):
+    """One trial per dataset. Earliest known eligible data is not invented from latest data.
+
+    Observed snapshots always win; a reconstructed one is used only when allowed
+    and no observed snapshot precedes the prediction date.
+    """
     cutoff = timestamp(as_of)
     by_nct = {}
     versions = {}
@@ -124,7 +207,7 @@ def build_dataset(snapshots: list[dict], labels: list[dict], as_of: str):
         by_nct.setdefault(row["nct_id"], []).append(row)
     rows, excluded, seen = [], Counter(), set()
     for item in labels:
-        label = validate_label(item)
+        label = validate(item)
         nct = label["nct_id"]
         if nct in seen:
             raise ValueError(f"Duplicate labels for {nct}; adjudicate to one outcome first.")
@@ -132,12 +215,14 @@ def build_dataset(snapshots: list[dict], labels: list[dict], as_of: str):
         if timestamp(label["reviewed_at"]) > cutoff:
             excluded["label_not_available_as_of"] += 1
             continue
-        candidates = [s for s in by_nct.get(nct, [])
-                      if timestamp(s["retrieved_at"]) <= timestamp(label["prediction_at"])]
-        if not candidates:
+        prediction = timestamp(label["prediction_at"])
+        timed = [(available_at(s, allow_reconstructed), s) for s in by_nct.get(nct, [])]
+        timed = [(when, s) for when, s in timed if when is not None and when <= prediction]
+        observed = [(when, s) for when, s in timed if s.get("provenance", "observed") == "observed"]
+        if not timed:
             excluded["no_snapshot_before_prediction"] += 1
             continue
-        selected = max(candidates, key=lambda s: timestamp(s["retrieved_at"]))
+        selected = max(observed or timed, key=lambda pair: pair[0])[1]
         if eligibility(selected["study"]):
             excluded["ineligible_snapshot"] += 1
             continue

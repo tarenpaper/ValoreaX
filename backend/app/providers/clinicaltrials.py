@@ -177,15 +177,15 @@ class ClinicalTrialsCatalystProvider(CatalystProvider):
         self._timeout = timeout
         self._max_studies = max_studies
 
-    def fetch_studies(self, *, query: str | None = None,
-                      sponsor: str | None = None, limit: int = 1000) -> StudyBatch:
+    def fetch_studies(self, *, query: str | None = None, sponsor: str | None = None,
+                      intervention: str | None = None, limit: int = 1000) -> StudyBatch:
         """Full records for ML, including studies without milestone dates.
 
         Bounded pagination is explicit: callers must disclose truncated cohorts.
         No status filter is applied, avoiding an active-trials-only training cohort.
         """
-        if not (query or sponsor) or not 1 <= limit <= 100_000:
-            raise ValueError("Supply a query or sponsor and a limit between 1 and 100000.")
+        if not (query or sponsor or intervention) or not 1 <= limit <= 100_000:
+            raise ValueError("Supply a query, sponsor or intervention and a limit between 1 and 100000.")
         self._session.mount("https://", HTTPAdapter(max_retries=Retry(
             total=3, backoff_factor=0.5, status_forcelist=[429, 500, 502, 503, 504],
             allowed_methods=["GET"], respect_retry_after_header=False,
@@ -194,6 +194,8 @@ class ClinicalTrialsCatalystProvider(CatalystProvider):
                   "sort": "LastUpdatePostDate:desc"}
         if query:
             params["query.term"] = query
+        if intervention:
+            params["query.intr"] = intervention
         if sponsor:
             params["query.spons"] = _normalize_sponsor(sponsor)
             if not params["query.spons"]:
