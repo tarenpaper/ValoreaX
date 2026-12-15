@@ -92,6 +92,8 @@ def test_success_lifts_probability_to_the_next_phase_and_failure_removes_the_pro
 def test_lead_is_the_most_valuable_programme_and_overrides_scale_by_the_pass_rate():
     result, _ = tree([pipeline("small", peak=4e9), pipeline("big", probability=0.3)], ["phase_2", "phase_2"])
     assert result["programme"] == "big" and "30% to" in result["note"]
+    # The clinical model finds the programme's trials under any of its names.
+    assert result["aliases"] == []
 
 
 def test_without_a_disclosed_lead_the_continuing_value_analog_stands_in():

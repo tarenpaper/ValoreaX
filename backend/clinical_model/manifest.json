@@ -1,0 +1,12 @@
+{
+  "model_id": "265975e5d81f72442e07935c9f51b796fecd0adad10c518627b3d22743ccc62b",
+  "status": "research_candidate",
+  "feature_version": "trial_design_text_context_v4",
+  "model_as_of": "2026-12-15T07:12:50Z",
+  "registry_index_built_at": "2026-12-14T20:40:46Z",
+  "registry_trials": 225134,
+  "sha256": {
+    "phase-transition-model.json": "a01a0b51858c0ba1cd7b7d553fd356585c217b709515109eb1491e5004061fc7",
+    "registry-serving.json.gz": "f82612ebf3c4c6924fe4c1ee8813d7571ac53413ea116a7a9a080079af58520c"
+  }
+}

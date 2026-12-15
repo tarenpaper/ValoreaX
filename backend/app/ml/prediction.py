@@ -4,12 +4,15 @@ import math
 from pathlib import Path
 
 from .data import TARGET, TRANSITIONS, digest, eligibility, timestamp, validate_snapshot
-from .features import FEATURE_VERSION, expanded_features, phase
+from .features import FEATURE_VERSION, phase, row_features
 from .text_features import protocol_text, tfidf_values
+
+# How old the registry copy behind a snapshot's programme history may be.
+MAX_INDEX_AGE_DAYS = 183
 
 
 def validate_artifact(artifact: dict) -> dict:
-    if (artifact.get("artifact_version") != 2 or artifact.get("target") != TARGET
+    if (artifact.get("artifact_version") != 3 or artifact.get("target") != TARGET
             or artifact.get("feature_version") != FEATURE_VERSION):
         raise ValueError("Unsupported clinical model artifact.")
     if artifact.get("model_id") != digest({k: v for k, v in artifact.items() if k != "model_id"}):
@@ -25,9 +28,15 @@ def validate_artifact(artifact: dict) -> dict:
             or names[n_meta:] != [f"text:{term}" for term in vocab]
             or len(vocab) != len(artifact["text_idf"]) or len(vocab) != len(set(vocab))):
         raise ValueError("Invalid model text feature contract.")
+    hazard = artifact.get("hazard") or {}
+    intervals = hazard.get("intervals")
+    a, c = hazard.get("interval_intercepts"), hazard.get("calibration_interval_intercepts")
+    if (type(intervals) is not int or intervals < 1 or not isinstance(a, list)
+            or not isinstance(c, list) or not len(a) == len(c) == intervals):
+        raise ValueError("Invalid model hazard parameters.")
     values = artifact["coefficients"] + artifact["scale"] + [
         artifact[k] for k in ("intercept", "calibration_slope", "calibration_intercept")
-    ] + artifact["text_idf"]
+    ] + artifact["text_idf"] + a + c
     if not all(type(v) in (float, int) and math.isfinite(v) for v in values):
         raise ValueError("Model contains invalid numeric parameters.")
     if any(s <= 0 for s in artifact["scale"]):
@@ -43,11 +52,52 @@ def load_artifact(path: str) -> dict | None:
     return validate_artifact(json.loads(Path(path).read_text()))
 
 
+def _contributions(f: dict, text_values: list[float], artifact: dict) -> list[float]:
+    names = artifact["feature_names"]
+    n_meta = artifact["meta_feature_count"]
+    feature_values = [f.get(name.removeprefix("design:"), 0.0) for name in names[:n_meta]] + text_values
+    return [value * coef / scale for value, coef, scale in zip(
+        feature_values, artifact["coefficients"], artifact["scale"], strict=True)]
+
+
+def _calibrated(contributions: list[float], artifact: dict) -> float:
+    """Chance of advancing within the horizon: 1 - prod over periods of (1 - hazard)."""
+    z = artifact["intercept"] + sum(contributions)
+    hazard = artifact["hazard"]
+    survive = 1.0
+    for a, c in zip(hazard["interval_intercepts"], hazard["calibration_interval_intercepts"],
+                    strict=True):
+        logit = artifact["calibration_slope"] * (z + a) + c + artifact["calibration_intercept"]
+        survive *= 1 - 1 / (1 + math.exp(-max(-40, min(40, logit))))
+    return 1 - survive
+
+
+def score(row: dict, artifact: dict) -> float:
+    """Calibrated probability with no serving gates, for offline validation only.
+
+    Serving goes through predict(), which abstains for development-cohort
+    trials and pre-cutoff snapshots; held-out validation needs exactly those.
+    """
+    text_values, _ = tfidf_values(protocol_text(row["study"]), artifact["text_vocabulary"],
+                                  artifact["text_idf"])
+    return _calibrated(_contributions(row_features(row), text_values, artifact), artifact)
+
+
 def predict(row: dict, artifact: dict | None) -> dict:
     validate_snapshot(row)
     study = row["study"]
     reasons = eligibility(study)
-    f = expanded_features(study)
+    f = row_features(row)
+    context = row.get("context")
+    if artifact is not None and not context:
+        reasons.append("Programme history is missing: configure CLINICAL_ML_REGISTRY_INDEX "
+                       "and ingest again.")
+    elif context and context.get("index_built_at") and (
+            timestamp(row["retrieved_at"]) - timestamp(context["index_built_at"])).days > MAX_INDEX_AGE_DAYS:
+        # Trials registered after the registry copy are missing from the programme history,
+        # so its counts fall further behind the longer the copy is used.
+        reasons.append("Programme history comes from a registry copy more than six months older "
+                       "than this snapshot; rebuild the registry index and ingest again.")
     if artifact is None:
         reasons.append("A trained and evaluated model has not been configured.")
     else:
@@ -79,13 +129,8 @@ def predict(row: dict, artifact: dict | None) -> dict:
         result["status"] = "insufficient_evidence"
     if result["reasons"]:
         return result
-    names = artifact["feature_names"]
-    n_meta = artifact["meta_feature_count"]
-    feature_values = [f.get(name.removeprefix("design:"), 0.0) for name in names[:n_meta]] + text_values
-    contributions = [value * coef / scale for value, coef, scale in zip(
-        feature_values, artifact["coefficients"], artifact["scale"], strict=True)]
-    logit = artifact["calibration_slope"] * (artifact["intercept"] + sum(contributions)) + artifact["calibration_intercept"]
-    result["probability"] = 1 / (1 + math.exp(-max(-40, min(40, logit))))
+    contributions = _contributions(f, text_values, artifact)
+    result["probability"] = _calibrated(contributions, artifact)
     phase_report = artifact["evaluation"]["by_phase"].get(phase(study), {})
     result["evidence_reliability"] = "moderate" if (
         phase_report.get("n", 0) >= 40 and coverage >= 0.5

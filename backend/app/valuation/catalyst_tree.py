@@ -93,7 +93,7 @@ def catalyst_tree(built, results, economics, discount_rate, start_year, horizon,
     catalyst = next_catalyst(catalysts, [asset.name, *aliases], today)
     without = equity_value - rnpv
     return {
-        "programme": asset.name, "indication": provenance.get("indication"), "phase": phase,
+        "programme": asset.name, "aliases": aliases, "indication": provenance.get("indication"), "phase": phase,
         "next_phase": following, "pass_probability": pass_probability, "peak_sales_basis": basis,
         "rnpv": rnpv, "success_rnpv": success, "catalyst": catalyst,
         "value_per_share": equity_value / shares,

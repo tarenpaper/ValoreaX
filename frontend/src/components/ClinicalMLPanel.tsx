@@ -2,6 +2,7 @@ import { formatNumber } from "../format";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { ClinicalMLView } from "../types";
+import ProgrammeEstimate from "./ProgrammeEstimate";
 import { ErrorNote, Spinner } from "./ui";
 
 export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; onIngest?: () => void }) {
@@ -61,6 +62,16 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
           : "Scores estimate the next clinical phase for the same program and indication. Phase 3 approval is a separate question.")}</p>
         {data.evaluation && <p className="mt-2 text-xs text-on-surface-variant">Held-out trials: {formatNumber(data.evaluation.model.n)}. Brier score: {data.evaluation.model.brier.toFixed(3)}. Phase baseline: {data.evaluation.phase_baseline.brier.toFixed(3)} (lower is better).</p>}
       </div>
+      {data.programmes.length > 0 && <div className="mt-5 border-t border-outline-variant pt-4" aria-label="Estimates by drug">
+        <h3 className="text-sm font-semibold">By drug in the valuation</h3>
+        <p className="mt-1 text-xs text-on-surface-variant">Each Phase 1 or Phase 2 drug from the 10-K, matched to its own registry trials. The published rate stays the anchor; the model only shifts it.</p>
+        <div className="mt-2 divide-y divide-outline-variant/60">
+          {data.programmes.map(programme => <article key={`${programme.programme}-${programme.indication ?? ""}`} className="py-3">
+            <p className="text-sm font-medium">{programme.programme}<span className="font-normal text-on-surface-variant">{programme.indication ? ` · ${programme.indication}` : ""}</span></p>
+            <div className="mt-1"><ProgrammeEstimate estimate={programme} /></div>
+          </article>)}
+        </div>
+      </div>}
       {data.trials.length > 0 && <div className="mb-1 mt-5 flex flex-wrap gap-3 border-t border-outline-variant pt-4 text-xs text-on-surface-variant">
         <span>{data.trials.length} registry studies</span>
         {data.retrieved_at && <span>Retrieved {new Date(data.retrieved_at).toLocaleString()}</span>}
@@ -72,7 +83,7 @@ export default function ClinicalMLPanel({ ticker, onIngest }: { ticker: string; 
       <div className="divide-y divide-outline-variant/60">
         {data.trials.slice(0, visible).map(trial => <article key={trial.nct_id} className="py-4">
           <div className="flex items-start justify-between gap-3">
-            <a href={trial.source_url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs font-semibold text-primary hover:underline">{trial.nct_id}</a>
+            <span className="text-xs"><a href={trial.source_url} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-primary hover:underline">{trial.nct_id}</a>{trial.company_match === "drug_name_search" && <span className="text-on-surface-variant"> · found by drug name</span>}</span>
             <span className="text-xs text-on-surface-variant">{trial.phase.replaceAll("PHASE", "Phase ").replaceAll("+", " / ")}{trial.next_phase ? ` → ${trial.next_phase.replace("PHASE", "Phase ")}` : ""}</span>
           </div>
           <p className="mt-2 text-sm font-medium">{trial.interventions.join(" / ") || trial.title || "Unnamed intervention"}</p>

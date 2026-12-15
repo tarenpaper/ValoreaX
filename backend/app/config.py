@@ -7,6 +7,21 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
+
+# The clinical model and its registry slice ship with the code (docs/CLINICAL_ML.md,
+# "Ship the model"); an environment variable overrides each, and an empty one turns it off.
+CLINICAL_MODEL_BUNDLE = Path(__file__).resolve().parent.parent / "clinical_model"
+BUNDLED_MODEL = "phase-transition-model.json"
+BUNDLED_INDEX = "registry-serving.json.gz"
+
+
+def _bundled(env: str, name: str) -> str:
+    value = os.getenv(env)
+    if value is not None:
+        return value
+    path = CLINICAL_MODEL_BUNDLE / name
+    return str(path) if path.is_file() else ""
 
 
 def _int(name: str, default: int) -> int:
@@ -93,8 +108,11 @@ class Config:
     CLINICALTRIALS_MAX_STUDIES: int = field(
         default_factory=lambda: _int("CLINICALTRIALS_MAX_STUDIES", 25)
     )
-    CLINICAL_ML_MODEL_PATH: str = field(default_factory=lambda: os.getenv("CLINICAL_ML_MODEL_PATH", ""))
+    CLINICAL_ML_MODEL_PATH: str = field(
+        default_factory=lambda: _bundled("CLINICAL_ML_MODEL_PATH", BUNDLED_MODEL))
     CLINICAL_ML_MAX_STUDIES: int = field(default_factory=lambda: _int("CLINICAL_ML_MAX_STUDIES", 100))
+    CLINICAL_ML_REGISTRY_INDEX: str = field(
+        default_factory=lambda: _bundled("CLINICAL_ML_REGISTRY_INDEX", BUNDLED_INDEX))
 
     # Cache TTLs (seconds). See docs/CACHING.md for the invalidation strategy.
     CACHE_TTL_COMPANY_FACTS: int = field(default_factory=lambda: _int("CACHE_TTL_COMPANY_FACTS", 86_400))
@@ -153,6 +171,7 @@ class Config:
             "CLINICALTRIALS_MAX_STUDIES": self.CLINICALTRIALS_MAX_STUDIES,
             "CLINICAL_ML_MODEL_PATH": self.CLINICAL_ML_MODEL_PATH,
             "CLINICAL_ML_MAX_STUDIES": self.CLINICAL_ML_MAX_STUDIES,
+            "CLINICAL_ML_REGISTRY_INDEX": self.CLINICAL_ML_REGISTRY_INDEX,
             "CACHE_TTL_COMPANY_FACTS": self.CACHE_TTL_COMPANY_FACTS,
             "CACHE_TTL_MARKET_PRICE": self.CACHE_TTL_MARKET_PRICE,
             "CACHE_TTL_CLINICAL_TRIALS": self.CACHE_TTL_CLINICAL_TRIALS,
@@ -191,6 +210,9 @@ class TestConfig(Config):
         self.SEC_PROVIDER = "mock"
         self.MARKET_DATA_PROVIDER = "mock"
         self.CATALYST_PROVIDER = "mock"
+        # Tests choose their own model; the shipped bundle must not leak into them.
+        self.CLINICAL_ML_MODEL_PATH = ""
+        self.CLINICAL_ML_REGISTRY_INDEX = ""
         self.ANALYST_PROVIDER = "mock"
         self.NEWS_PROVIDER = "mock"
         self.GEMINI_API_KEY = ""

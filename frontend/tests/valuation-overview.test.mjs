@@ -17,7 +17,8 @@ function loadModule(path, imports = {}) {
   return exports;
 }
 const format = loadModule('../src/format.ts');
-const clinical = loadModule('../src/features/valuation/ClinicalOutcomes.tsx', { '../../format': format });
+const ProgrammeEstimate = loadModule('../src/components/ProgrammeEstimate.tsx', { '../format': format });
+const clinical = loadModule('../src/features/valuation/ClinicalOutcomes.tsx', { '../../format': format, '../../components/ProgrammeEstimate': ProgrammeEstimate });
 const Overview = loadModule('../src/features/valuation/ValuationOverview.tsx', { '../../format': format, './ClinicalOutcomes': clinical }).default;
 const dcfComponents = loadModule('../src/features/valuation/DcfDetails.tsx', { '../../format': format });
 const ui = loadModule('../src/components/ui.tsx');
@@ -163,4 +164,32 @@ test('the lead readout shows failure, today and success values, and admits a mis
     peak_sales_basis: 'disclosed_population', rnpv: 1, success_rnpv: 2, catalyst: null,
     value_per_share: 60, success_value_per_share: 80, failure_value_per_share: 45, note: 'n.' } });
   for (const expected of ['VX-1 Phase 2', 'No dated readout', '29%', '$45.00', '$80.00']) assert.ok(html.includes(expected), expected);
+});
+
+const tree = {
+  programme: 'VX-1', indication: 'pain', phase: 'phase_2', next_phase: 'phase_3', pass_probability: 0.288,
+  peak_sales_basis: 'disclosed_population', rnpv: 1, success_rnpv: 2, catalyst: null,
+  value_per_share: 60, success_value_per_share: 80, failure_value_per_share: 45, note: 'n.' };
+const estimate = {
+  programme: 'VX-1', indication: 'pain', phase: 'phase_2', next_phase: 'phase_3', status: 'available', reason: null,
+  benchmark_pass_probability: 0.288, model_probability: 0.67, reference_probability: 0.17, odds_factor: 2,
+  capped: true, max_odds_factor: 2, pass_probability: 0.447, basis: 'indication_trials',
+  trials: [{ nct_id: 'NCT00000001', source_url: null, probability: 0.67, conditions: ['Pain'], registry_status: 'COMPLETED',
+    indication_match: true, reasons: [], used: true }],
+  weighted_value_per_share: 55.08, model_weighted_value_per_share: 51.71 };
+
+test('the lead readout sets the model estimate beside the published rate without changing today’s value', () => {
+  const html = render({ catalyst_tree: { ...tree, model: estimate } });
+  for (const expected of ['Clinical model · experimental', '29%', '45%', 'raises the published odds 2.0×',
+    'the most it is allowed to (2×)', '$55.08', '$51.71', 'still uses the published rate', '$60.00'])
+    assert.ok(html.includes(expected), expected);
+});
+
+test('an unavailable model estimate says why and gives no weighted value', () => {
+  const html = render({ catalyst_tree: { ...tree, model: { ...estimate, status: 'unavailable', pass_probability: null,
+    model_probability: null, reference_probability: null, odds_factor: null, basis: null,
+    reason: 'This drug already has a later-phase trial in this indication (NCT00000002).',
+    model_weighted_value_per_share: null } } });
+  assert.ok(html.includes('already has a later-phase trial'));
+  assert.ok(!html.includes('Weighted by the chance'));
 });

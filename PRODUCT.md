@@ -32,7 +32,7 @@ Biotech-specific and provenance-first. The valuation is a sum-of-the-parts rNPV 
 - Data sources: SEC EDGAR XBRL (keyless), ClinicalTrials.gov (keyless), Twelve Data (prices), Financial Modeling Prep (analysts), Finnhub (news), Gemini (Plutus). Each has a deterministic mock for offline use; sample data is always labeled as sample.
 - Signals: Long / Short / Watchlist from seven weighted components, each showing its contribution and a plain-English reason. A missing input yields no component and a stated reason, never a zero.
 - Backtest: buy-and-hold simulation against SPY and XLV, up to 15 years per run, on completed daily closes, excluding dividends, fees, and taxes.
-- Clinical ML: experimental phase-advancement workflow; no trained predictor ships, and the product abstains when a model or evidence is missing.
+- Clinical ML: an experimental phase-advancement model (research candidate) ships with the backend. It estimates each Phase 1/2 drug's chance of reaching its next phase, shown beside the published rate and never folded into the valuation, and abstains when a model or evidence is missing.
 - Terminology: rNPV, sum of the parts (SOTP), price-to-value, catalyst, runway, drawdown, signal, Plutus.
 - Stack: React 18 + TypeScript + Vite + Tailwind frontend; Flask + SQLAlchemy backend; Supabase for auth and Postgres; Vercel deployment.
 

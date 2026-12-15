@@ -1,4 +1,5 @@
 /** Valuation API shapes: drug models, the per-drug rNPV, DCF, residual income and WACC. */
+import type { ClinicalMLProgramme } from "../../types";
 
 /** One projected year of a single drug's mini-company model. */
 export interface AssetYear {
@@ -117,10 +118,14 @@ export interface Financing {
 
 /** The lead programme's next readout as a success and a failure value per share. */
 export interface CatalystTree {
-  programme: string; indication: string | null; phase: string; next_phase: string;
+  programme: string; aliases?: string[]; indication: string | null; phase: string; next_phase: string;
   pass_probability: number; peak_sales_basis: "disclosed_population" | "company_median_product";
   rnpv: number; success_rnpv: number; catalyst: CatalystRef | null;
   value_per_share: number; success_value_per_share: number; failure_value_per_share: number; note: string;
+  /** The clinical model's view of this programme, shown beside the published rate. */
+  model?: ClinicalMLProgramme & {
+    weighted_value_per_share: number; model_weighted_value_per_share: number | null;
+  };
 }
 
 type MetricSources = Record<string, { value: number | null; source: string; concept: string | null;

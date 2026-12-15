@@ -255,7 +255,7 @@ def continuing_value(built, results, economics, discount_rate, start_year, horiz
 
 SOTP_CACHE_TTL = 3600
 SOTP_CACHE_NS = "sotp_valuation"
-SOTP_MODEL_VERSION = 9
+SOTP_MODEL_VERSION = 10
 
 
 def _sotp_cache_key(company, metrics, quote, discount_rate, start_year, horizon,

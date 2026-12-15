@@ -50,7 +50,11 @@ The feature extractor reads the following **as they appeared in the snapshot**:
   outcome names, descriptions, timeframes; and condition names.
 - If posted before the prediction date, primary-result titles, descriptions,
   statistical comments, p-values, and measure values.
-- Phase, design, estimated enrollment, arms, and whether results were posted.
+- Phase and design; enrollment, start-to-primary-completion duration, sites
+  and countries as registered at the snapshot (actual at completion,
+  anticipated while a trial is active); arm types, endpoint, condition,
+  product and collaborator counts; eligible ages and healthy volunteers; and whether results were posted.
+  Oversight fields are left out because the registry only added them in 2017.
 
 It excludes trial IDs, registry status text, termination reasons, news,
 company statements, and later-phase trial records from the language model.
@@ -59,7 +63,14 @@ next-phase transition and its protocol language is present. Current study
 status is used only for eligibility. The word vectorizer learns its vocabulary
 and inverse-document frequencies from the training partition only. Training
 uses unigram/bigram TF-IDF plus design fields in a regularized logistic
-regression, with separate sigmoid probability calibration.
+regression, with separate sigmoid probability calibration. The regularisation
+strength and the text block's weight are chosen on the last quarter of the
+training period. The model is a discrete-time hazard model over six half-year
+periods of the three-year horizon, so trials still inside their horizon at
+the cut-off contribute the periods already observed (see
+`data-pipeline/README.md`). The artifact (version 3) stores per-period
+baselines and calibration intercepts under `hazard`; the served probability
+is one minus the chance of surviving every period.
 
 ## Reviewed transition labels
 
@@ -87,6 +98,11 @@ The following object is only a schema example, not a real trial outcome:
   and must describe the same `from_phase`. Choose one prediction landmark
   policy for the cohort, such as enrollment or shortly after the trial readout;
   do not choose dates after seeing which programs advanced.
+- The automated labels (data-pipeline) use a three-year horizon: a positive is
+  a next-phase trial registered within three years of `prediction_at`, and
+  `known_at` is when the horizon closes, so positives and negatives become
+  available at the same delay. Human labels for the same cohort should follow
+  the same definition and record `horizon_years: 3`.
 - Program advancement can be delayed. Unresolved or poorly linked cases
   remain unlabeled. Do not use Kaggle completion status or a paper's mixed
   endpoint/approval label as a transition label without re-adjudication.
@@ -113,15 +129,22 @@ python -m app.ml train \
 The dates are examples. The actual `as_of` cannot be in the future. At least
 100 training, 40 calibration, and 40 test trials survive filtering, with at
 least 10 examples of each class in each partition. These are minimum software
-gates, not a sufficient dataset size. Training outcomes must be public by the
-training cutoff; calibration outcomes must be public by the calibration cutoff.
-Test predictions occur afterward. Drug families seen in an earlier partition
-are removed from later partitions.
+gates, not a sufficient dataset size. The split simulates deploying the model
+at `--calibrate-until`: training and calibration outcomes must be public by
+then (training trials up to `--train-until`, calibration trials after it), and
+test trials come afterward, scored only once their outcome is public by
+`--as-of`. Drug families seen in an earlier partition are removed from later
+partitions. Every metric carries a 95% interval from resampling whole drug
+families, and a `research_candidate` must also beat the prevalence baseline's
+Brier score with 95% confidence. With `--follow-up`, the pool comes from
+follow-up records reviewed as of `--calibrate-until` (including trials still
+inside their horizon), and `--labels` supply only the test.
 
 The JSON artifact reports Brier score, log loss, ROC-AUC, average precision,
 calibration bins, phase breakdowns, exclusions, and comparisons with the overall
-prevalence, phase-specific, **and design-only** baselines. A
-`research_candidate` must improve Brier and log loss over all three baselines,
+prevalence, phase-specific, recent phase-specific (calibration period) **and
+design-only** baselines. A `research_candidate` must improve Brier and log loss
+over all four baselines,
 have test ROC-AUC at least 0.55, and a positive calibration slope. Otherwise it
 is `evaluation_failed` and inference abstains. These heuristic gates do not
 prove clinical utility or prospective accuracy. Reserve a new untouched cohort
@@ -131,6 +154,50 @@ The artifact includes the fitted text vocabulary and IDF weights, design
 scaling, coefficients, calibration, split membership and evaluation. Serving
 uses plain JSON and standard-library math; it does not load a pickle or require
 scikit-learn in the web backend.
+
+## Building the dataset and validating
+
+`data-pipeline/pipeline.py` builds labels and snapshots from public data,
+trains, and validates in one command; see `data-pipeline/README.md`. Two
+additions to the contract make that possible without hiding how the evidence
+was obtained:
+
+- **Reconstructed snapshots.** `snapshot(..., effective_at=...)` marks a
+  record retrieved later, stripped of later-posted results, as a stand-in for
+  an earlier date (`provenance: "reconstructed"`). `build_dataset` uses one
+  only with `allow_reconstructed=True` (`--allow-reconstructed`), and only when
+  no observed snapshot precedes the prediction date.
+- **Automated labels.** `labels/adjudicate.py` labels clear-cut cases by
+  fixed rules and marks them `adjudication: "automated"`. A human label for
+  the same trial replaces it.
+
+- **Programme context.** Each snapshot row carries a `context` block computed
+  from the registry index (`app/ml/registry.py`) as of the row's date: earlier
+  trials of the same product and their highest phase, the sponsor's earlier
+  trials, and therapeutic area. Only trials registered before that date count.
+  Training requires the block; `predict` abstains without it.
+
+The artifact's `provenance` counts snapshot and label kinds per split, and
+its `limitations` name both risks when they apply.
+
+Beyond the trainer's temporal test, two cohorts never feed training:
+
+```sh
+python -m app.ml evaluate --model <model.json> --snapshots <snapshots.jsonl> \
+  --holdout-labels <labels-holdout.jsonl> --as-of <as_of> --allow-reconstructed \
+  --kind locked_holdout --output holdout-report.json
+```
+
+- **Locked holdout.** About 20% of drug families, split off by
+  `labels/holdout.py` before training.
+- **Benchmark.** CTO's expert-annotated 2020-2024 trials, re-labelled under
+  this target by the same rules and kept out of the development cohort (run
+  `evaluate` with `--kind benchmark_relabelled`). CTO's own success label is
+  reported only as `cto_human_label_agreement`.
+
+Trials or drug families the artifact already used are refused and counted
+under `exclusions`. `--benchmark` still accepts any external file in the
+`{nct_id, from_phase, outcome, completion_date}` format.
 
 ## Score fresh trials and connect the app
 
@@ -153,18 +220,93 @@ known development/test trial, or snapshot at/before the model evaluation cutoff.
 `limited`. It is a coarse coverage indicator, not a second probability or a
 confidence interval. There is no `high` designation without prospective work.
 
-Configure the app backend with the deployed artifact path, then restart it:
+### Ship the model
 
-```dotenv
-CATALYST_PROVIDER=clinicaltrials
-CLINICAL_ML_MAX_STUDIES=100
-CLINICAL_ML_MODEL_PATH=/absolute/path/to/phase-transition-model.json
+The deployed backend loads two files from `backend/clinical_model/`, which ship
+with the code:
+
+* `phase-transition-model.json`, the evaluated artifact (0.8 MB). It must match
+  the deployed feature code (`feature_version`), which shipping them together
+  guarantees.
+* `registry-serving.json.gz`, the serving slice of the registry index (7.7 MB).
+  The full index keeps every trial's conditions, names and statuses for labelling
+  and takes 5 s and about 1.4 GB to load, too much for a serverless function.
+  Programme context needs only the alias map and each product's and sponsor's
+  earlier registration dates and phases, so the slice holds just those. It loads
+  in under half a second, at about 400 MB for the whole process, and gives
+  exactly the context the full index gives: the same `context()` code runs over
+  both.
+
+`manifest.json` records the model ID, the index build date and both files'
+SHA-256. Package a new release after the pipeline passes:
+
+```sh
+cd backend
+python -m app.ml bundle \
+  --model ../data-pipeline/data/phase-transition-model.json \
+  --registry-index ../data-pipeline/data/registry-index.jsonl.gz
 ```
 
-The Clinical Pipeline page can ingest an account-scoped sponsor cohort and show
-trial estimates or abstention reasons. Sponsor matches and comparator drug names
-must be verified. Several studies of one program are not combined into a
-program-level score. No model output feeds the stock signal or valuation.
+It refuses a model that did not pass held-out evaluation. Commit the three files
+and deploy. Only ingest reads the index; viewing reads the context stored with
+each ingested trial.
+
+Rebuild the registry index at least every six months (pipeline stage `index`,
+then `bundle` again, no retraining needed). Programme history is counted from
+that copy, so trials registered after it are missing. Predictions abstain once
+a snapshot is more than six months newer than the copy behind its context.
+
+`CLINICAL_ML_MODEL_PATH` and `CLINICAL_ML_REGISTRY_INDEX` override the bundled
+files, and either one set to empty turns that part off. Both accept the full
+index too. `CATALYST_PROVIDER=clinicaltrials`, the default, enables ingest.
+After a deploy, `GET /api/v1/companies/<ticker>/clinical-ml` should report
+`model_status: research_candidate`.
+
+Ingest attaches programme context from the index as of retrieval time
+(`python -m app.ml ingest --registry-index ...` does the same on the command
+line).
+
+The Clinical Pipeline page can ingest an account-scoped cohort and show trial
+estimates or abstention reasons. Ingest searches ClinicalTrials.gov by the
+issuer's name and also by the name of each included Phase 1 or Phase 2 drug the
+valuation models (at most 25 names, 50 trials each). Registry sponsor names often
+differ from the SEC issuer ("ModernaTX, Inc." for Moderna, Inc.), and partners run
+trials under their own names. Trials found by drug name are labelled as such.
+Matches and comparator drug names must still be verified.
+
+## Use in ValoreaX: one estimate per drug
+
+`app/services/clinical_programmes.py` turns trial scores into an estimate for
+each valued drug, in two places:
+
+* **Clinical Pipeline panel, "By drug in the valuation".** Each included Phase 1
+  or Phase 2 pipeline drug from the 10-K, with the trials matched to it.
+* **Valuation, lead programme readout.** The success/failure card gains the
+  model's chance for that drug, and the value per share weighted by the chance
+  of passing at the published rate and at the drug's own rate.
+
+Matching: a trial belongs to a drug when one of its drug or biological
+interventions contains the drug's name, a filing alias or a known brand/generic
+alias (names under four characters are not matched), at the registry phase the
+next step depends on (Phase 1 for `phase_1` and `phase_1_2`, Phase 2 for
+`phase_2` and `phase_2_3`). Among scored trials the estimate uses, in order: the
+trial behind the next dated readout, else the trials whose conditions share a
+non-generic word with the filing's indication, else all of them, averaged. If the
+drug already has a trial that starts at a later phase in that indication, the
+step has been taken and there is no estimate. As in the labels, a combined Phase
+1/2 or Phase 2/3 trial does not count as the next phase.
+
+Calibration: the model's labels are stricter than the published rates (about 36%
+for Phase 1 and 17% for Phase 2 on recent held-out trials, against published
+transitions of 52% and 29%), so its numbers are not used as a pass rate. The
+published rate stays the anchor and is moved by the odds ratio between the drug's
+score and the model's average held-out prediction for that phase, capped at 2×
+either way. A drug the model rates average keeps the published rate. Comparing
+against the model's own average also cancels its tendency to over-predict.
+
+What does not change: today's value, the rNPV probabilities, the success and
+failure values and the stock signal all still use the published rates. The model
+line is shown beside them and computed outside the cached valuation.
 
 Primary references: [ClinicalTrials.gov study structure](https://clinicaltrials.gov/data-api/about-api/study-data-structure),
 [ClinicalTrials.gov phase definitions](https://clinicaltrials.gov/study-basics),

@@ -11,6 +11,7 @@ from app.extensions import db
 from app.models import DrugAsset
 from app.providers.factory import get_sec_provider
 from app.services.cache_service import CacheService
+from app.services.clinical_ml import tree_estimate
 from app.services.derivations import latest_annual_metrics
 from app.valuation.drug_sync import sync_drugs
 from app.valuation.installed_base import sync_installed_base
@@ -132,10 +133,16 @@ def update_drug(asset_id):
 def valuation(identifier):
     company = get_company_or_404(identifier)
     args = ValuationSchema().load(get_json_body())
-    return jsonify(value_company(
+    result = value_company(
         db.session, company, discount_rate=args["discount_rate"],
         horizon=args["horizon_years"], include_sensitivity=args["include_sensitivity"],
         include_continuing_value=args["include_continuing_value"],
         dcf_growth_rate=args["dcf_growth_rate"],
         dcf_terminal_growth_rate=args["dcf_terminal_growth_rate"],
-        subgroup=args["subgroup"]))
+        subgroup=args["subgroup"])
+    if result.get("catalyst_tree"):
+        # Shown beside the published pass rate, never folded into the cached valuation.
+        result = {**result, "catalyst_tree": {
+            **result["catalyst_tree"],
+            "model": tree_estimate(db.session, company, current_app.config, result["catalyst_tree"])}}
+    return jsonify(result)
