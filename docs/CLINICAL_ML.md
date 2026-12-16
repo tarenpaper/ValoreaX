@@ -310,17 +310,22 @@ them and computed outside the cached valuation.
 
 ## Use in ValoreaX: upcoming readouts and the signal
 
-* **Clinical catalysts tab.** Each upcoming Phase 1 or Phase 2 registry readout shows
-  the chance its own trial leads to the next phase, beside the published rate, shifted
-  as above. Readouts of other phases show nothing; a Phase 1 or Phase 2 readout without
-  an estimate says why.
+* **Clinical catalysts tab.** Each pending readout carries a rating beside its status.
+  A standalone Phase 1 or Phase 2 readout the model scores shows the chance its own trial
+  leads to the next phase, shifted from the published rate as above, with an arrow for
+  the direction and the points it adds to the signal. Combined Phase 1/2 and 2/3 trials,
+  Phase 3 readouts (to filing) and trials the model abstains on show the published rate
+  alone, which leaves the signal unchanged. Phase 4, unphased and Early Phase 1 studies
+  are not rated and say why. A line above the list gives the total the ratings add to
+  the signal, and the signal re-scores when trials are fetched or an outcome is recorded.
 * **Ingest.** "Ingest trial evidence" also fetches every pending registry readout's trial
   by its NCT ID (up to 100), so the readouts on the timeline are covered even when the
   sponsor and drug-name searches miss them.
 * **Signal.** Without a resolved catalyst from the last six months, the catalyst factor
   reads the readouts due within a year: each drug's shift weighted by its share of drug
   value, at most ±10 of 20 points. See [SIGNALS.md](SIGNALS.md#upcoming-readouts-and-the-clinical-model).
-  A run for a past date uses only trial evidence ingested by then.
+  A run for a past date uses only trial evidence ingested by then; a run for today uses
+  the latest, even though its UTC retrieval date may already read tomorrow.
 
 Primary references: [ClinicalTrials.gov study structure](https://clinicaltrials.gov/data-api/about-api/study-data-structure),
 [ClinicalTrials.gov phase definitions](https://clinicaltrials.gov/study-basics),

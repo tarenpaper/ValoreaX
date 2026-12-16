@@ -29,6 +29,12 @@ NEXT_PHASE = {"phase_1": "phase_2", "phase_1_2": "phase_2", "phase_2": "phase_3"
 MAX_ODDS_FACTOR = 2.0
 # Registry phase of a scored trial -> the valuation phase whose published rate applies.
 TRIAL_PHASE = {"PHASE1": "phase_1", "PHASE2": "phase_2"}
+# A readout's registry phases -> the valuation phase whose published rate rates it when
+# the model cannot. Phase 4 and unphased studies have no next phase; Early Phase 1 has
+# no published rate.
+READOUT_PHASE = {("Phase 1",): "phase_1", ("Phase 1", "Phase 2"): "phase_1_2", ("Phase 2",): "phase_2",
+                 ("Phase 2", "Phase 3"): "phase_2_3", ("Phase 3",): "phase_3"}
+READOUT_NEXT = {**NEXT_PHASE, "phase_3": "filed"}
 # Readouts this far ahead count toward the signal's catalyst component.
 OUTLOOK_HORIZON_DAYS = 365
 # A drug with no value in the valuation still counts, a little: 2% of the company.
@@ -185,13 +191,28 @@ def _shifted(result: dict, probability: float, reference: float) -> dict:
     return result
 
 
-def readout_estimate(trial: dict | None, artifact: dict | None) -> dict:
-    """The chance that the drug advances after this readout, from the readout's own trial."""
+def readout_phases(label: str | None) -> tuple[str, ...]:
+    """A catalyst's phase label ("Phase 1 / Phase 2") as its sorted parts."""
+    return tuple(sorted(part.strip() for part in (label or "").split("/") if part.strip()))
+
+
+def readout_estimate(trial: dict | None, artifact: dict | None, trial_phase: str | None = None) -> dict:
+    """The chance that the drug reaches its next phase after this readout.
+
+    The model's view of the readout's own trial when it can score it ("available");
+    otherwise the published pass rate for the readout's phase label ``trial_phase``
+    ("published"), which says nothing about this trial in particular and so never
+    moves the signal; otherwise nothing ("unavailable").
+    """
     phase = TRIAL_PHASE.get((trial or {}).get("phase") or "")
+    parts = readout_phases(trial_phase)
+    published = phase or READOUT_PHASE.get(parts)
     result = {
-        "nct_id": (trial or {}).get("nct_id"), "phase": phase, "next_phase": NEXT_PHASE.get(phase or ""),
+        "nct_id": (trial or {}).get("nct_id"), "phase": published,
+        "next_phase": READOUT_NEXT.get(published or ""),
         "status": "unavailable", "reason": None,
-        "benchmark_pass_probability": benchmark_pass(phase) if phase else None,
+        "benchmark_pass_probability": (PHASE_SUCCESS[published] / PHASE_SUCCESS[READOUT_NEXT[published]]
+                                       if published else None),
         "model_probability": None, "reference_probability": None, "odds_factor": None,
         "capped": False, "pass_probability": None, "max_odds_factor": MAX_ODDS_FACTOR,
     }
@@ -208,6 +229,12 @@ def readout_estimate(trial: dict | None, artifact: dict | None) -> dict:
         result["reason"] = "The model has no held-out average for this phase to compare against."
     else:
         return _shifted(result, trial["probability"], reference)
+    if published:
+        result.update(status="published", pass_probability=result["benchmark_pass_probability"])
+    elif "Early Phase 1" in parts:
+        result["reason"] = "Early Phase 1 studies have no published pass rate and are outside the model."
+    elif not parts or "Phase 4" in parts:
+        result["reason"] = "Phase 4 and unphased studies have no next phase to reach."
     return result
 
 
@@ -252,7 +279,13 @@ def readout_outlook(readouts: list[dict], assets: list[dict]) -> dict | None:
     weight = min(1.0, sum(e["weight"] for e in drugs.values()))
     # Weights are shares of one company, so they sum to at most 1; the cap guards the
     # small fixed weight of unvalued drugs.
-    factor = max(-1.0, min(1.0, sum(e["weight"] * e["factor"] for e in drugs.values())))
+    raw = sum(e["weight"] * e["factor"] for e in drugs.values())
+    factor = max(-1.0, min(1.0, raw))
+    # Each readout's part of the factor, so a row can say how far it moves the signal.
+    scale = factor / raw if raw else 0.0
+    for entry in drugs.values():
+        for readout in entry["readouts"]:
+            readout["share"] = entry["weight"] * readout["factor"] / len(entry["readouts"]) * scale
     ranked = sorted(drugs.values(), key=lambda e: -e["weight"])
     note = "; ".join(
         f"{e['drug']} {e['pass_probability']:.0%} vs {e['benchmark_pass_probability']:.0%} published"

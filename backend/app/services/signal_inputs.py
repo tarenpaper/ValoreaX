@@ -27,7 +27,14 @@ from app.services.market_returns import (
     latest_catalyst_abnormal_return,
     trailing_benchmark_adjusted_return,
 )
-from app.services.signals import BASIS_DCF, BASIS_OWN_RANGE, BASIS_PEER, BASIS_RESIDUAL_INCOME
+from app.services.signals import (
+    BASIS_DCF,
+    BASIS_OWN_RANGE,
+    BASIS_PEER,
+    BASIS_RESIDUAL_INCOME,
+    MODEL_CATALYST_SHARE,
+    W_CATALYST,
+)
 from app.valuation.rnpv_valuation import value_company
 
 log = logging.getLogger("valorea.signal_inputs")
@@ -84,6 +91,41 @@ def next_catalyst_context(session, company_id: int, as_of: date | None = None) -
     return {"catalyst_outcome": outcome, "event_type": event_type, "days_to_next_catalyst": days_to_next,
             "resolved_on": resolved_on,
             "next_event_type": upcoming[0].event_type if upcoming else None}
+
+
+def _recent_outcome(context: dict, as_of: date) -> bool:
+    return context["resolved_on"] is not None and (as_of - context["resolved_on"]).days <= RECENT_OUTCOME_DAYS
+
+
+def readout_signal(session, company, config, as_of: date | None = None) -> dict:
+    """How the clinical model's readout ratings move the signal's catalyst factor today.
+
+    The same outlook the signal scores, in signal points: in total and for each readout
+    by catalyst NCT ID. ``blocked`` says why the ratings do not count, when they do not.
+    """
+    as_of = as_of or date.today()
+    most = W_CATALYST * MODEL_CATALYST_SHARE
+    result = {"points": 0.0, "max_points": most, "value_at_stake": 0.0, "by_nct": {}, "blocked": None}
+    if _recent_outcome(next_catalyst_context(session, company.id, as_of=as_of), as_of):
+        result["blocked"] = "A recorded outcome from the last six months sets the catalyst factor instead."
+        return result
+    try:
+        valuation = value_company(session, company, include_sensitivity=False)
+    except SQLAlchemyError:
+        raise
+    except Exception:
+        # Without the valuation every drug counts as unvalued; the list still loads.
+        log.exception("Valuation failed for %s; readouts weighed as unvalued", company.ticker)
+        valuation = None
+    outlook = outlook_for_signal(session, company, config, as_of, valuation)
+    if outlook is None:
+        result["blocked"] = "No readout due within a year has a model rating."
+        return result
+    result.update(points=outlook["factor"] * most, value_at_stake=outlook["value_at_stake"])
+    for drug in outlook["drugs"]:
+        for readout in drug["readouts"]:
+            result["by_nct"][readout["nct_id"]] = result["by_nct"].get(readout["nct_id"], 0.0) + readout["share"] * most
+    return result
 
 
 # --- Signal inputs derived from the drug valuation, filings and news ----------------
@@ -361,8 +403,7 @@ def assemble_signal_inputs(session, company, given: dict, config, as_of: date) -
     context = next_catalyst_context(session, company.id, as_of=as_of)
     # A real outcome from the last six months decides the catalyst component. Otherwise
     # the clinical model's view of the coming year's readouts does, if it has one.
-    recent = context["resolved_on"] is not None and (as_of - context["resolved_on"]).days <= RECENT_OUTCOME_DAYS
-    if kwargs["catalyst_outcome"] is None and not recent:
+    if kwargs["catalyst_outcome"] is None and not _recent_outcome(context, as_of):
         outlook = outlook_for_signal(session, company, config, as_of, own_valuation)
         if outlook is not None:
             kwargs.update(catalyst_outcome="pending", event_type=context["next_event_type"],

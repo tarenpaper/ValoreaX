@@ -14,6 +14,7 @@ from app.providers import ProviderError, get_catalyst_provider
 from app.services.cache_service import CacheService
 from app.services.catalyst_ingestion import ingest_catalysts
 from app.services.clinical_ml import readout_estimates
+from app.services.signal_inputs import readout_signal
 
 bp = Blueprint("catalysts", __name__)
 
@@ -39,13 +40,22 @@ def list_catalysts(identifier: str):
         .where(CatalystEvent.company_id == company.id)
         .order_by(CatalystEvent.expected_date)
     ).scalars().all()
-    # The clinical model's chance that each upcoming registry readout leads to the next phase.
+    # The chance that each upcoming registry readout leads to the next phase, and how far
+    # the model's ratings move the signal's catalyst factor.
     estimates = readout_estimates(db.session, company, current_app.config)
+    signal = readout_signal(db.session, company, current_app.config)
+    by_nct = signal.pop("by_nct")
+
+    def advancement(c):
+        estimate = estimates.get(c.id)
+        return estimate and {**estimate, "signal_points": by_nct.get(c.external_id)}
+
     return jsonify({
         "company_id": company.id,
         "ticker": company.ticker,
         "count": len(events),
-        "catalysts": [{**catalyst_to_dict(c), "advancement": estimates.get(c.id)} for c in events],
+        "catalysts": [{**catalyst_to_dict(c), "advancement": advancement(c)} for c in events],
+        "readout_signal": signal,
     })
 
 

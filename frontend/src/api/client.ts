@@ -10,6 +10,7 @@ import type {
   Basket,
   BasketsResponse,
   Catalyst,
+  ReadoutSignal,
   CatalystIngestResponse,
   Company,
   CompanySummary,
@@ -166,7 +167,7 @@ export const api = {
     }),
 
   listCatalysts: (ticker: string) =>
-    request<{ catalysts: Catalyst[]; count: number }>(`/companies/${ticker}/catalysts`),
+    request<{ catalysts: Catalyst[]; count: number; readout_signal?: ReadoutSignal }>(`/companies/${ticker}/catalysts`),
   createCatalyst: (ticker: string, payload: Partial<Catalyst>) =>
     request<Catalyst>(`/companies/${ticker}/catalysts`, {
       method: "POST",

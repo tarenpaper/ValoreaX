@@ -620,7 +620,7 @@ def test_readouts_are_fetched_by_id_and_estimated_point_in_time(client, db, app,
                       source="clinicaltrials", external_id="NCT00000003"),
         # Past, resolved and manual events are not readouts to fetch.
         CatalystEvent(company_id=company.id, drug_program="VX-121", event_type="phase_readout",
-                      expected_date=date.today() - timedelta(days=5), outcome="pending",
+                      trial_phase="Phase 2", expected_date=date.today() - timedelta(days=5), outcome="pending",
                       source="clinicaltrials", external_id="NCT00000004"),
         CatalystEvent(company_id=company.id, drug_program="VX-121", event_type="pdufa",
                       expected_date=soon, outcome="pending", source="manual"),
@@ -655,3 +655,17 @@ def test_readouts_are_fetched_by_id_and_estimated_point_in_time(client, db, app,
     assert [e["status"] for e in today.values()] == ["available"]
     past = readout_estimates(db.session, company, app.config, date.today() - timedelta(days=30))
     assert all("not been ingested" in e["reason"] for e in past.values())
+    # The cohort's time is UTC, already tomorrow in a US evening; a run for today still uses it.
+    real_cohort = clinical_ml._cohort
+    monkeypatch.setattr(clinical_ml, "_cohort", lambda session, c: {
+        **real_cohort(session, c), "retrieved_at": f"{date.today() + timedelta(days=1)}T01:00:00+00:00"})
+    assert [e["status"] for e in readout_estimates(db.session, company, app.config, date.today()).values()] == [
+        "available"]
+    monkeypatch.setattr(clinical_ml, "_cohort", real_cohort)
+    # The catalyst list says how far each rated readout moves the signal, and in total.
+    listed = client.get("/api/v1/companies/READ/catalysts").get_json()
+    rated = {c["external_id"]: c["advancement"] for c in listed["catalysts"]}["NCT00000003"]
+    assert rated["status"] == "available" and rated["signal_points"] > 0
+    assert listed["readout_signal"]["blocked"] is None
+    assert listed["readout_signal"]["points"] == pytest.approx(rated["signal_points"])
+    assert listed["readout_signal"]["max_points"] == 10.0

@@ -15,6 +15,7 @@ from app.services.clinical_programmes import (
     readout_outlook,
     weigh_tree,
 )
+from app.valuation.rnpv_benchmarks import PHASE_SUCCESS
 
 ARTIFACT = {"status": "research_candidate", "evaluation": {"by_phase": {
     "PHASE1": {"calibration_bins": [{"count": 3, "mean_prediction": 0.3}, {"count": 1, "mean_prediction": 0.5}]},
@@ -122,10 +123,27 @@ def test_a_readout_is_estimated_from_its_own_trial():
     assert estimate["status"] == "available" and estimate["nct_id"] == "NCT00000007"
     assert estimate["pass_probability"] == pytest.approx(expected) and estimate["next_phase"] == "phase_3"
     assert outlook_factor(estimate) == pytest.approx(math.log(factor) / math.log(MAX_ODDS_FACTOR))
-    assert "not been ingested" in readout_estimate(None, ARTIFACT)["reason"]
-    assert "Phase 1 and Phase 2" in readout_estimate(trial(7, 0.3, phase="PHASE3"), ARTIFACT)["reason"]
-    assert readout_estimate(trial(7, None), ARTIFACT)["reason"] == "Programme history is missing."
-    assert readout_estimate(trial(7, 0.3), None)["reason"] == "No evaluated clinical model is loaded."
+    assert "not been ingested" in readout_estimate(None, ARTIFACT, "Phase 2")["reason"]
+    assert "Phase 1 and Phase 2" in readout_estimate(trial(7, 0.3, phase="PHASE3"), ARTIFACT, "Phase 3")["reason"]
+    assert readout_estimate(trial(7, None), ARTIFACT, "Phase 2")["reason"] == "Programme history is missing."
+    assert readout_estimate(trial(7, 0.3), None, "Phase 2")["reason"] == "No evaluated clinical model is loaded."
+
+
+def test_a_readout_outside_the_model_is_rated_at_the_published_rate():
+    phase_3 = readout_estimate(None, ARTIFACT, "Phase 3")
+    assert phase_3["status"] == "published" and phase_3["next_phase"] == "filed"
+    assert phase_3["pass_probability"] == pytest.approx(PHASE_SUCCESS["phase_3"] / PHASE_SUCCESS["filed"])
+    assert phase_3["odds_factor"] is None and "not been ingested" in phase_3["reason"]
+    combined = readout_estimate(trial(7, None, phase="PHASE1_PHASE2"), ARTIFACT, "Phase 1 / Phase 2")
+    assert combined["status"] == "published" and combined["pass_probability"] == pytest.approx(benchmark_pass("phase_1"))
+    # A standalone trial the model abstains on keeps its own phase's published rate and the reason.
+    abstained = readout_estimate(trial(7, None), ARTIFACT, "Phase 2")
+    assert abstained["status"] == "published" and abstained["reason"] == "Programme history is missing."
+    assert readout_estimate(None, None, "Phase 2")["status"] == "published"
+    for label, reason in [("Phase 4", "no next phase"), (None, "no next phase"), ("Early Phase 1", "no published")]:
+        unrated = readout_estimate(trial(7, 0.3, phase="PHASE3"), ARTIFACT, label)
+        assert unrated["status"] == "unavailable" and unrated["pass_probability"] is None
+        assert reason in unrated["reason"]
 
 
 def readout(program, odds_factor, nct=1):
@@ -148,6 +166,18 @@ def test_readouts_count_by_their_drugs_share_of_value():
     assert outlook["value_at_stake"] == 1.0
     assert outlook["note"].startswith("VX-121 40% vs 29% published (75% of drug value)")
     assert readout_outlook([], assets) is None
+
+
+def test_each_readout_carries_its_part_of_the_outlook():
+    assets = [{"name": "VX-121", "aliases": [], "rnpv": 300.0}, {"name": "VX-993", "aliases": [], "rnpv": 100.0}]
+    outlook = readout_outlook([readout("VX-121", 2.0), readout("VX-121", 1.0, 2), readout("VX-993", 0.5, 3)], assets)
+    shares = {r["nct_id"]: r["share"] for d in outlook["drugs"] for r in d["readouts"]}
+    assert shares["NCT00000001"] == pytest.approx(0.75 * 1.0 / 2) and shares["NCT00000002"] == pytest.approx(0.0)
+    assert sum(shares.values()) == pytest.approx(outlook["factor"])
+    # Past the ±1 cap, the parts shrink with the total.
+    many = readout_outlook([readout(f"Drug-{i:03d}", 2.0, i) for i in range(60)], [])
+    assert many["factor"] == 1.0
+    assert sum(r["share"] for d in many["drugs"] for r in d["readouts"]) == pytest.approx(1.0)
 
 
 def test_a_small_drug_moves_the_outlook_only_as_far_as_its_value():

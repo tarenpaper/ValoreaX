@@ -113,7 +113,8 @@ export interface ReadoutEstimate {
   nct_id: string | null;
   phase: string | null;
   next_phase: string | null;
-  status: "available" | "unavailable";
+  /** available: the model's view; published: the published rate alone, outside the model. */
+  status: "available" | "published" | "unavailable";
   reason: string | null;
   benchmark_pass_probability: number | null;
   model_probability: number | null;
@@ -122,6 +123,17 @@ export interface ReadoutEstimate {
   capped: boolean;
   max_odds_factor: number;
   pass_probability: number | null;
+  /** Points this readout adds to the signal's catalyst factor; null when it adds none. */
+  signal_points?: number | null;
+}
+
+/** How far the model's readout ratings move the signal's catalyst factor today. */
+export interface ReadoutSignal {
+  points: number;
+  max_points: number;
+  value_at_stake: number;
+  /** Why the ratings do not count, when they do not. */
+  blocked: string | null;
 }
 
 export interface CatalystIngestResponse {
@@ -478,7 +490,8 @@ export interface ClinicalMLProgramme {
   indication: string | null;
   phase: string | null;
   next_phase: string | null;
-  status: "available" | "unavailable";
+  /** available: the model's view; published: the published rate alone, outside the model. */
+  status: "available" | "published" | "unavailable";
   reason: string | null;
   benchmark_pass_probability: number | null;
   model_probability: number | null;

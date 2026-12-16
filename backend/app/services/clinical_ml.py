@@ -185,11 +185,14 @@ def readout_estimates(session, company, config, as_of: date | None = None) -> di
     """
     payload = _cohort(session, company)
     retrieved = payload.get("retrieved_at")
-    if as_of is not None and (retrieved is None or datetime.fromisoformat(retrieved).date() > as_of):
+    # A run for today uses the latest cohort: retrieval times are UTC, which is already
+    # tomorrow during a US evening, so comparing dates would drop a cohort fetched today.
+    if as_of is not None and as_of < date.today() and (
+            retrieved is None or datetime.fromisoformat(retrieved).date() > as_of):
         payload = {}
     artifact, _ = load_model(config)
     trials = {t["nct_id"]: t for t in scored_trials(payload, artifact)}
-    return {c.id: {**readout_estimate(trials.get(c.external_id), artifact), "nct_id": c.external_id}
+    return {c.id: {**readout_estimate(trials.get(c.external_id), artifact, c.trial_phase), "nct_id": c.external_id}
             for c in pending_readouts(company, as_of)}
 
 

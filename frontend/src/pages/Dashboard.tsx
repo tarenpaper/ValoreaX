@@ -47,6 +47,8 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
 }) {
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [clinicalRevision, setClinicalRevision] = useState(0);
+  // Bumped when catalysts change, so the signal re-scores with the new readout ratings.
+  const [catalystRevision, setCatalystRevision] = useState(0);
   // Bumped whenever the drug models change, so Plutus re-reads the same valuation the
   // user is looking at rather than a stale one.
   const [valuationDiscountRate, setValuationDiscountRate] = useState<number | null>(null);
@@ -93,7 +95,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
       <p className="text-sm text-on-surface-variant">Trial readouts and registry milestones for {ticker}, soonest first.</p>
     </header>
     <div className="grid items-start gap-6 xl:grid-cols-12">
-      <div className="min-w-0 xl:col-span-7" data-vt="catalysts"><CatalystTimeline key={`catalysts-${ticker}-${clinicalRevision}`} ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[760px]" /></div>
+      <div className="min-w-0 xl:col-span-7" data-vt="catalysts"><CatalystTimeline key={`catalysts-${ticker}-${clinicalRevision}`} ticker={ticker} catalystProvider={meta?.catalyst_provider ?? null} className="max-h-[760px]" onChange={() => setCatalystRevision(value => value + 1)} /></div>
       <div className="min-w-0 space-y-6 xl:col-span-5">
         <ResearchPanel key={`clinical-${ticker}-${clinicalRevision}`} ticker={ticker} scope="clinical" />
         <ClinicalMLPanel key={`ml-${ticker}`} ticker={ticker} onIngest={() => setClinicalRevision(value => value + 1)} />
@@ -134,7 +136,7 @@ export default function Dashboard({ ticker, meta, focus = "dashboard", snapshot,
         </div>
         <div ref={side} className="min-w-0 space-y-6 xl:sticky xl:top-[var(--side-top,80px)] xl:col-span-5">
           <ResearchPanel ticker={ticker} revision={valuationRevision} discountRate={valuationDiscountRate} dcfAssumptions={dcfAssumptions} />
-          <div id="signal-verdict" data-vt="signal" tabIndex={-1} className="scroll-mt-20 outline-none"><SignalPanel ticker={ticker} onResult={setSignal} /></div>
+          <div id="signal-verdict" data-vt="signal" tabIndex={-1} className="scroll-mt-20 outline-none"><SignalPanel key={`signal-${ticker}-${clinicalRevision}-${catalystRevision}`} ticker={ticker} onResult={setSignal} /></div>
           <AnalystPanel ticker={ticker} analystProvider={analystProvider} className="max-h-[540px]" />
         </div>
       </div>
